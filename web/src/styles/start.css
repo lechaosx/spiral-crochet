@@ -93,6 +93,8 @@
 }
 
 .card-actions button {
+  flex: 0 1 var(--target);
+  min-width: 0;
   border-color: transparent;
   background: none;
 }

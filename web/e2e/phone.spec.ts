@@ -75,6 +75,27 @@ test('the drawing is there at every size where the layout changes', async ({ pag
   }
 });
 
+test('the buttons of the drawing can all be pressed on the narrowest phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await startWith(page, 'Cone');
+  await choosePoint(page, 2);
+  await page.getByText('Outline').click();
+  await type(page, 'Square', '50');
+  await page.getByLabel('Side', { exact: true }).check();
+  for (const name of ['Zoom in', 'Zoom out', 'Show all of it', 'Snap to other points']) {
+    await page.getByRole('button', { name }).click({ trial: true });
+  }
+});
+
+test('nothing sticks out of the cards on the start page', async ({ page }) => {
+  await startWith(page, 'Cone');
+  await page.goto('/');
+  const card = await page.getByRole('link', { name: /^Cone/ }).boundingBox();
+  const last = await page.getByRole('button', { name: 'Delete Cone' }).boundingBox();
+  const right = (box: typeof card) => (box ? box.x + box.width : Number.NaN);
+  expect(right(last)).toBeLessThanOrEqual(right(card) + 0.5);
+});
+
 test('the mark of a wide start is not hidden by the buttons', async ({ page }) => {
   await startWith(page, 'Cone');
   for (const point of [2, 1]) {

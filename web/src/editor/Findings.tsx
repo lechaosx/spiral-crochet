@@ -1,5 +1,6 @@
 import type { Finding } from '../pattern/summary.ts';
 import type { Explanation } from '../pattern/wording.ts';
+import type { Shape } from '../shape/nodes.ts';
 import { WeightIcon } from './WeightIcon.tsx';
 
 export interface FindingEntry extends Explanation {
@@ -10,11 +11,13 @@ interface FindingsProps {
   readonly entries: readonly FindingEntry[];
   readonly active: Finding | null;
   readonly onChoose: (finding: Finding) => void;
+  readonly onRemedy: (shape: Shape) => void;
   readonly state: 'none' | 'updating' | 'current';
   readonly hasFailed: boolean;
 }
 
-export function Findings({ entries, active, onChoose, state, hasFailed }: FindingsProps) {
+export function Findings(props: FindingsProps) {
+  const { entries, active, onChoose, onRemedy, state, hasFailed } = props;
   if (hasFailed) {
     return (
       <p className="findings error" role="alert">
@@ -52,6 +55,16 @@ export function Findings({ entries, active, onChoose, state, hasFailed }: Findin
               )}
             </span>
           </button>
+          {entry === open && entry.remedy && (
+            <button
+              type="button"
+              className="remedy"
+              disabled={state !== 'current'}
+              onClick={() => entry.remedy && onRemedy(entry.remedy.shape)}
+            >
+              {entry.remedy.label}
+            </button>
+          )}
         </li>
       ))}
     </ul>

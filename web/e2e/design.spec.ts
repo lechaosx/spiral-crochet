@@ -175,6 +175,67 @@ test('a shape that cannot be made is drawn, explained and can be put right', asy
   await expect(page.getByRole('button', { name: 'Copy' })).toBeEnabled();
 });
 
+const boxes = (page: import('@playwright/test').Page, selector: string) =>
+  page.locator(`.drawing ${selector}`).evaluateAll((elements) =>
+    elements.map((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left, right, top, bottom };
+    }),
+  );
+
+test('marks of a low point stay within the drawing', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await choosePoint(page, 1);
+  await page.getByText('Outline').click();
+  await page.getByText('Sideways shift').click();
+  for (const point of [1, 2, 3, 4, 5]) {
+    await choosePoint(page, point);
+    await type(page, 'Lobes', '60');
+    if (point > 1) await type(page, 'To the right', '-12');
+  }
+  await settled(page);
+  const [drawing] = await boxes(page, '> svg');
+  const marks = await boxes(page, '.mark .weight');
+  expect(marks.length).toBeGreaterThan(3);
+  for (const { bottom } of marks) expect(bottom).toBeLessThanOrEqual(drawing.bottom);
+});
+
+test('the size of a point covers neither the numbers nor the handles', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  for (const size of [
+    { width: 1280, height: 720 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    for (const point of [1, 2, 3, 4, 5, 6, 7]) {
+      await choosePoint(page, point);
+      const [label] = await boxes(page, '.dimension text');
+      const others = [...(await boxes(page, '.grid text')), ...(await boxes(page, '.handle rect'))];
+      for (const other of others) {
+        const isApart =
+          other.right <= label.left ||
+          other.left >= label.right ||
+          other.bottom <= label.top ||
+          other.top >= label.bottom;
+        expect(isApart, `${size.width} px, point ${point}`).toBe(true);
+      }
+    }
+  }
+});
+
+test('the missing fabric is added with one press', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await choosePoint(page, 7);
+  await type(page, 'Size', '40');
+  await expect(page.getByText('Not enough fabric')).toBeVisible();
+  await page.getByRole('button', { name: /^Set [\d.]+ cm$/ }).click();
+  await settled(page);
+  await expect(page.getByText('Not enough fabric')).toHaveCount(0);
+  await expect(size(page)).toHaveValue('40');
+  await page.keyboard.press('Control+z');
+  await expect(page.getByText('Not enough fabric')).toBeVisible();
+});
+
 test('an outline that takes too much fabric is drawn, and is there after a reload', async ({
   page,
 }) => {
@@ -236,3 +297,33 @@ test('outline, shift, extra fabric, end and spread all change the pattern', asyn
     expect(await patternLines(page), name).not.toBe(before);
   }
 });
+
+for (const width of [2560, 1280, 1200, 390]) {
+  test(`nothing over the drawing of a shifted shape is in the way at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await startWith(page, 'Vase');
+    await choosePoint(page, 5);
+    await page.locator('summary').filter({ hasText: 'Sideways shift' }).click();
+    await type(page, 'To the right', '3');
+    await settled(page);
+    const boxOf = async (selector: string) => {
+      const box = await page.locator(selector).boundingBox();
+      if (box === null) throw new Error(`${selector} is not in view`);
+      return { ...box, right: box.x + box.width, bottom: box.y + box.height };
+    };
+    const [drawing, tools] = [await boxOf('.drawing'), await boxOf('.drawing-tools')];
+    expect(tools.y - drawing.y).toBeLessThan(20);
+    expect(drawing.right - tools.right).toBeLessThan(20);
+
+    const [label, seenFrom] = [await boxOf('.dimension text'), await boxOf('.seen-from')];
+    const isApart =
+      label.x >= seenFrom.right || label.right <= seenFrom.x || label.y >= seenFrom.bottom;
+    expect(isApart).toBe(true);
+
+    const before = await size(page).inputValue();
+    await dragPoint(page, 5, { x: -30, y: 0 });
+    await expect(size(page)).not.toHaveValue(before);
+  });
+}

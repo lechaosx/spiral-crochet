@@ -70,11 +70,15 @@ describe('a named length', () => {
           diagnostic.segment === segment,
       );
       if (found === undefined) continue;
-      const enough = edited(short, (shape) =>
+      const typed = edited(short, (shape) =>
         spaceNodes(shape, segment, lengthIn(found.help, unit)),
       );
-      for (const { diagnostic } of findings(enough, unit)) {
-        if ('segment' in diagnostic) expect(diagnostic.segment).not.toBe(segment);
+      expect(found.remedy).toBeDefined();
+      const pressed = edited(short, () => found.remedy!.shape);
+      for (const enough of [typed, pressed]) {
+        for (const { diagnostic } of findings(enough, unit)) {
+          if ('segment' in diagnostic) expect(diagnostic.segment).not.toBe(segment);
+        }
       }
     }
   });
@@ -131,6 +135,53 @@ it.each([
   expect(what).not.toContain('apart');
   expect(help).toMatch(/\w/);
   expect(help).not.toContain('spread');
+});
+
+describe('lowering the spread of increases', () => {
+  const helpFor = (id: string, edit: (shape: Shape) => Shape) =>
+    find(edited(designOf(id), edit), 'count-given-up').help;
+
+  it('is a second thing to try where the outline is the cause', () => {
+    const help = helpFor('basket', (shape) => setSection(shape, 1, { lobeDepth: 0.6 }));
+    expect(help).toMatch(/^Make the outline rounder\b.*\. Lowering the spread .* may help too\.$/);
+  });
+
+  it('is not suggested where the shape only shifts sideways', () => {
+    const help = helpFor('vase', (shape) => setOffset(shape, 0, { x: 30 }));
+    expect(help).toContain('shift sideways');
+    expect(help).not.toContain('spread');
+  });
+
+  /** A round shape by the circumference and the extra fabric of its points, and their distances. */
+  const turned = (points: readonly (readonly [number, number])[], rises: readonly number[]) =>
+    points.reduce((shape, [mm, fullness], index) => {
+      const sized = setFullness(resizeNode(shape, index, mm), index, fullness);
+      return index === 0 ? sized : spaceNodes(sized, index - 1, rises[index - 1]);
+    }, designOf('vase').shape);
+
+  it('is not suggested where extra fabric is the cause', () => {
+    const points = [
+      [116, 1.3],
+      [172, 1.5],
+      [366, 0],
+      [384, 1.5],
+      [290, 0],
+    ] as const;
+    const help = helpFor('vase', () => turned(points, [33, 27, 24, 1]));
+    expect(help).toContain('extra fabric');
+    expect(help).not.toContain('spread');
+  });
+
+  it('is suggested where nothing else is to blame', () => {
+    const points = [325, 233, 11, 246, 18].map((mm) => [mm, 0] as const);
+    const design = designOf('vase');
+    const spread = { ...design, generation: { ...design.generation, ridgeAvoidance: 4 } };
+    const { help } = find(
+      edited(spread, () => turned(points, [12, 21, 27, 39])),
+      'count-given-up',
+    );
+    expect(help).toBe('Lower the spread of increases.');
+  });
 });
 
 describe.each([0, 1])('a round start that changes within a row, spread %s', (ridgeAvoidance) => {

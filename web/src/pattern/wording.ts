@@ -1,8 +1,8 @@
 import type { Design, Diagnostic } from '@spiral-crochet/core';
-import { sizeOf } from '../shape/edits.ts';
+import { sizeOf, spaceNodes } from '../shape/edits.ts';
 import { nodesOf, type Shape, sketchOf } from '../shape/nodes.ts';
 import { isRoundOutline } from '../shape/view.ts';
-import { formatLeast, formatLength, type Unit } from '../units.ts';
+import { formatLength, roundUp, type Unit } from '../units.ts';
 import type { Finding, Spot } from './summary.ts';
 
 /**
@@ -18,6 +18,8 @@ export interface Explanation {
   /** What happens in the fabric, and how much. */
   readonly what: string;
   readonly help: string;
+  /** What helps, ready to be applied. */
+  readonly remedy?: { readonly label: string; readonly shape: Shape };
 }
 
 const count = (stitches: number): string => {
@@ -82,7 +84,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
   const { diagnostic, stretch } = finding;
   const { gauge, shape, generation } = design;
   const length = (mm: number) => formatLength(mm, unit);
-  const least = (mm: number) => formatLeast(mm, unit);
+  const least = (mm: number) => formatLength(roundUp(mm, unit), unit);
   // Fabric is thin, so its thickness would be lost in centimetres.
   const thin = (mm: number) => formatLength(mm, unit === 'in' ? 'in' : 'mm', 1);
   // Whether whole stitches can follow the shape also depends on the rows before and after.
@@ -91,7 +93,16 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
 
   switch (diagnostic.kind) {
     case 'invalid-geometry':
-      return { weight: 'stop', ...explainRefusal(diagnostic, { length, least, between }) };
+      return {
+        weight: 'stop',
+        ...explainRefusal(diagnostic, { length, least, between }),
+        ...(diagnostic.problem === 'fabric-length-too-short' && {
+          remedy: {
+            label: `Set ${least(diagnostic.shortestMm)}`,
+            shape: spaceNodes(shape, diagnostic.segment, roundUp(diagnostic.shortestMm, unit)),
+          },
+        }),
+      };
     case 'open-start': {
       const across = length(sizeOf(shape, 0) / Math.PI);
       const closed = length((3 * gauge.stitchWidth) / Math.PI);
@@ -131,6 +142,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
       const { isRound, isShifted, withExtraFabric } = lookAt(stretch, shape, nearby);
       const hasExtraFabric = withExtraFabric.length > 0;
       const isSudden = isRound && !isShifted && (hasExtraFabric || !isSpread);
+      const onlySpread = isRound && !isShifted && !isSudden;
       const reasons = [
         !isRound && 'where the outline needs them',
         isShifted && 'where the sideways shift needs them',
@@ -141,8 +153,9 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
         isShifted && 'let it shift sideways over a longer distance',
         isSudden && hasExtraFabric && `reduce the extra fabric at ${namePoints(withExtraFabric)}`,
         isSudden && 'let the size change over a longer distance',
-        isSpread && 'lower the spread of increases',
+        onlySpread && 'lower the spread of increases',
       ].filter((remedy) => remedy !== false);
+      const second = isSpread && !isRound ? ' Lowering the spread of increases may help too.' : '';
       const reason = isSudden
         ? 'The shape changes too quickly here for whole stitches to follow.'
         : `That keeps the increases and decreases ${reasons.join(' and ')}.`;
@@ -150,7 +163,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
         weight: 'change',
         title: isShort ? 'A little narrower than drawn' : 'A little wider than drawn',
         what: `There are ${count(Math.abs(live - fitting))} ${isShort ? 'fewer' : 'more'} than fit here, about ${length(2 * radiusMm)} across. ${reason}`,
-        help: `${sentence(remedies)}.`,
+        help: `${sentence(remedies)}.${second}`,
       };
     }
     case 'misplaced-shaping': {

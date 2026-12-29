@@ -18,12 +18,11 @@ export function formatNumber(mm: number, unit: Unit, extraDigits = 0): string {
 export const formatLength = (mm: number, unit: Unit, extraDigits = 0): string =>
   `${formatNumber(mm, unit, extraDigits)} ${unit}`;
 
-/** A minimum, rounded so that what is shown is enough when it is typed. */
-export function formatLeast(mm: number, unit: Unit, extraDigits = 0): string {
+/** A minimum, rounded up to what is shown, so that it is enough when it is typed. */
+export function roundUp(mm: number, unit: Unit): number {
   const { mm: perUnit, digits } = UNITS[unit];
-  const steps = 10 ** (digits + extraDigits);
-  const rounded = Math.ceil((mm / perUnit) * steps - 1e-9) / steps;
-  return formatLength(rounded * perUnit, unit, extraDigits);
+  const steps = 10 ** digits;
+  return (Math.ceil((mm / perUnit) * steps - 1e-9) / steps) * perUnit;
 }
 
 const SUFFIXES: Record<string, Unit> = { cm: 'cm', mm: 'mm', in: 'in', inch: 'in', '"': 'in' };

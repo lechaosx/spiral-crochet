@@ -150,6 +150,26 @@ export function boundsOf(
   return bounds;
 }
 
+/** An area of the screen, in pixels. */
+export interface Box {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/** The candidate that covers the least of what is there already, the first of equals. */
+export function leastCovering(candidates: readonly Box[], taken: readonly Box[]): Box {
+  const covered = candidates.map((box) =>
+    taken.reduce((sum, other) => {
+      const width = Math.min(box.right, other.right) - Math.max(box.left, other.left);
+      const height = Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top);
+      return width > 0 && height > 0 ? sum + width * height : sum;
+    }, 0),
+  );
+  return candidates[covered.indexOf(Math.min(...covered))];
+}
+
 export interface Snap {
   readonly at: MeridianPoint;
   /** Points whose size or height it took over; `axis` is the centre line. */

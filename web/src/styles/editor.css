@@ -238,28 +238,35 @@
   stroke: var(--marker);
 }
 
-.dimension .beside {
-  text-anchor: end;
-}
-
 .snap line {
   stroke: var(--note);
   stroke-width: 2;
   stroke-dasharray: 4 4;
 }
 
-.drawing-tools {
+/* Its buttons come first, and what does not fit beside them goes below. */
+.over-drawing {
   position: absolute;
-  top: var(--space-3);
-  right: var(--space-3);
+  inset: var(--space-3) var(--space-3) auto;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  /* The top, because the lines are reversed */
+  align-items: flex-end;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.over-drawing > * {
+  pointer-events: auto;
+}
+
+.drawing-tools {
   display: flex;
   gap: var(--space-1);
+  margin-left: auto;
 }
 
 .seen-from {
-  position: absolute;
-  top: var(--space-3);
-  left: var(--space-3);
   width: 9rem;
 }
 
@@ -311,7 +318,7 @@ p.findings {
   border-top: 1px solid var(--edge);
 }
 
-.findings button {
+.findings button:not(.remedy) {
   width: 100%;
   align-items: flex-start;
   justify-content: flex-start;
@@ -323,8 +330,13 @@ p.findings {
   text-align: left;
 }
 
-.findings button:focus-visible {
+.findings button:not(.remedy):focus-visible {
   outline-offset: -3px;
+}
+
+.findings .remedy {
+  /* In line with the text above */
+  margin: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 20px + var(--space-3));
 }
 
 .findings button[aria-pressed="true"] {
@@ -562,7 +574,7 @@ p.findings[aria-busy="true"] {
 
 /* Two columns and a switch where there is no room for three */
 
-@media (max-width: 70rem) {
+@media (width <= 70rem) {
   .editor {
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
@@ -609,7 +621,7 @@ p.findings[aria-busy="true"] {
 
 /* On a phone the drawing stays in view while the fields scroll below it */
 
-@media (width <= 44rem) and (height >= 32rem), (width < 36rem) {
+@media (width <= 44rem) and (height >= 32rem), (width <= 35.99rem) {
   .editor[data-tab="shape"] > main {
     display: flex;
     flex-direction: column;
@@ -690,7 +702,7 @@ p.findings[aria-busy="true"] {
 
 /* On a phone held sideways the drawing takes the whole height, and the rest scrolls beside it */
 
-@media (36rem <= width <= 70rem) and (height < 32rem) {
+@media (36rem <= width <= 70rem) and (height <= 31.99rem) {
   .editor {
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
   }

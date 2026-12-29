@@ -186,6 +186,7 @@ export function Editor({ project, storage }: EditorProps) {
             active={activeFinding}
             state={result === null ? 'none' : isCurrent ? 'current' : 'updating'}
             hasFailed={hasFailed}
+            onRemedy={commitShape}
             onChoose={(finding) => {
               setActiveFinding(finding === activeFinding ? null : finding);
               const [spot] = finding.spots;

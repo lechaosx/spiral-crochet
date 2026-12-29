@@ -6,6 +6,7 @@ export default defineConfig({
   // Relative paths let the built app be served from any folder.
   base: './',
   worker: { format: 'es' },
-  build: { target: 'esnext' },
+  // Safari before 16.4 ignores media queries written as ranges, and with them the phone layout.
+  build: { target: 'esnext', cssTarget: 'safari16' },
   test: { include: ['tests/**/*.test.ts'] },
 });

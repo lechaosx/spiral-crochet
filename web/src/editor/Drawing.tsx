@@ -24,6 +24,7 @@ import {
 import { nodesOf, positionsOf, type Shape, type Side, sketchOf } from '../shape/nodes.ts';
 import {
   type Bounds,
+  type Box,
   boundsOf,
   centreOf,
   extentOf,
@@ -33,6 +34,7 @@ import {
   isInView,
   isRoundOutline,
   isTurned,
+  leastCovering,
   type SeenFrom,
   type Size,
   type Snap,
@@ -85,6 +87,10 @@ interface Drag {
 const MARGINS = { top: 72, bottom: 40, sides: 48 };
 /** The corner that the buttons take up, with room for a mark below them. */
 const TOOLS = { width: 220, height: 74 };
+/** The other corner, where the side to look from is chosen, also if that moves below the buttons. */
+const SEEN_FROM = { width: 160, height: 184 };
+/** Room that the numbers of the grid take up on the left and at the bottom. */
+const GRID_NUMBERS = { width: 46, height: 24 };
 /** Pixels that a pointer may wander before a press becomes a drag. */
 const SLACK = 4;
 const SNAP_PIXELS = 7;
@@ -405,13 +411,6 @@ export const Drawing = memo(function Drawing(props: DrawingProps) {
     );
   };
 
-  const marks = placeMarks(
-    findings.flatMap(({ finding, weight }) =>
-      finding.spots.map((spot) => ({ finding, weight, spot: spotAt(spot) })),
-    ),
-    size,
-  );
-
   const handles =
     selection === null
       ? []
@@ -434,12 +433,33 @@ export const Drawing = memo(function Drawing(props: DrawingProps) {
 
   const selected = selection?.kind === 'point' ? selection.index : null;
   const places = nodes.map((_, index) => placeOf(index));
+  const marks = placeMarks(
+    findings.flatMap(({ finding, weight }) =>
+      finding.spots.map((spot) => ({ finding, weight, spot: spotAt(spot) })),
+    ),
+    [...places, ...handles.map(({ to }) => to)],
+    size,
+  );
   const numbers = numbered(places, selected);
   const sizeText = (index: number) => {
     const shown = isRoundOutline(nodes[index].section) ? measure : 'around';
     const how = shown === 'radius' ? 'from the centre' : shown;
     return `${formatLength(sizeOf(shape, index) * MEASURES[shown], unit)} ${how}`;
   };
+  /** What the size of the selected point should not cover. */
+  const taken: readonly Box[] = [
+    { left: 0, right: GRID_NUMBERS.width, top: 0, bottom: size.height },
+    { left: 0, right: size.width, top: size.height - GRID_NUMBERS.height, bottom: size.height },
+    { left: size.width - TOOLS.width, right: size.width, top: 0, bottom: TOOLS.height - 14 },
+    ...(isRound ? [] : [{ left: 0, right: SEEN_FROM.width, top: 0, bottom: SEEN_FROM.height }]),
+    ...handles.map(({ to }) => boxAround(to, 9)),
+    ...places.map((place) => boxAround(place, 10)),
+    ...[...numbers].map((index) => boxAround({ x: places[index].x + 19, y: places[index].y }, 8)),
+    ...marks.map((mark) => boxAround(mark, 12)),
+    ...sketch.flatMap(({ rows: own }) =>
+      own.map((row) => boxAround(at(centreOf(row, side) + row.radius, row.z), 3)),
+    ),
+  ];
   const holdOf = (index: number) => {
     const gaps = [places[index - 1], places[index + 1]]
       .filter((other) => other !== undefined)
@@ -508,7 +528,8 @@ export const Drawing = memo(function Drawing(props: DrawingProps) {
           <Dimension
             from={at(centreAt(selected) - positions[selected].r, positions[selected].z)}
             to={placeOf(selected)}
-            isBelow={placeOf(selected).y < 30}
+            size={size}
+            taken={taken}
             text={[sizeText(selected), around?.[selected] ? `${around[selected]} stitches` : '']
               .filter(Boolean)
               .join(', ')}
@@ -574,48 +595,50 @@ export const Drawing = memo(function Drawing(props: DrawingProps) {
           </g>
         ))}
       </svg>
-      <div className="drawing-tools">
-        <button type="button" className="icon" title="Zoom in" onClick={() => zoom(1.25)}>
-          <Plus aria-hidden="true" />
-          <span className="visually-hidden">Zoom in</span>
-        </button>
-        <button type="button" className="icon" title="Zoom out" onClick={() => zoom(0.8)}>
-          <Minus aria-hidden="true" />
-          <span className="visually-hidden">Zoom out</span>
-        </button>
-        <button type="button" className="icon" title="Show all of it" onClick={showAll}>
-          <Maximize aria-hidden="true" />
-          <span className="visually-hidden">Show all of it</span>
-        </button>
-        <button
-          type="button"
-          className="icon"
-          title="Snap to other points and round sizes (hold Alt to switch while dragging)"
-          aria-pressed={isSnapping}
-          onClick={() => setPreferences({ isSnapping: !isSnapping })}
-        >
-          <Magnet aria-hidden="true" />
-          <span className="visually-hidden">Snap to other points and round sizes</span>
-        </button>
-      </div>
-      {!isRound && (
-        <div className="seen-from">
-          <Choice
-            label="Seen from"
-            isLabelHidden
-            value={seenFrom}
-            options={[
-              { value: 'front', label: 'Front' },
-              { value: 'side', label: 'Side' },
-            ]}
-            onChange={(value) => {
-              setSeenFrom(value);
-              setChosenView(null);
-            }}
-          />
-          <p className="hint">Filled: what you see. Line: its size if every row were round.</p>
+      <div className="over-drawing">
+        {!isRound && (
+          <div className="seen-from">
+            <Choice
+              label="Seen from"
+              isLabelHidden
+              value={seenFrom}
+              options={[
+                { value: 'front', label: 'Front' },
+                { value: 'side', label: 'Side' },
+              ]}
+              onChange={(value) => {
+                setSeenFrom(value);
+                setChosenView(null);
+              }}
+            />
+            <p className="hint">Filled: what you see. Line: its size if every row were round.</p>
+          </div>
+        )}
+        <div className="drawing-tools">
+          <button type="button" className="icon" title="Zoom in" onClick={() => zoom(1.25)}>
+            <Plus aria-hidden="true" />
+            <span className="visually-hidden">Zoom in</span>
+          </button>
+          <button type="button" className="icon" title="Zoom out" onClick={() => zoom(0.8)}>
+            <Minus aria-hidden="true" />
+            <span className="visually-hidden">Zoom out</span>
+          </button>
+          <button type="button" className="icon" title="Show all of it" onClick={showAll}>
+            <Maximize aria-hidden="true" />
+            <span className="visually-hidden">Show all of it</span>
+          </button>
+          <button
+            type="button"
+            className="icon"
+            title="Snap to other points and round sizes (hold Alt to switch while dragging)"
+            aria-pressed={isSnapping}
+            onClick={() => setPreferences({ isSnapping: !isSnapping })}
+          >
+            <Magnet aria-hidden="true" />
+            <span className="visually-hidden">Snap to other points and round sizes</span>
+          </button>
         </div>
-      )}
+      </div>
     </div>
   );
 });
@@ -670,8 +693,15 @@ interface Place {
   readonly y: number;
 }
 
-/** Puts a mark beside each place, below the buttons and others that are already there. */
-function placeMarks<T extends { readonly spot: Place }>(marks: readonly T[], size: Size) {
+/** Puts a mark beside each place, below the buttons and clear of others and of what can be dragged. */
+function placeMarks<T extends { readonly spot: Place }>(
+  marks: readonly T[],
+  grips: readonly Place[],
+  size: Size,
+) {
+  const isOn = (grip: Place, x: number, y: number) =>
+    Math.abs(grip.x - x) < 24 && Math.abs(grip.y - y) < 24;
+  const downwards = grips.toSorted((a, b) => a.y - b.y);
   const placed: (T & Place)[] = [];
   for (const mark of marks.toSorted((a, b) => a.spot.y - b.spot.y)) {
     const x = Math.max(14, Math.min(size.width - 14, mark.spot.x + 38));
@@ -680,9 +710,22 @@ function placeMarks<T extends { readonly spot: Place }>(marks: readonly T[], siz
     for (const other of placed) {
       if (Math.abs(other.x - x) < 24 && y < other.y + 24) y = other.y + 24;
     }
+    for (const grip of downwards) if (isOn(grip, x, y)) y = grip.y + 24;
     placed.push({ ...mark, x, y });
   }
-  return placed;
+  // Where they reach past the bottom, they move back up together.
+  const kept: typeof placed = [];
+  for (const mark of placed.toReversed()) {
+    let y = Math.min(mark.y, size.height - GRID_NUMBERS.height - 14);
+    for (const other of kept) {
+      if (Math.abs(other.x - mark.x) < 24 && y > other.y - 24) y = Math.min(y, other.y - 24);
+    }
+    for (const grip of downwards.toReversed()) {
+      if (y < mark.y && isOn(grip, mark.x, y)) y = grip.y - 24;
+    }
+    kept.push({ ...mark, y });
+  }
+  return kept.toReversed();
 }
 
 /** The points with room for their number. The selected one comes first. */
@@ -703,30 +746,55 @@ function numbered(places: readonly Place[], selected: number | null): ReadonlySe
   return shown;
 }
 
-/** Pixels that a character takes on average. */
-const CHARACTER = 6.2;
+const boxAround = ({ x, y }: Place, reach: number): Box => ({
+  left: x - reach,
+  right: x + reach,
+  top: y - reach,
+  bottom: y + reach,
+});
 
-function Dimension(props: { from: Place; to: Place; text: string; isBelow: boolean }) {
-  const { from, to, text, isBelow } = props;
+/** Pixels that a character takes on average, and the height of a line. */
+const CHARACTER = 6.4;
+const LINE = 18;
+
+interface DimensionProps {
+  readonly from: Place;
+  readonly to: Place;
+  readonly text: string;
+  readonly size: Size;
+  readonly taken: readonly Box[];
+}
+
+/** The size of a point as a line across the object, with its text where there is room for it. */
+function Dimension({ from, to, text, size, taken }: DimensionProps) {
   const width = text.length * CHARACTER;
+  const middle = (from.x + to.x) / 2;
+  const within = (value: number, most: number) => Math.max(0, Math.min(most, value));
+  const box = (x: number, y: number): Box => {
+    const left = within(x, size.width - width);
+    const top = within(y - LINE / 2, size.height - LINE);
+    return { left, right: left + width, top, bottom: top + LINE };
+  };
+  const levels = [-14, 14, -30, 30, -46, 46, -62, 62].map((by) => from.y + by);
   const isInside = to.x - from.x > width + 30;
-  const isBeside = !isInside && from.x - 10 > width;
-  // Without room inside or beside it, the text goes past the point.
-  const distance = isInside ? 8 : 20;
+  const candidates = [
+    ...(isInside ? [box(middle - width / 2, from.y - 14)] : []),
+    ...(from.x - 10 - width >= 0 ? [box(from.x - 10 - width, from.y)] : []),
+    ...levels.flatMap((y) =>
+      [from.x - 10 - width, middle - width / 2, GRID_NUMBERS.width].map((left) => box(left, y)),
+    ),
+    box(to.x + 32, from.y),
+    ...levels.map((y) => box(to.x + 14, y)),
+  ];
+  const { left, top } = leastCovering(candidates, taken);
   return (
     // biome-ignore lint/a11y/noAriaHiddenOnFocusable: nothing in it takes the focus
     <g className="dimension" aria-hidden="true">
       <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
       <line x1={from.x} y1={from.y - 5} x2={from.x} y2={from.y + 5} />
-      {isBeside ? (
-        <text className="beside" x={from.x - 10} y={from.y + 4}>
-          {text}
-        </text>
-      ) : (
-        <text x={(from.x + to.x) / 2} y={from.y + (isBelow ? distance + 10 : -distance)}>
-          {text}
-        </text>
-      )}
+      <text x={left + width / 2} y={top + LINE - 5}>
+        {text}
+      </text>
     </g>
   );
 }
