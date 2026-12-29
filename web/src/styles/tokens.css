@@ -1,0 +1,53 @@
+/* Every colour, type size and distance of the app. The rest of the styles only refers to these. */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces, from the page upwards */
+  --ground: light-dark(#edf2ee, #101715);
+  --panel: light-dark(#fbfdfb, #18211e);
+  --control: light-dark(#ffffff, #212c28);
+  --control-hover: light-dark(#e2ebe5, #2c3a35);
+  --edge: light-dark(#c6d3cb, #34443e);
+  --edge-strong: light-dark(#6d8278, #7f968c);
+
+  /* Writing */
+  --ink: light-dark(#17302a, #e6eeea);
+  --ink-soft: light-dark(#4a6158, #a5b8af);
+
+  /* The crocheted object */
+  --yarn: light-dark(#cbdfd3, #29433a);
+  --yarn-edge: light-dark(#1f5c4a, #8ed0b6);
+
+  /* What is chosen: the pink of a plastic stitch marker */
+  --marker: light-dark(#b8245f, #ff8fb8);
+  --marker-soft: light-dark(#fbe1eb, #4a2434);
+  --on-marker: light-dark(#ffffff, #2b0e1a);
+
+  /* Weights of findings */
+  --stop: light-dark(#a3200d, #ff9f8a);
+  --change: light-dark(#8a5200, #f2bd66);
+  --note: light-dark(#1d5d86, #8fcbf0);
+
+  --font: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --text-s: 0.875rem;
+  --text-m: 1rem;
+  --text-l: 1.25rem;
+  --text-xl: 2rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.5rem;
+
+  --round: 0.375rem;
+  /* Smallest side of what can be tapped */
+  --target: 2.25rem;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target: 2.75rem;
+  }
+}

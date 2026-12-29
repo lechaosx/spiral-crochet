@@ -6,14 +6,18 @@
     "node": ">=26 <27"
   },
   "workspaces": [
-    "core"
+    "core",
+    "web"
   ],
   "scripts": {
+    "dev": "npm run dev --workspace web",
+    "build": "npm run build --workspace web",
     "format": "biome check --write",
     "lint": "biome check",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces",
-    "check": "npm run lint && npm run typecheck && npm test",
+    "test:e2e": "npm run test:e2e --workspace web",
+    "check": "npm run lint && npm run typecheck && npm test && npm run test:e2e",
     "validate": "npm run validate --workspace core"
   }
 }

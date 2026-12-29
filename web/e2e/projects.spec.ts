@@ -1,0 +1,229 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import { choosePoint, dragPoint, patternLines, settled, startWith, type } from './helpers.ts';
+
+/** Stands in for a browser that refuses to store anything more. */
+const fillStorage = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+  });
+
+const objects = (page: import('@playwright/test').Page) =>
+  page.getByRole('region', { name: 'Your objects' }).getByRole('listitem');
+
+test('work is there again after a reload', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await choosePoint(page, 3);
+  await type(page, 'Size', '14.3');
+  await settled(page);
+  const pattern = await patternLines(page);
+  await page.reload();
+  await settled(page);
+  expect(await patternLines(page)).toBe(pattern);
+  await choosePoint(page, 3);
+  await expect(page.getByRole('textbox', { name: 'Size', exact: true })).toHaveValue('14.3');
+});
+
+test('an exported project opens in a browser that has never seen it', async ({ page, browser }) => {
+  await startWith(page, 'Mushroom hat');
+  await dragPoint(page, 2, { x: 10, y: 0 });
+  await page.getByLabel('Name of the object').fill('Čepice');
+  await page.getByLabel('Name of the object').press('Enter');
+  await settled(page);
+  const pattern = await patternLines(page);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('cepice.crochet.json');
+
+  const elsewhere = await browser.newContext();
+  const other = await elsewhere.newPage();
+  await other.goto('/');
+  await other.getByLabel('Project file').setInputFiles(await file.path());
+  await expect(other.getByLabel('Name of the object')).toHaveValue('Čepice');
+  await settled(other);
+  expect(await patternLines(other)).toBe(pattern);
+  await other.reload();
+  await expect(other.getByLabel('Name of the object')).toHaveValue('Čepice');
+  await elsewhere.close();
+});
+
+test('a file that is no project is refused and changes nothing', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Project file').setInputFiles({
+    name: 'photo.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"width": 3}'),
+  });
+  await expect(page.getByRole('alert')).toContainText('photo.json could not be opened');
+  await expect(objects(page)).toHaveCount(0);
+});
+
+test('projects can be renamed, duplicated, deleted and brought back', async ({ page }) => {
+  await startWith(page, 'Ball');
+  await page.getByRole('link', { name: 'All objects' }).click();
+  await page.getByRole('button', { name: 'Rename Ball' }).click();
+  await page.getByLabel('New name').fill('Red ball');
+  await page.getByLabel('New name').press('Enter');
+  await page.getByRole('button', { name: 'Duplicate Red ball' }).click();
+  await expect(objects(page)).toHaveCount(2);
+  await page.getByRole('button', { name: 'Delete Red ball', exact: true }).click();
+  await expect(objects(page)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Bring it back' }).click();
+  await expect(objects(page)).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Delete Red ball copy' }).click();
+  await page.reload();
+  await page.getByText('Deleted objects (1)').click();
+  await page.getByRole('button', { name: 'Bring back Red ball copy' }).click();
+  await expect(objects(page)).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Delete Red ball copy' }).click();
+  await page.getByText('Deleted objects (1)').click();
+  await page.getByRole('button', { name: 'Delete for good Red ball copy' }).click();
+  await expect(page.getByText(/Deleted objects/)).toHaveCount(0);
+  await page.reload();
+  await expect(objects(page)).toHaveCount(1);
+});
+
+test('two windows on one project stay together', async ({ page, context }) => {
+  await startWith(page, 'Cone');
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await settled(other);
+  await choosePoint(page, 2);
+  await type(page, 'Size', '15');
+  await choosePoint(other, 2);
+  await expect(other.getByRole('textbox', { name: 'Size', exact: true })).toHaveValue('15');
+});
+
+test('the pattern can be copied, saved as text and printed', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await startWith(page, 'Cone');
+  await page.getByRole('button', { name: 'Copy' }).click();
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain('Magic ring:');
+  expect(copied).not.toContain('Round 1');
+
+  await page.getByLabel('Show where rounds begin').check();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save as text' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('cone-pattern.txt');
+  const saved = await readFile(await file.path(), 'utf8');
+  expect(saved).toContain('[Round 1: ');
+
+  await page.evaluate(() => {
+    window.print = () => window.dispatchEvent(new Event('beforeprint'));
+  });
+  await page.getByRole('button', { name: 'Print' }).click();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.print-sheet')).toHaveText(saved);
+  await expect(page.locator('.editor')).toBeHidden();
+});
+
+test('what was typed without Enter is kept when going back', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await choosePoint(page, 3);
+  const size = page.getByRole('textbox', { name: 'Size', exact: true });
+  await size.fill('14.3');
+  await page.goBack();
+  await page.getByRole('link', { name: /^Vase/ }).click();
+  await choosePoint(page, 3);
+  await expect(size).toHaveValue('14.3');
+});
+
+test('work that could not be saved stays until the page is closed, which is asked first', async ({
+  page,
+}) => {
+  await startWith(page, 'Vase');
+  await fillStorage(page);
+  await choosePoint(page, 3);
+  await type(page, 'Size', '14.3');
+  await expect(page.getByText('Not saved in this browser. Export')).toBeVisible();
+  await page.getByRole('link', { name: 'All objects' }).click();
+  await expect(objects(page)).toContainText('Not saved in this browser');
+  await page.getByRole('link', { name: /^Vase/ }).click();
+  await expect(page.getByText('Not saved in this browser. Export')).toBeVisible();
+  await choosePoint(page, 3);
+  await expect(page.getByRole('textbox', { name: 'Size', exact: true })).toHaveValue('14.3');
+
+  const asked = page.waitForEvent('dialog');
+  const closed = page.close({ runBeforeUnload: true });
+  const dialog = await asked;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await closed;
+});
+
+test('a new object says why it was not saved', async ({ page }) => {
+  await page.goto('/');
+  await fillStorage(page);
+  await page.getByRole('button', { name: /^Cone/ }).click();
+  await expect(page.getByRole('alert')).toContainText('its storage is full');
+  await expect(objects(page)).toHaveCount(1);
+});
+
+test('objects can be made and copying is explained over plain HTTP', async ({ page }) => {
+  // Browsers leave these out there. The address of the test server counts as safe.
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(Crypto.prototype, 'randomUUID');
+    Reflect.deleteProperty(Navigator.prototype, 'clipboard');
+  });
+  await startWith(page, 'Cone');
+  await page.getByRole('button', { name: 'Copy' }).click();
+  await expect(page.getByRole('alert')).toContainText('Choose “Save as text” instead');
+});
+
+test('an object deleted in another window can be brought back', async ({ page, context }) => {
+  await startWith(page, 'Cone');
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Delete Cone' }).click();
+  await expect(page.getByText('Deleted in another window')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await other.getByRole('button', { name: 'Bring it back' }).click();
+  await settled(page);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+
+  await other.getByRole('button', { name: 'Delete Cone' }).click();
+  await other.getByText('Deleted objects (1)').click();
+  await other.getByRole('button', { name: 'Delete for good Cone' }).click();
+  await expect(objects(other)).toHaveCount(0);
+  await expect(page.getByText('Deleted in another window')).toBeVisible();
+  await page.getByRole('button', { name: 'Bring it back' }).click();
+  await settled(page);
+  await expect(objects(other)).toHaveCount(1);
+});
+
+test('an object that cannot be drawn leaves a way back and can be exported', async ({ page }) => {
+  await startWith(page, 'Cone');
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('spiral-crochet');
+        opening.onsuccess = () => {
+          const change = opening.result.transaction('projects', 'readwrite');
+          const store = change.objectStore('projects');
+          const reading = store.getAll();
+          reading.onsuccess = () => {
+            const [project] = reading.result;
+            project.design.shape.segments = [];
+            store.put(project);
+          };
+          change.oncomplete = () => resolve();
+          change.onerror = () => reject(change.error);
+        };
+      }),
+  );
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Cone cannot be shown' })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export the project' }).click();
+  expect((await download).suggestedFilename()).toBe('cone.crochet.json');
+  await page.getByRole('link', { name: 'All objects' }).click();
+  await expect(objects(page)).toHaveCount(1);
+});

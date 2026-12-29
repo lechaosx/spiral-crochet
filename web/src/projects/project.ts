@@ -1,0 +1,29 @@
+import type { Design } from '@spiral-crochet/core';
+
+/** What the user makes. It is undone, saved and exported as one. */
+export interface ProjectContent {
+  /** Its name is that of the project. */
+  readonly design: Design;
+  /** Which end the work begins with, the way the finished object stands. */
+  readonly startsAt: 'top' | 'bottom';
+}
+
+export interface Project extends ProjectContent {
+  readonly id: string;
+  /** Milliseconds since 1970. */
+  readonly editedAt: number;
+  /** Null unless it is in the bin. */
+  readonly deletedAt: number | null;
+}
+
+export function newProject(content: ProjectContent): Project {
+  // `crypto.randomUUID` is missing where the page comes over plain HTTP.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return { ...content, id, editedAt: Date.now(), deletedAt: null };
+}
+
+export const renamed = <T extends ProjectContent>(content: T, name: string): T => ({
+  ...content,
+  design: { ...content.design, name: name.trim() || 'Untitled' },
+});

@@ -1,0 +1,95 @@
+import { type Design, generate, roundMarkers, STITCHES } from '@spiral-crochet/core';
+import { describe, expect, it } from 'vitest';
+import { type RoundGroup, workOut } from '../src/pattern/summary.ts';
+import { patternSheet } from '../src/pattern/text.ts';
+import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
+import { resizeNode, spaceNodes } from '../src/shape/edits.ts';
+
+const designOf = (id: string): Design =>
+  STARTING_SHAPES.find((shape) => shape.id === id)!.content.design;
+
+function patternOf(design: Design) {
+  const { pattern } = workOut(design);
+  if (pattern === null) throw new Error('refused');
+  return pattern;
+}
+
+const OPERATIONS = [STITCHES.hdc.plain, ...STITCHES.hdc.shaping];
+
+/** Works a group of rounds from its lines alone: stitches used up and stitches made. */
+function work({ lines }: RoundGroup) {
+  let [used, made] = [0, 0];
+  for (const { instruction } of lines) {
+    if (instruction.kind === 'ring') made += instruction.count;
+    if (instruction.kind !== 'run') continue;
+    const operation = OPERATIONS.find(({ code }) => code === instruction.code)!;
+    used += instruction.count * operation.consumes;
+    made += instruction.count * operation.produces;
+  }
+  return { used, made };
+}
+
+describe.each(STARTING_SHAPES)('rounds of $id', ({ content: { design } }) => {
+  const { rounds, stitches } = patternOf(design);
+
+  it('state the stitches that their lines make', () => {
+    expect(rounds.reduce((sum, group) => sum + work(group).made, 0)).toBe(stitches);
+    for (const group of rounds) {
+      expect(work(group).made).toBe((group.to - group.from + 1) * group.stitches);
+    }
+  });
+
+  it('cover every round once, and use up the round below', () => {
+    let expected = 1;
+    let below: number | null = null;
+    for (const group of rounds) {
+      expect(group.from).toBe(expected);
+      expected = group.to + 1;
+      // A decrease can reach over the marker by one stitch, and the last round ends early.
+      if (below !== null && group.from === group.to && group !== rounds.at(-1)) {
+        expect(Math.abs(work(group).used - below)).toBeLessThanOrEqual(1);
+      }
+      below = group.stitches;
+    }
+    const generation = generate(design);
+    expect(generation.ok && roundMarkers(generation.pattern).length).toBe(expected - 1);
+  });
+});
+
+it('tells the stitches around at each point of the hat', () => {
+  expect(patternOf(designOf('mushroom-hat')).around).toEqual([5, 12, 44, 100, 100, 126, 162]);
+});
+
+it('writes the pattern with and without rounds', () => {
+  const design = designOf('cone');
+  const pattern = patternOf(design);
+  const plain = patternSheet(design, pattern, { hasRounds: false, unit: 'cm' });
+  expect(plain).toMatch(/^Magic ring: \d HDC$/m);
+  expect(plain).not.toContain('Round');
+  const marked = patternSheet(design, pattern, { hasRounds: true, unit: 'cm' });
+  expect(marked).toMatch(/^\[Round 1: (\d) stitches\]\nMagic ring: \1 HDC$/m);
+  expect(marked).toMatch(/^\d+ HDC, INC, \d+ HDC/m);
+  expect(marked).toMatch(/^\[Round \d+, up to the end: \d+ stitches\]$/m);
+});
+
+describe('findings', () => {
+  it('lie where the cause is', () => {
+    const shape = resizeNode(designOf('basket').shape, 2, 1500);
+    const { findings } = workOut({ ...designOf('basket'), shape });
+    expect(findings.map(({ diagnostic }) => diagnostic.kind)).toContain('crease');
+    const crease = findings.find(({ diagnostic }) => diagnostic.kind === 'crease');
+    expect(crease?.spots).toEqual([{ segment: 0, at: 1 }]);
+    const wave = workOut(designOf('mushroom-hat')).findings[0];
+    expect(wave.stretch?.from.segment).toBe(5);
+    expect(wave.stretch?.to).toEqual({ segment: 5, at: 1 });
+  });
+
+  it('are located on a design that is refused', () => {
+    const hat = designOf('mushroom-hat');
+    const refused = workOut({ ...hat, shape: spaceNodes(hat.shape, 4, 5) });
+    expect(refused.pattern).toBeNull();
+    expect(refused.findings).toMatchObject([
+      { diagnostic: { problem: 'fabric-length-too-short' }, spots: [{ segment: 4 }] },
+    ]);
+  });
+});

@@ -1,0 +1,115 @@
+import type { Design, Diagnostic } from '@spiral-crochet/core';
+import { describe, expect, it } from 'vitest';
+import { workOut } from '../src/pattern/summary.ts';
+import { explain } from '../src/pattern/wording.ts';
+import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
+import {
+  measurePlacement,
+  resizeNode,
+  setFullness,
+  setOffset,
+  setSection,
+  spaceNodes,
+} from '../src/shape/edits.ts';
+import type { Shape } from '../src/shape/nodes.ts';
+import { parseLength, type Unit } from '../src/units.ts';
+
+const designOf = (id: string): Design =>
+  STARTING_SHAPES.find((shape) => shape.id === id)!.content.design;
+const hat = designOf('mushroom-hat');
+
+const edited = (design: Design, edit: (shape: Shape) => Shape): Design => ({
+  ...design,
+  shape: edit(design.shape),
+});
+
+function findings(design: Design, unit: Unit = 'cm') {
+  return workOut(design).findings.map((finding) => ({
+    ...finding,
+    ...explain(finding, design, unit),
+  }));
+}
+
+function find(design: Design, kind: Diagnostic['kind'], unit?: Unit) {
+  const found = findings(design, unit).find(({ diagnostic }) => diagnostic.kind === kind);
+  if (found === undefined) throw new Error(`no ${kind}`);
+  return found;
+}
+
+/** The first length in a text, the way someone would type it. */
+function lengthIn(text: string, unit: Unit): number {
+  const [named] = new RegExp(`[\\d.]+ ${unit}\\b`).exec(text) ?? [text];
+  const mm = parseLength(named, unit);
+  if (mm === null) throw new Error(text);
+  return mm;
+}
+
+describe('a named length', () => {
+  const variants: [string, Design][] = [
+    ...STARTING_SHAPES.map(({ id, content }): [string, Design] => [id, content.design]),
+    ['hat with a shift', edited(hat, (shape) => setOffset(shape, 3, { x: 50 }))],
+    ['hat with lobes', edited(hat, (shape) => setSection(shape, 3, { lobeDepth: 0.4 }))],
+    ['hat with a flat outline', edited(hat, (shape) => setSection(shape, 4, { aspect: 3 }))],
+  ];
+
+  it.each(variants)('is enough fabric for the %s', (_, design) => {
+    const tried = [
+      ['cm', 1],
+      ['mm', 5],
+      ['in', 15],
+    ] as const;
+    for (const segment of design.shape.segments.keys()) {
+      const [unit, mm] = tried[segment % tried.length];
+      const short = edited(design, (shape) =>
+        spaceNodes(measurePlacement(shape, segment, 'fabricLength'), segment, mm),
+      );
+      const found = findings(short, unit).find(
+        ({ diagnostic }) =>
+          diagnostic.kind === 'invalid-geometry' &&
+          diagnostic.problem === 'fabric-length-too-short' &&
+          diagnostic.segment === segment,
+      );
+      if (found === undefined) continue;
+      const enough = edited(short, (shape) =>
+        spaceNodes(shape, segment, lengthIn(found.help, unit)),
+      );
+      for (const { diagnostic } of findings(enough, unit)) {
+        if ('segment' in diagnostic) expect(diagnostic.segment).not.toBe(segment);
+      }
+    }
+  });
+
+  it('is wide enough for a tip that is too narrow', () => {
+    const cone = designOf('cone');
+    const pointed = edited(cone, (shape) => resizeNode(shape, 0, 0));
+    const { help } = find(pointed, 'too-narrow');
+    const blunt = edited(cone, (shape) => resizeNode(shape, 0, lengthIn(help, 'cm') * Math.PI));
+    expect(findings(blunt)).toEqual([]);
+  });
+
+  it('is small enough for a start that has to close', () => {
+    const tube = edited(designOf('cone'), (shape) =>
+      resizeNode(resizeNode(shape, 0, 200 * Math.PI), 1, 200 * Math.PI),
+    );
+    const { help, weight } = find(tube, 'open-start');
+    expect(weight).toBe('change');
+    const closed = edited(tube, (shape) => resizeNode(shape, 0, lengthIn(help, 'cm') * Math.PI));
+    expect(findings(closed)).toEqual([]);
+  });
+});
+
+it('names the points whose extra fabric makes the hat wave', () => {
+  const { help } = find(hat, 'ruffle');
+  const points = [...help.matchAll(/\d+/g)].map(([number]) => Number(number));
+  expect(points).toEqual([7]);
+  expect(findings(edited(hat, (shape) => setFullness(shape, 6, 0)))).toEqual([]);
+});
+
+it('asks for a rounder outline only where it is not round', () => {
+  const pointed = edited(designOf('cone'), (shape) => resizeNode(shape, 0, 0));
+  expect(find(pointed, 'tight-curvature').help).not.toContain('outline');
+  const flat = edited(designOf('cone'), (shape) =>
+    [0, 1].reduce((next, index) => setSection(next, index, { aspect: 5 }), shape),
+  );
+  expect(find(flat, 'tight-curvature').help).toContain('outline');
+});

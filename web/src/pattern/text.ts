@@ -1,0 +1,59 @@
+import { type Design, formatInstruction } from '@spiral-crochet/core';
+import { formatLength, type Unit } from '../units.ts';
+import type { Line, PatternSummary, RoundGroup } from './summary.ts';
+
+export const LEGEND = [
+  ['HDC', 'half double crochet (US name; half treble in the UK)'],
+  ['INC', 'increase: two HDC into the same stitch'],
+  ['DEC', 'decrease: one HDC worked through the next two stitches together'],
+] as const;
+
+export const lineText = ({ instruction, around }: Line): string =>
+  around === null
+    ? formatInstruction(instruction)
+    : `${formatInstruction(instruction)}  (${around} around)`;
+
+export function roundName({ from, to, stitches, isLast }: RoundGroup): string {
+  if (isLast) return `Round ${from}, up to the end: ${stitches} stitches`;
+  return from === to
+    ? `Round ${from}: ${stitches} stitches`
+    : `Rounds ${from}–${to}: ${stitches} stitches each`;
+}
+
+/** The lines of a round, with what is only worked one after another on one line. */
+export function roundText({ lines }: RoundGroup): string[] {
+  const texts: string[] = [];
+  let isRun = false;
+  for (const { instruction } of lines) {
+    const text = formatInstruction(instruction);
+    if (isRun && instruction.kind === 'run') texts.push(`${texts.pop()}, ${text}`);
+    else texts.push(text);
+    isRun = instruction.kind === 'run';
+  }
+  return texts;
+}
+
+/** The whole pattern as text to take along, for a file, the clipboard or paper. */
+export function patternSheet(
+  { name, gauge }: Design,
+  { lines, rounds, stitches }: PatternSummary,
+  { hasRounds, unit }: { readonly hasRounds: boolean; readonly unit: Unit },
+): string {
+  const head = [
+    name,
+    '',
+    `${stitches} stitches in one continuous spiral. Don't join or turn.`,
+    `Stitches ${formatLength(gauge.stitchWidth, unit, 1)} wide, rows ${formatLength(gauge.rowHeight, unit, 1)} high.`,
+    '',
+    ...LEGEND.map(([code, meaning]) => `${code} = ${meaning}`),
+    ...(hasRounds ? [] : ['(48 around) = stitches around the edge at that moment']),
+    '',
+  ];
+  const body = hasRounds
+    ? [
+        'Rounds are only there to find your place. Move a stitch marker up into the first stitch of each. The pattern itself runs on without a break.',
+        ...rounds.flatMap((group) => ['', `[${roundName(group)}]`, ...roundText(group)]),
+      ]
+    : lines.map(lineText);
+  return `${[...head, ...body].join('\n')}\n`;
+}

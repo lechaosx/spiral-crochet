@@ -1,0 +1,35 @@
+import type { ProjectContent } from '../projects/project.ts';
+import { sketchOf } from '../shape/nodes.ts';
+import { extentOf } from '../shape/view.ts';
+import { Guard } from './Guard.tsx';
+
+/** The object as seen from the front, filling a square. */
+export const Thumbnail = (content: ProjectContent) => (
+  <Guard fallback={<svg className="thumbnail" aria-hidden="true" />}>
+    <Picture {...content} />
+  </Guard>
+);
+
+function Picture({ design: { shape }, startsAt }: ProjectContent) {
+  const rows = sketchOf(shape)
+    .flatMap(({ rows: own }) => own)
+    .map((row) => ({ ...extentOf(row, shape, 'front'), y: startsAt === 'top' ? row.z : -row.z }));
+  const outline = [
+    ...rows.map(({ right, y }) => [right, y]),
+    ...rows.toReversed().map(({ left, y }) => [left, y]),
+  ];
+  const [xs, ys] = [outline.map(([x]) => x), outline.map(([, y]) => y)];
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  const [width, height] = [Math.max(...xs) - left, Math.max(...ys) - top];
+  const extent = Math.max(1, width, height) * 1.1;
+  const path = outline.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  return (
+    <svg
+      className="thumbnail"
+      aria-hidden="true"
+      viewBox={`${left + width / 2 - extent / 2} ${top + height / 2 - extent / 2} ${extent} ${extent}`}
+    >
+      <polygon points={path} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}

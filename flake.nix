@@ -9,7 +9,11 @@
         packages = with pkgs; [
           nodejs_26
           biome
+          playwright-driver.browsers
         ];
+        # Playwright's own browser downloads don't run on NixOS.
+        PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
+        PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "1";
       };
     };
 }

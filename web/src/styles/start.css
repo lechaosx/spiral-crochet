@@ -1,0 +1,110 @@
+.start {
+  max-width: 70rem;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+  display: grid;
+  gap: var(--space-5);
+}
+
+.start > header {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  max-width: 34rem;
+}
+
+.start section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.start > a {
+  justify-self: start;
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid currentcolor;
+  border-radius: var(--round);
+  background: var(--panel);
+  font-size: var(--text-m);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
+  gap: var(--space-4);
+}
+
+.cards > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--round);
+  background: var(--panel);
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+
+.card:hover {
+  border-color: var(--edge-strong);
+}
+
+.card strong {
+  overflow-wrap: anywhere;
+}
+
+.card input {
+  width: 100%;
+}
+
+.thumbnail {
+  width: 100%;
+  height: 7.5rem;
+  margin-bottom: var(--space-2);
+}
+
+.thumbnail polygon {
+  fill: var(--yarn);
+  stroke: var(--yarn-edge);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+}
+
+.card-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.card-actions button {
+  border-color: transparent;
+  background: none;
+}
+
+.bin li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+
+.bin li > span {
+  flex: 1 1 10rem;
+}
