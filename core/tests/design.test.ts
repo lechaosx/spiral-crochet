@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { generate, parseDesign } from '../src/index.ts';
 import { MUSHROOM_HAT } from '../validation/examples.ts';
-import { cylinder } from '../validation/shapes.ts';
+import { cylinder, GAUGE } from '../validation/shapes.ts';
 
 it('reads back a saved design', () => {
   const design = cylinder(12, 100);
@@ -11,6 +11,7 @@ it('reads back a saved design', () => {
 it.each([
   ['an unknown version', { version: 2 }, 'version'],
   ['a gauge without size', { gauge: { stitchWidth: 0, rowHeight: 6, thickness: 4 } }, 'gauge'],
+  ['a size too large to calculate with', { gauge: { ...GAUGE, stitchWidth: 1e200 } }, 'gauge'],
   ['a missing name', { name: undefined }, 'name'],
   ['too much ridge avoidance', { generation: { stitch: 'hdc', ridgeAvoidance: 5 } }, 'generation'],
 ])('locates %s', (_, change, path) => {

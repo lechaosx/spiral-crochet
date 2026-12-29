@@ -24,7 +24,7 @@ function find<K extends Diagnostic['kind']>(shape: Design, kind: K) {
 
 const FLAT_GROWTH = (2 * Math.PI * GAUGE.rowHeight) / GAUGE.stitchWidth;
 
-it.each([cylinder(12, 240), cone(90, 120), ellipsoid(60, 60)])(
+it.each([cylinder(8, 240), cone(90, 120), ellipsoid(60, 60)])(
   'finds nothing wrong with a $name',
   (shape) => {
     expect(generate(shape).diagnostics).toEqual([]);
@@ -104,6 +104,29 @@ it('says where the count was given up for placement', () => {
   expect(found.fitting).toBeCloseTo(80, 0);
   expect(Math.abs(found.live - found.fitting)).toBeGreaterThan(1.5);
   expect(find(shape, 'shaping-too-fast')).toEqual([]);
+});
+
+describe('open-start', () => {
+  it('is reported for a ring with more stitches than pull closed', () => {
+    const [found, ...others] = find(cylinder(121, 60), 'open-start');
+    expect(others).toEqual([]);
+    expect(found).toMatchObject({ kind: 'open-start', node: 0 });
+    expect(found.stitches).toBeCloseTo(121, 9);
+    expect(found.flatStitches).toBeCloseTo(FLAT_GROWTH, 9);
+  });
+
+  it('is not reported for a small ring, nor where the shape starts closed', () => {
+    const star = { aspect: 4, lobeDepth: 0.4 };
+    const flat = design('star', node(radius(0), corner, star), [
+      [rise(0), node(radius(60), corner, star)],
+    ]);
+    const ruffled = design('ruffle', node(radius(0), corner, { fullness: 2 }), [
+      [rise(0), node(radius(60), corner, { fullness: 2 })],
+    ]);
+    for (const shape of [cylinder(5, 60), cone(90, 60), flat, ruffled]) {
+      expect(find(shape, 'open-start')).toEqual([]);
+    }
+  });
 });
 
 it('reports a tube with room for fewer than three stitches', () => {

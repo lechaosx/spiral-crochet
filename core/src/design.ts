@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { STITCHES, type StitchId } from './stitches.ts';
 
-const finite = z.number();
+/** Far beyond what can be crocheted, and small enough to calculate with. */
+const finite = z.number().min(-1e9).max(1e9);
 const length = finite.positive();
 
 /** The size of the row through a node: both forms describe its circumference. */

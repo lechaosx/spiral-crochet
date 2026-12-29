@@ -1,6 +1,16 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import type { Design } from '../src/design.ts';
-import { buildSurface, followColumn, pointAt, rowAt, tangentsAt } from '../src/surface.ts';
+import { type Design, parseDesign } from '../src/design.ts';
+import { generate } from '../src/generate.ts';
+import {
+  buildSurface,
+  followColumn,
+  pointAt,
+  rowAt,
+  rowPoint,
+  sketchShape,
+  tangentsAt,
+} from '../src/surface.ts';
 import {
   cone,
   corner,
@@ -14,6 +24,7 @@ import {
   smooth,
   stitches,
 } from '../validation/shapes.ts';
+import { anyDesign } from './any-design.ts';
 
 function surfaceOf(shape: Design) {
   const built = buildSurface(shape);
@@ -21,8 +32,8 @@ function surfaceOf(shape: Design) {
   return built.surface;
 }
 
-function problemsOf(shape: Design) {
-  const built = buildSurface(shape);
+function problemsOf(shape: Design, resolution = 1) {
+  const built = buildSurface(shape, resolution);
   return built.ok ? [] : built.problems;
 }
 
@@ -154,6 +165,44 @@ describe('locked fabric length', () => {
     expect(problem).toMatchObject({ problem: 'fabric-length-too-short', segment: 0, mm: 30 });
     expect(problem).toHaveProperty('shortestMm', expect.closeTo(50, 6));
   });
+
+  const wall = (mm: number, options: Parameters<typeof node>[2]) =>
+    design('wall', node(radius(20)), [
+      [rise(60), node(radius(80), corner, options)],
+      [fabric(mm), node(radius(80))],
+      [rise(40), node(radius(80))],
+    ]);
+
+  it.each([
+    ['a sideways shift', { x: 40 }],
+    ['lobes', { lobeDepth: 0.4 }],
+    ['another outline', { aspect: 3 }],
+  ])('counts what %s needs, also where nothing else changes', (_, options) => {
+    const [problem, ...others] = problemsOf(wall(12, options));
+    expect(others).toEqual([]);
+    if (problem?.problem !== 'fabric-length-too-short') throw new Error(problem?.problem);
+    expect(problem.segment).toBe(1);
+    expect(problem.shortestMm).toBeGreaterThan(12);
+    const { nodeDistances } = surfaceOf(wall(problem.shortestMm * 1.001, options));
+    expect(nodeDistances[2] - nodeDistances[1]).toBeCloseTo(problem.shortestMm * 1.001, 4);
+  });
+
+  it('can be set to the shortest one that is named', async () => {
+    await fc.assert(
+      fc.property(anyDesign({ isExtreme: false }), (shape) => {
+        const short = problemsOf(shape, 0.25).find((p) => p.problem === 'fabric-length-too-short');
+        if (short === undefined) return;
+        const mm = short.shortestMm * 1.001;
+        const segments = shape.shape.segments.map((segment, i) =>
+          i === short.segment ? { ...segment, placement: { ...segment.placement, mm } } : segment,
+        );
+        const longer = problemsOf({ ...shape, shape: { ...shape.shape, segments } }, 0.25);
+        const lengths = longer.filter((p) => p.problem.startsWith('fabric-length'));
+        expect(lengths.filter((p) => 'segment' in p && p.segment === short.segment)).toEqual([]);
+      }),
+      { numRuns: 60, seed: 1 },
+    );
+  });
 });
 
 describe('invalid geometry', () => {
@@ -179,5 +228,67 @@ describe('invalid geometry', () => {
 
   it('accepts a cylinder', () => {
     expect(problemsOf(cylinder(12, 100))).toEqual([]);
+  });
+});
+
+describe('sketch', () => {
+  const oblong = design('oblong', node(stitches(20), corner, { aspect: 3, squareness: 0.7 }), [
+    [rise(80), node(stitches(60), smooth(20), { aspect: 1.5, squareness: 0.9, x: 50 })],
+    [fabric(70), node(stitches(50), corner, { lobeDepth: 0.4 })],
+  ]);
+
+  it('is the shape that patterns are made for', () => {
+    const surface = surfaceOf(oblong);
+    const sketch = sketchShape(oblong);
+    sketch.forEach(({ rows, fabricMm }, segment) => {
+      const [from, to] = [surface.nodeDistances[segment], surface.nodeDistances[segment + 1]];
+      expect(fabricMm).toBeCloseTo(to - from, 1);
+      for (const [row, distance] of [
+        [rows[0], from],
+        [rows[rows.length - 1], to],
+      ] as const) {
+        const drawn = rowPoint(row, oblong.shape.lobes, 0.7);
+        const made = pointAt(surface, distance, 0.7);
+        expect(Math.hypot(drawn.x - made.x, drawn.y - made.y, drawn.z - made.z)).toBeLessThan(0.05);
+      }
+    });
+  });
+
+  it('is there for every design that can be read', async () => {
+    await fc.assert(
+      fc.property(anyDesign({ isExtreme: true }), (shape) => {
+        expect(parseDesign(shape).ok).toBe(true);
+        const sketch = sketchShape(shape);
+        expect(sketch).toHaveLength(shape.shape.segments.length);
+        for (const { rows, fabricMm } of sketch) {
+          expect(Number.isFinite(fabricMm)).toBe(true);
+          for (const row of rows) expect(Object.values(row).every(Number.isFinite)).toBe(true);
+        }
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it.each([
+    [
+      'nodes in the same place',
+      design('', node(radius(20)), [
+        [rise(0), node(radius(20))],
+        [rise(9), node(radius(5), corner, { x: 4 })],
+      ]),
+    ],
+    ['too little fabric', design('', node(radius(10)), [[fabric(30), node(radius(60))]])],
+    [
+      'a side beyond the axis',
+      design('', node(radius(20), smooth(-90, 2)), [[rise(20), node(radius(20), smooth(90, 2))]]),
+    ],
+    ['absurd size', cylinder(5000, 1e9)],
+  ])('is there for a shape refused for %s', (_, shape) => {
+    expect(generate(shape).ok).toBe(false);
+    const sketch = sketchShape(shape);
+    expect(sketch).toHaveLength(shape.shape.segments.length);
+    for (const row of sketch.flatMap(({ rows }) => rows)) {
+      expect(Object.values(row).every(Number.isFinite)).toBe(true);
+    }
   });
 });

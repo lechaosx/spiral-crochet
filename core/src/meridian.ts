@@ -16,15 +16,6 @@ export interface CurveSample extends MeridianPoint {
   readonly dz: number;
 }
 
-export type MeridianProblem =
-  | { readonly problem: 'coincident-nodes'; readonly segment: number }
-  | {
-      readonly problem: 'fabric-length-too-short';
-      readonly segment: number;
-      readonly mm: number;
-      readonly shortestMm: number;
-    };
-
 export function sampleCurve([a, b, c, d]: Curve, u: number): CurveSample {
   const v = 1 - u;
   const wa = v * v * v;
@@ -87,43 +78,80 @@ function integrateCurve(curve: Curve, density: (u: number) => number): number {
 
 const curveLength = (curve: Curve): number => integrateCurve(curve, () => 1);
 
+/** The rise from 0 up to `most` at which a curve is shortest. */
+function shortestRise(length: (rise: number) => number, most: number): number {
+  const steps = 16;
+  const step = most / steps;
+  let best = 0;
+  let shortest = length(0);
+  for (let i = 1; i <= steps; i++) {
+    const found = length(i * step);
+    if (found < shortest) [best, shortest] = [i * step, found];
+  }
+  // Golden section search around the best sample.
+  const golden = (Math.sqrt(5) - 1) / 2;
+  let [low, high] = [Math.max(0, best - step), Math.min(most, best + step)];
+  for (let round = 0; round < 40; round++) {
+    const [a, b] = [high - golden * (high - low), low + golden * (high - low)];
+    if (length(a) < length(b)) high = b;
+    else low = a;
+  }
+  const refined = (low + high) / 2;
+  return length(refined) < shortest ? refined : best;
+}
+
 /**
- * The largest rise at which a curve is `wanted` long, or the rise at which it is shortest if it is
- * always longer. A curve is at least as long as its rise, so only rises up to `wanted` can qualify.
+ * The largest rise found at which a curve is `wanted` long, or the rise at which it is shortest if it
+ * is always longer. A curve is at least as long as its rise, so only rises up to `wanted` can qualify.
  */
 function riseForLength(
   length: (rise: number) => number,
   wanted: number,
-): { rise: number; shortest: number } {
+): { rise: number; isShortest: boolean } {
   const steps = 16;
-  let best = { rise: 0, shortest: Number.POSITIVE_INFINITY };
-  for (let i = steps - 1; i >= 0; i--) {
-    let low = (wanted * i) / steps;
-    const found = length(low);
-    if (found < best.shortest) best = { rise: low, shortest: found };
-    if (found > wanted) continue;
-    let high = (wanted * (i + 1)) / steps;
-    // Regula falsi with the Illinois modification, which halves the weight of an end that stays.
-    let below = found - wanted;
-    let above = length(high) - wanted;
-    let rise = low;
-    for (let round = 0; round < 100 && high - low > 1e-12 * wanted; round++) {
-      rise = above === below ? high : (low * above - high * below) / (above - below);
-      const error = length(rise) - wanted;
-      if (Math.abs(error) < 1e-11 * wanted) break;
-      if (error < 0) {
-        low = rise;
-        below = error;
-        above /= 2;
-      } else {
-        high = rise;
-        above = error;
-        below /= 2;
-      }
-    }
-    return { rise, shortest: found };
+  let low = 0;
+  let high = wanted;
+  let found = Number.POSITIVE_INFINITY;
+  for (let i = steps - 1; i >= 0 && found > wanted; i--) {
+    low = (wanted * i) / steps;
+    high = (wanted * (i + 1)) / steps;
+    found = length(low);
   }
-  return best;
+  if (!(found <= wanted)) {
+    const rise = shortestRise(length, length(0));
+    found = length(rise);
+    if (!(found < wanted)) return { rise, isShortest: true };
+    [low, high] = [rise, wanted];
+  }
+  // Regula falsi with the Illinois modification, which halves the weight of an end that stays.
+  let below = found - wanted;
+  let above = length(high) - wanted;
+  let rise = low;
+  for (let round = 0; round < 100 && high - low > 1e-12 * wanted; round++) {
+    rise = above === below ? high : (low * above - high * below) / (above - below);
+    const error = length(rise) - wanted;
+    if (Math.abs(error) < 1e-11 * wanted) break;
+    if (error < 0) {
+      low = rise;
+      below = error;
+      above /= 2;
+    } else {
+      high = rise;
+      above = error;
+      below /= 2;
+    }
+  }
+  return { rise, isShortest: false };
+}
+
+/** Nodes are never brought closer together than this to reach a fabric length, in mm. */
+const CLOSEST = 1e-3;
+
+export interface LaidCurve {
+  readonly curve: Curve;
+  readonly length: number;
+  /** Whether the curve cannot be made as short as asked. It is then as short as it gets. */
+  readonly isShortest: boolean;
 }
 
 /**
@@ -133,40 +161,30 @@ function riseForLength(
 export function layOutMeridian(
   { shape }: Pick<Design, 'shape'>,
   meridianLengths: readonly number[],
-): { readonly curves: readonly Curve[]; readonly problems: readonly MeridianProblem[] } {
-  const curves: Curve[] = [];
-  const problems: MeridianProblem[] = [];
+): readonly LaidCurve[] {
   let from = shape.tip;
   let start: MeridianPoint = { r: nodeRadius(from), z: 0 };
 
-  shape.segments.forEach(({ placement, to }, segment) => {
+  return shape.segments.map(({ placement, to }, segment) => {
+    const { r: startR, z: startZ } = start;
     const r = nodeRadius(to);
-    const curveWithRise = (rise: number) => connect(from, to, start, { r, z: start.z + rise });
+    const before = from;
+    const curveWithRise = (rise: number) => connect(before, to, start, { r, z: startZ + rise });
     let rise = placement.mm;
+    let isShortest = false;
     if (placement.kind === 'fabricLength') {
       const wanted = meridianLengths[segment];
       const sign = placement.direction === 'forward' ? 1 : -1;
       const found = riseForLength((x) => curveLength(curveWithRise(sign * x)), wanted);
-      rise = sign * found.rise;
-      if (found.shortest > wanted * (1 + 1e-9)) {
-        const shortestMm = (found.shortest * placement.mm) / wanted;
-        problems.push({
-          problem: 'fabric-length-too-short',
-          segment,
-          mm: placement.mm,
-          shortestMm,
-        });
-      }
+      const isClose = Math.hypot(r - startR, found.rise) < CLOSEST;
+      rise = sign * (isClose ? CLOSEST : found.rise);
+      isShortest = found.isShortest || isClose;
     }
     const curve = curveWithRise(rise);
-    if (Math.hypot(curve[3].r - curve[0].r, curve[3].z - curve[0].z) < 1e-6) {
-      problems.push({ problem: 'coincident-nodes', segment });
-    }
-    curves.push(curve);
     from = to;
     start = curve[3];
+    return { curve, length: curveLength(curve), isShortest };
   });
-  return { curves, problems };
 }
 
 /**
@@ -174,11 +192,11 @@ export function layOutMeridian(
  * at least the fewest that can be worked in every row.
  */
 export function meridianStitches({ shape, gauge }: Design): number {
-  const { curves } = layOutMeridian(
+  const laid = layOutMeridian(
     { shape },
     shape.segments.map(({ placement }) => placement.mm),
   );
-  return curves.reduce((stitches, curve) => {
+  return laid.reduce((stitches, { curve }) => {
     const perMm = (u: number) => {
       const inRow = (2 * Math.PI * sampleCurve(curve, u).r) / gauge.stitchWidth;
       return Math.max(MINIMUM_LIVE, inRow) / gauge.rowHeight;

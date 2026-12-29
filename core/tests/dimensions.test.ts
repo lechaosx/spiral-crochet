@@ -3,6 +3,7 @@ import {
   type Design,
   generate,
   learnGauge,
+  liveStitchesAt,
   predictDimension,
   replan,
   startingProfile,
@@ -42,9 +43,17 @@ it('counts whole stitches at the equator of a sphere against its circumference',
   expect(Math.abs((height?.intendedMm ?? 0) - 60)).toBeLessThan(6);
 });
 
+it('counts the live stitches at each node', () => {
+  const generation = made(HAT);
+  expect([1, 2, 3, 4].map((node) => liveStitchesAt(HAT, generation, node))).toEqual([
+    12, 44, 100, 100,
+  ]);
+});
+
 it('says nothing about a pole, where no row is worked', () => {
   const sphere = ellipsoid(60, 60);
   expect(predictDimension(model, sphere, made(sphere), 4, 'outer-circumference')).toBeNull();
+  expect(liveStitchesAt(sphere, made(sphere), 4)).toBeNull();
 });
 
 it('includes the length that planning again could not correct', () => {

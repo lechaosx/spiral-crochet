@@ -8,7 +8,7 @@ export {
   type Section,
 } from './design.ts';
 export type { Diagnostic, Region } from './diagnostics.ts';
-export { type Dimension, predictDimension } from './dimensions.ts';
+export { type Dimension, liveStitchesAt, predictDimension } from './dimensions.ts';
 export {
   designGauge,
   type Estimate,
@@ -45,6 +45,7 @@ export {
   type Working,
 } from './material.ts';
 export { type Place, placeIn, type RoundCount } from './measuring.ts';
+export { type Curve, type MeridianPoint, sampleCurve } from './meridian.ts';
 export type { Pattern, Stitch, WorkedOperation } from './pattern.ts';
 export { RECOUNT, roundCounts, type Worked, type WorkedStep, workedSoFar } from './progress.ts';
 export {
@@ -55,4 +56,14 @@ export {
 } from './replan.ts';
 export type { Path } from './spiral.ts';
 export { type Operation, STITCHES, type StitchId, type StitchType } from './stitches.ts';
-export { pointAt, type Row, rowAt, type Surface, type Vec3 } from './surface.ts';
+export {
+  pointAt,
+  type Row,
+  type RowProfile,
+  rowAt,
+  rowPoint,
+  type SketchedSegment,
+  type Surface,
+  sketchShape,
+  type Vec3,
+} from './surface.ts';

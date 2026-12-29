@@ -1,12 +1,5 @@
 import type { Design, DesignNode } from './design.ts';
-import {
-  type Curve,
-  curveSpeed,
-  layOutMeridian,
-  type MeridianProblem,
-  nodeRadius,
-  sampleCurve,
-} from './meridian.ts';
+import { type Curve, curveSpeed, layOutMeridian, nodeRadius, sampleCurve } from './meridian.ts';
 import {
   cumulativeIntegral,
   hermite,
@@ -40,10 +33,12 @@ interface Profile extends Outline {
   fullness: number;
 }
 
+export type RowProfile = Readonly<Profile>;
+
 /** A row of the surface: its profile, and the derivatives of that by fabric distance. */
 export interface Row {
-  readonly value: Readonly<Profile>;
-  readonly slope: Readonly<Profile>;
+  readonly value: RowProfile;
+  readonly slope: RowProfile;
 }
 
 export interface TabulatedRow extends Row {
@@ -53,6 +48,7 @@ export interface TabulatedRow extends Row {
 }
 
 interface SurfaceSegment {
+  readonly curve: Curve;
   readonly rows: readonly TabulatedRow[];
   /** Fabric distance of each of `rows`. */
   readonly distance: Float64Array;
@@ -76,7 +72,15 @@ export interface Surface {
 }
 
 export type SurfaceProblem =
-  | MeridianProblem
+  /** Two nodes at the same height with the same size leave nothing between them. */
+  | { readonly problem: 'coincident-nodes'; readonly segment: number }
+  /** Even with its nodes as close together as they get, a segment takes more than its fabric length. */
+  | {
+      readonly problem: 'fabric-length-too-short';
+      readonly segment: number;
+      readonly mm: number;
+      readonly shortestMm: number;
+    }
   | { readonly problem: 'negative-radius'; readonly segment: number; readonly radiusMm: number }
   | { readonly problem: 'vanishing-segment'; readonly segment: number }
   /** No layout was found that gives the segment its fabric length. */
@@ -122,7 +126,8 @@ function perimeterWithRate(outline: Outline, rates: Outline, lobes: number, samp
     Math.abs(rates.squareness),
     Math.abs(rates.lobeDepth),
   );
-  if (fastest === 0) return { perimeter, rate: 0 };
+  // The outline is numerically constant, and the step to compare it over would overflow.
+  if (fastest < 1e-12) return { perimeter, rate: 0 };
   const step = 1e-5 / fastest;
   const shifted = (by: number) =>
     outlinePerimeter(
@@ -263,7 +268,7 @@ function buildSegment(
       widestSpacing: widest / mean,
     };
   });
-  return { rows, distance: cumulativeIntegral(spacing, step).map((s) => start + s) };
+  return { curve, rows, distance: cumulativeIntegral(spacing, step).map((s) => start + s) };
 }
 
 const ends = ({ distance }: SurfaceSegment) => ({
@@ -271,26 +276,28 @@ const ends = ({ distance }: SurfaceSegment) => ({
   to: distance[distance.length - 1],
 });
 
+interface Sampling {
+  /** Parts that a curve is divided into, at least five. */
+  readonly intervals: (curve: Curve) => number;
+  readonly rowSamples: number;
+  /** Relative error up to which a locked fabric length counts as met. */
+  readonly lengthTolerance: number;
+}
+
 /**
- * Evaluates the shape of a design. `resolution` multiplies the density of all sampling.
+ * Lays out the nodes and evaluates the segments between them. There are no segments if two nodes
+ * coincide.
  */
-export function buildSurface(design: Design, resolution = 1): SurfaceResult {
-  const { shape, gauge } = design;
-  const nodes = [shape.tip, ...shape.segments.map(({ to }) => to)];
-  const nodeAttributes = nodes.map(attributesOf);
-  const rowSamples =
-    resolution * Math.max(...nodes.map(({ section }) => samplesFor(section, shape.lobes)));
+function evaluateShape(
+  shape: Design['shape'],
+  { intervals: intervalsOf, rowSamples, lengthTolerance }: Sampling,
+): { readonly problems: readonly SurfaceProblem[]; readonly segments: readonly SurfaceSegment[] } {
+  const nodeAttributes = [shape.tip, ...shape.segments.map(({ to }) => to)].map(attributesOf);
 
   const build = (meridianLengths: readonly number[]) => {
-    const { curves, problems } = layOutMeridian(design, meridianLengths);
-    if (problems.length > 0) return { problems, segments: [] };
-    const intervals = curves.map((curve) => {
-      const size = curve.slice(1).reduce((sum, p, i) => {
-        return sum + Math.hypot(p.r - curve[i].r, p.z - curve[i].z);
-      }, 0);
-      return Math.ceil(resolution * Math.max(32, (4 * size) / gauge.rowHeight));
-    });
-    const arcLengths = curves.map((curve, i) => {
+    const laid = layOutMeridian({ shape }, meridianLengths);
+    const intervals = laid.map(({ curve }) => intervalsOf(curve));
+    const arcLengths = laid.map(({ curve }, i) => {
       const speed = Float64Array.from({ length: intervals[i] + 1 }, (_, j) =>
         curveSpeed(curve, j / intervals[i]),
       );
@@ -306,7 +313,7 @@ export function buildSurface(design: Design, resolution = 1): SurfaceResult {
     );
 
     const segments: SurfaceSegment[] = [];
-    curves.forEach((curve, i) => {
+    laid.forEach(({ curve }, i) => {
       const attributes = ATTRIBUTE_KEYS.map((key, k) => ({
         key,
         from: nodeAttributes[i][key],
@@ -317,49 +324,78 @@ export function buildSurface(design: Design, resolution = 1): SurfaceResult {
       const start = i === 0 ? 0 : ends(segments[i - 1]).to;
       segments.push(buildSegment(curve, attributes, start, shape.lobes, intervals[i], rowSamples));
     });
-    return { problems, segments };
+    return { segments, laid };
   };
 
-  // Fabric length equals meridian length only on a surface of revolution. Elsewhere their ratio
-  // depends on the layout, so a locked fabric length is reached by the secant method.
-  let wanted = shape.segments.map(({ placement }) => placement.mm);
-  let built = build(wanted);
-  let previous: { wanted: readonly number[]; lengths: readonly number[] } | null = null;
-  let unmet: SurfaceProblem[] = [];
-  for (let round = 0; round < 30 && built.problems.length === 0; round++) {
-    const lengths = built.segments.map((segment) => ends(segment).to - ends(segment).from);
-    unmet = shape.segments.flatMap(({ placement }, segment) =>
-      placement.kind === 'rise' || Math.abs(lengths[segment] - placement.mm) < 1e-7 * placement.mm
-        ? []
-        : [
-            {
-              problem: 'fabric-length-not-met',
-              segment,
-              mm: placement.mm,
-              reachedMm: lengths[segment],
-            },
-          ],
-    );
-    if (unmet.length === 0) break;
-    const next = shape.segments.map(({ placement }, i) => {
-      const ratio = wanted[i] / lengths[i];
+  const wanted = shape.segments.map(({ placement }) => placement.mm);
+  const coincident = layOutMeridian({ shape }, wanted).flatMap(
+    ({ curve: [from, , , to] }, segment): SurfaceProblem[] =>
+      Math.hypot(to.r - from.r, to.z - from.z) < 1e-6
+        ? [{ problem: 'coincident-nodes', segment }]
+        : [],
+  );
+  if (coincident.length > 0) return { problems: coincident, segments: [] };
+
+  // Fabric length equals meridian length only on a surface of revolution. Elsewhere it depends on
+  // the layout, so a locked one is reached by the secant method. That works on the squares: what a
+  // sideways shift or a change of the outline takes adds to the meridian about as the other side of
+  // a right triangle does, and some of it is left even where the meridian has no length.
+  let previous: { arcs: readonly number[]; lengths: readonly number[] } | null = null;
+  for (let round = 0; ; round++) {
+    const { segments, laid } = build(wanted);
+    const arcs = laid.map(({ length }) => length);
+    const lengths = segments.map((segment) => ends(segment).to - ends(segment).from);
+    const problems = shape.segments.flatMap(({ placement: { kind, mm } }, segment) => {
+      const found = lengths[segment];
+      if (kind === 'rise' || Math.abs(found - mm) < lengthTolerance * mm) return [];
+      const isTooShort = laid[segment].isShortest && found > mm;
+      return [{ segment, mm, found, isTooShort }];
+    });
+    if (round === 30 || problems.every(({ isTooShort }) => isTooShort)) {
+      return {
+        problems: problems.map(({ segment, mm, found, isTooShort }) =>
+          isTooShort
+            ? { problem: 'fabric-length-too-short', segment, mm, shortestMm: found }
+            : { problem: 'fabric-length-not-met', segment, mm, reachedMm: found },
+        ),
+        segments,
+      };
+    }
+    for (const { segment, mm } of problems) {
+      const square = (values: readonly number[]) => values[segment] ** 2;
       const secant =
         previous === null
-          ? ratio
-          : (wanted[i] - previous.wanted[i]) / (lengths[i] - previous.lengths[i]);
+          ? 1
+          : (square(arcs) - square(previous.arcs)) / (square(lengths) - square(previous.lengths));
       // Changes of neighbouring segments also change the length, which can spoil the secant.
-      const slope = secant > ratio / 2 && secant < ratio * 2 ? secant : ratio;
-      return wanted[i] + (placement.mm - lengths[i]) * slope;
-    });
-    previous = { wanted, lengths };
-    wanted = next;
-    built = build(wanted);
+      const slope = secant > 1e-3 && secant < 1e3 ? secant : 1;
+      wanted[segment] = Math.sqrt(Math.max(0, square(arcs) + (mm ** 2 - square(lengths)) * slope));
+    }
+    previous = { arcs, lengths };
   }
-  if (built.problems.length > 0) return { ok: false, problems: built.problems };
-  if (unmet.length > 0) return { ok: false, problems: unmet };
+}
+
+/**
+ * Evaluates the shape of a design. `resolution` multiplies the density of all sampling.
+ */
+export function buildSurface({ shape, gauge }: Design, resolution = 1): SurfaceResult {
+  const nodes = [shape.tip, ...shape.segments.map(({ to }) => to)];
+  const rowSamples =
+    resolution * Math.max(...nodes.map(({ section }) => samplesFor(section, shape.lobes)));
+  const { problems: misplaced, segments } = evaluateShape(shape, {
+    rowSamples,
+    lengthTolerance: 1e-7,
+    intervals: (curve) => {
+      const size = curve.slice(1).reduce((sum, p, i) => {
+        return sum + Math.hypot(p.r - curve[i].r, p.z - curve[i].z);
+      }, 0);
+      return Math.ceil(resolution * Math.max(32, (4 * size) / gauge.rowHeight));
+    },
+  });
+  if (misplaced.length > 0) return { ok: false, problems: misplaced };
 
   const problems: SurfaceProblem[] = [];
-  built.segments.forEach(({ rows, distance }, segment) => {
+  segments.forEach(({ rows, distance }, segment) => {
     const radiusMm = rows.reduce((least, { value }) => Math.min(least, value.radius), 0);
     if (radiusMm < -1e-9) problems.push({ problem: 'negative-radius', segment, radiusMm });
     if (distance.some((d, i) => i > 0 && !(d > distance[i - 1]))) {
@@ -372,11 +408,11 @@ export function buildSurface(design: Design, resolution = 1): SurfaceResult {
   });
   if (problems.length > 0) return { ok: false, problems };
 
-  const nodeDistances = [0, ...built.segments.map((segment) => ends(segment).to)];
+  const nodeDistances = [0, ...segments.map((segment) => ends(segment).to)];
   return {
     ok: true,
     surface: {
-      segments: built.segments,
+      segments,
       nodeDistances,
       length: nodeDistances[nodeDistances.length - 1],
       lobes: shape.lobes,
@@ -387,6 +423,38 @@ export function buildSurface(design: Design, resolution = 1): SurfaceResult {
       ),
     },
   };
+}
+
+/** A section of the shape between two nodes, for drawing. */
+export interface SketchedSegment {
+  readonly curve: Curve;
+  /** Rows spaced evenly by the parameter of the curve, from one node to the other. */
+  readonly rows: readonly RowProfile[];
+  readonly fabricMm: number;
+}
+
+/**
+ * Draws the shape as far as it can be, including one that `buildSurface` refuses. It takes about the
+ * same small time for any design.
+ */
+export function sketchShape({ shape }: Pick<Design, 'shape'>): readonly SketchedSegment[] {
+  let from = nodeRadius(shape.tip);
+  const segments = shape.segments.map((segment) => {
+    const { placement, to } = segment;
+    const isPoint =
+      placement.kind === 'rise' && Math.hypot(placement.mm, nodeRadius(to) - from) < 1e-3;
+    from = nodeRadius(to);
+    return isPoint ? { ...segment, placement: { ...placement, mm: 1e-3 } } : segment;
+  });
+  const evaluated = evaluateShape(
+    { ...shape, segments },
+    { intervals: () => 32, rowSamples: Math.max(64, 6 * shape.lobes), lengthTolerance: 1e-5 },
+  );
+  return evaluated.segments.map((segment) => ({
+    curve: segment.curve,
+    rows: segment.rows.map(({ value }) => value),
+    fabricMm: ends(segment).to - ends(segment).from,
+  }));
 }
 
 function rowsAround({ segments }: Surface, distance: number) {
@@ -448,14 +516,18 @@ export function rowAt(surface: Surface, distance: number): Row {
 
 /** Point on the surface. `scale` resizes the row about its centre. */
 export function pointAt(surface: Surface, distance: number, angle: number, scale = 1): Vec3 {
-  const value = profileAt(rowsAround(surface, distance));
+  return rowPoint(profileAt(rowsAround(surface, distance)), surface.lobes, angle, scale);
+}
+
+/** Point on a row. `scale` resizes it about its centre. */
+export function rowPoint(row: RowProfile, lobes: number, angle: number, scale = 1): Vec3 {
   const outline: OutlineSample = { radius: 0, slope: 0, rate: 0 };
-  sampleOutline(value, value, surface.lobes, angle - value.twist, outline);
-  const radius = scale * value.scale * outline.radius;
+  sampleOutline(row, row, lobes, angle - row.twist, outline);
+  const radius = scale * row.scale * outline.radius;
   return {
-    x: value.x + radius * Math.cos(angle),
-    y: value.y + radius * Math.sin(angle),
-    z: value.z,
+    x: row.x + radius * Math.cos(angle),
+    y: row.y + radius * Math.sin(angle),
+    z: row.z,
   };
 }
 

@@ -20,23 +20,13 @@ export interface Dimension extends Prediction {
   readonly gaugeMm: number;
 }
 
-/**
- * Predicts what will be measured with the working edge at a node of the design. `piece` is the one
- * being worked, or null for one that is not begun. Null if no row is worked at the node.
- */
-export function predictDimension(
-  model: GaugeModel,
-  { gauge }: Design,
-  generation: Extract<Generation, { ok: true }>,
-  node: number,
-  quantity: Quantity,
-  piece: string | null = null,
-): Dimension | null {
-  const { surface, path, pattern } = generation;
-  const { rowHeight, stitchWidth } = gauge;
+type Generated = Extract<Generation, { ok: true }>;
+
+/** The live edge whose middle is at a node; null if no row is worked there. */
+function edgeAtNode({ gauge }: Design, { surface, path, pattern }: Generated, node: number) {
   const distance = surface.nodeDistances[node];
   const { distances, turns } = path;
-  if (distance < rowHeight || distance > distances[distances.length - 1] + 1e-6) return null;
+  if (distance < gauge.rowHeight || distance > distances[distances.length - 1] + 1e-6) return null;
 
   const round = interpolate(distances, turns, distance) + 0.5;
   // The middle of the edge is at the node half a turn after its start.
@@ -45,14 +35,41 @@ export function predictDimension(
       boundaryTurn(pattern, firstParent + consumes) <= Math.max(0, round - 1) + 1e-9,
   );
   const { consumed, produced } = edgeAfter(pattern, passed + 1);
+  return { distance, round, stitches: produced - consumed };
+}
+
+/** Stitches in the row at a node of the design; null if no row is worked there. */
+export const liveStitchesAt = (
+  design: Design,
+  generation: Generated,
+  node: number,
+): number | null => edgeAtNode(design, generation, node)?.stitches ?? null;
+
+/**
+ * Predicts what will be measured with the working edge at a node of the design. `piece` is the one
+ * being worked, or null for one that is not begun. Null if no row is worked at the node.
+ */
+export function predictDimension(
+  model: GaugeModel,
+  design: Design,
+  generation: Generated,
+  node: number,
+  quantity: Quantity,
+  piece: string | null = null,
+): Dimension | null {
+  const edge = edgeAtNode(design, generation, node);
+  if (edge === null) return null;
+  const { distance, round, stitches } = edge;
+  const { gauge } = design;
+  const { rowHeight, stitchWidth } = gauge;
   const made: RoundCount[] = [
     ...roundCounts(generation).filter((count) => count.round < round - 1e-6),
-    { round, stitches: produced - consumed },
+    { round, stitches },
   ];
   const drawnRound = distance / rowHeight;
   const drawn = Array.from({ length: Math.ceil(drawnRound) }, (_, i): RoundCount => {
     const at = Math.min(drawnRound, i + 1);
-    return { round: at, stitches: rowStitches(surface, at * rowHeight, stitchWidth) };
+    return { round: at, stitches: rowStitches(generation.surface, at * rowHeight, stitchWidth) };
   });
 
   const at = (counts: readonly RoundCount[], rounds: number): Place => ({
