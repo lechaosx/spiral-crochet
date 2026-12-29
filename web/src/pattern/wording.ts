@@ -1,9 +1,9 @@
 import type { Design, Diagnostic } from '@spiral-crochet/core';
 import { sizeOf } from '../shape/edits.ts';
-import { nodesOf, type Shape } from '../shape/nodes.ts';
+import { nodesOf, type Shape, sketchOf } from '../shape/nodes.ts';
 import { isRoundOutline } from '../shape/view.ts';
 import { formatLeast, formatLength, type Unit } from '../units.ts';
-import type { Finding } from './summary.ts';
+import type { Finding, Spot } from './summary.ts';
 
 /**
  * - `stop`: nothing can be crocheted.
@@ -31,13 +31,20 @@ const namePoints = (indices: readonly number[]): string => {
 };
 const percent = (ratio: number): string => `${Math.round(ratio * 100)} %`;
 
-/** What the shape does along a stretch, which decides what would help there. */
-function lookAt({ stretch }: Finding, shape: Shape) {
+/**
+ * What the shape does along a stretch and up to `reach` mm of fabric beyond it, which decides what
+ * would help there.
+ */
+function lookAt(stretch: Finding['stretch'], shape: Shape, reach = 0) {
   const nodes = nodesOf(shape);
+  const place = ({ segment, at }: Spot, mm: number) =>
+    segment + at + mm / sketchOf(shape)[segment].fabricMm;
+  // Right at a node, the sections on both sides count.
+  const beyond = Math.max(reach, 1e-3);
   const [from, to] =
     stretch === null
       ? [0, nodes.length - 1]
-      : [stretch.from.segment + stretch.from.at, stretch.to.segment + stretch.to.at];
+      : [place(stretch.from, -beyond), place(stretch.to, beyond)];
   const near = nodes.map((node, index) => ({ node, index }));
   // Everything between two nodes depends on both of them.
   const around = near.filter(({ index }) => index > from - 1 && index < to + 1);
@@ -78,6 +85,8 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
   const least = (mm: number) => formatLeast(mm, unit);
   // Fabric is thin, so its thickness would be lost in centimetres.
   const thin = (mm: number) => formatLength(mm, unit === 'in' ? 'in' : 'mm', 1);
+  // Whether whole stitches can follow the shape also depends on the rows before and after.
+  const nearby = 1.5 * gauge.rowHeight;
   const between = (segment: number) => `between points ${segment + 1} and ${segment + 2}`;
 
   switch (diagnostic.kind) {
@@ -96,7 +105,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
     case 'shaping-too-fast': {
       const { direction, stitches, radiusMm } = diagnostic;
       const isWidening = direction === 'increase';
-      const { isRound, withExtraFabric } = lookAt(finding, shape);
+      const { isRound, withExtraFabric } = lookAt(stretch, shape, nearby);
       const alternative =
         withExtraFabric.length > 0
           ? `, or reduce the extra fabric at ${namePoints(withExtraFabric)}`
@@ -117,21 +126,35 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
     case 'count-given-up': {
       const { live, fitting, radiusMm } = diagnostic;
       const isShort = live < fitting;
-      const { isRound } = lookAt(finding, shape);
+      // The first stitches have none before them to be kept apart from.
+      const isSpread = generation.ridgeAvoidance > 0 && diagnostic.operations.from > 0;
+      const { isRound, isShifted, withExtraFabric } = lookAt(stretch, shape, nearby);
+      const hasExtraFabric = withExtraFabric.length > 0;
+      const isSudden = isRound && !isShifted && (hasExtraFabric || !isSpread);
+      const reasons = [
+        !isRound && 'where the outline needs them',
+        isShifted && 'where the sideways shift needs them',
+        isSpread && 'apart from each other',
+      ].filter((reason) => reason !== false);
       const remedies = [
         !isRound && 'make the outline rounder',
-        !isRound && 'let it change over a longer distance',
-        generation.ridgeAvoidance > 0 && 'lower the spread of increases',
+        isShifted && 'let it shift sideways over a longer distance',
+        isSudden && hasExtraFabric && `reduce the extra fabric at ${namePoints(withExtraFabric)}`,
+        isSudden && 'let the size change over a longer distance',
+        isSpread && 'lower the spread of increases',
       ].filter((remedy) => remedy !== false);
+      const reason = isSudden
+        ? 'The shape changes too quickly here for whole stitches to follow.'
+        : `That keeps the increases and decreases ${reasons.join(' and ')}.`;
       return {
         weight: 'change',
         title: isShort ? 'A little narrower than drawn' : 'A little wider than drawn',
-        what: `There are ${count(Math.abs(live - fitting))} ${isShort ? 'fewer' : 'more'} than fit here, about ${length(2 * radiusMm)} across. That keeps the increases and decreases ${isRound ? 'apart from each other' : 'where the outline needs them'}.`,
+        what: `There are ${count(Math.abs(live - fitting))} ${isShort ? 'fewer' : 'more'} than fit here, about ${length(2 * radiusMm)} across. ${reason}`,
         help: `${sentence(remedies)}.`,
       };
     }
     case 'misplaced-shaping': {
-      const { isShifted } = lookAt(finding, shape);
+      const { isShifted } = lookAt(stretch, shape, nearby);
       const { offCentreMm } = diagnostic;
       return {
         weight: 'change',
@@ -159,10 +182,10 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
         weight: 'note',
         title: 'The fabric will wave',
         what: `Each round gains up to ${count(diagnostic.stitchesPerTurn)} here. Fabric stays smooth up to about ${Math.round(diagnostic.flatStitchesPerTurn)}, and the rest makes waves.`,
-        help: `If you want it smooth, reduce the extra fabric at ${namePoints(lookAt(finding, shape).withExtraFabric)}.`,
+        help: `If you want it smooth, reduce the extra fabric at ${namePoints(lookAt(stretch, shape).withExtraFabric)}.`,
       };
     case 'row-stretch': {
-      const { isShifted, isTwisted, isReshaped } = lookAt(finding, shape);
+      const { isShifted, isTwisted, isReshaped } = lookAt(stretch, shape);
       const changes = [
         isShifted && 'shift sideways',
         isTwisted && 'twist',
@@ -179,7 +202,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
       };
     }
     case 'tight-curvature': {
-      const { isRound, isShifted, isTwisted, smooth } = lookAt(finding, shape);
+      const { isRound, isShifted, isTwisted, smooth } = lookAt(stretch, shape);
       const alongColumn =
         smooth.length > 0
           ? `Pull the square handles at ${namePoints(smooth)} further out. If you want an edge there, choose “With a corner” and make the lines beside it straight.`

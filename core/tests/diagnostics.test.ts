@@ -212,6 +212,23 @@ it('locates where the meridian crosses itself', () => {
   expect(found.distances[1]).toBeCloseTo(60 + 40 + 30 + 40, 6);
 });
 
+it.each([
+  [60, 80],
+  [60, 0],
+  [5, 80],
+])('reports a side that runs back along its own line once', (size, height) => {
+  const back = 180 + (Math.atan2(size - 5, height) * 180) / Math.PI;
+  const end = node(radius(size));
+  const folded = design('folded', node(radius(5)), [
+    [
+      rise(height),
+      { ...end, tangent: { kind: 'corner', in: { angle: back, reach: 0.5 }, out: null } },
+    ],
+    [rise(50), end],
+  ]);
+  expect(find(folded, 'self-intersection')).toHaveLength(1);
+});
+
 it('refuses a shape without room for a row, and one of absurd size', () => {
   const problemOf = (shape: Design) => {
     const generation = generate(shape);

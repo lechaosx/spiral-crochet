@@ -609,7 +609,7 @@ p.findings[aria-busy="true"] {
 
 /* On a phone the drawing stays in view while the fields scroll below it */
 
-@media (max-width: 44rem) and (min-height: 32rem), (max-width: 36rem) {
+@media (width <= 44rem) and (height >= 32rem), (width < 36rem) {
   .editor[data-tab="shape"] > main {
     display: flex;
     flex-direction: column;
@@ -690,7 +690,7 @@ p.findings[aria-busy="true"] {
 
 /* On a phone held sideways the drawing takes the whole height, and the rest scrolls beside it */
 
-@media (min-width: 36rem) and (max-width: 70rem) and (max-height: 32rem) {
+@media (36rem <= width <= 70rem) and (height < 32rem) {
   .editor {
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
   }

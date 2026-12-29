@@ -105,6 +105,74 @@ it('names the points whose extra fabric makes the hat wave', () => {
   expect(findings(edited(hat, (shape) => setFullness(shape, 6, 0)))).toEqual([]);
 });
 
+it.each([
+  [
+    'lobes',
+    'basket',
+    'outline',
+    (shape: Shape, lobeDepth: number) => setSection(shape, 1, { lobeDepth }),
+    0.6,
+  ],
+  [
+    'a shift',
+    'vase',
+    'sideways shift',
+    (shape: Shape, x: number) => setOffset(shape, 0, { x }),
+    30,
+  ],
+])('says that %s and not the spread put the size off', (_, id, cause, edit, amount) => {
+  const design = designOf(id);
+  const unspread = { ...design, generation: { ...design.generation, ridgeAvoidance: 0 } };
+  const { what, help } = find(
+    edited(unspread, (shape) => edit(shape, amount)),
+    'count-given-up',
+  );
+  expect(what).toContain(cause);
+  expect(what).not.toContain('apart');
+  expect(help).toMatch(/\w/);
+  expect(help).not.toContain('spread');
+});
+
+describe.each([0, 1])('a round start that changes within a row, spread %s', (ridgeAvoidance) => {
+  const cone = designOf('cone');
+  const start = (
+    { out, fullness = 0 }: { out?: { angle: number; reach: number }; fullness?: number },
+    sizes: number[],
+  ) => {
+    const [segment] = cone.shape.segments;
+    const [first, ...others] = sizes.map((mm) => ({
+      ...segment.to,
+      size: { kind: 'radius' as const, mm },
+    }));
+    const rises = out === undefined ? [-1.3, -8.1] : [9.76, 11.2];
+    const shape: Shape = {
+      ...cone.shape,
+      tip: { ...first, tangent: { kind: 'corner', in: null, out: out ?? null }, fullness },
+      segments: others.map((to, index) => ({
+        ...segment,
+        placement: { kind: 'rise', mm: rises[index] },
+        to: { ...to, tangent: { kind: 'corner', in: null, out: null } },
+      })),
+    };
+    const generation = { ...cone.generation, ridgeAvoidance };
+    return find({ ...cone, shape, generation }, 'count-given-up');
+  };
+
+  it('blames the change', () => {
+    const { what, help } = start({ out: { angle: 89.6, reach: 0.78 } }, [26, 1.2, 67]);
+    expect(what).toContain('changes too quickly');
+    expect(what).not.toContain('apart');
+    expect(help).toBe('Let the size change over a longer distance.');
+  });
+
+  it('names the extra fabric', () => {
+    const { what, help } = start({ fullness: 2.64 }, [69.6, 61.5, 35]);
+    expect(what).not.toContain('apart');
+    expect(help).toContain('extra fabric at point 1');
+    expect(help).not.toContain('spread');
+  });
+});
+
 it('asks for a rounder outline only where it is not round', () => {
   const pointed = edited(designOf('cone'), (shape) => resizeNode(shape, 0, 0));
   expect(find(pointed, 'tight-curvature').help).not.toContain('outline');

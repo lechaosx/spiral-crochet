@@ -318,6 +318,12 @@ function diagnoseCrossings({ segments }: Surface): Diagnostic[] {
     return a.distance + ((b.distance - a.distance) * from) / (from - to);
   };
   const found: Diagnostic[] = [];
+  const folds: (readonly [Point, Point])[] = [];
+  /** Whether all points are on the line through `a` and `b`, but for rounding. */
+  const areAlong = ([a, b]: readonly [Point, Point], others: readonly Point[]) => {
+    const tolerance = 1e-6 * Math.hypot(b.r - a.r, b.z - a.z);
+    return others.every((point) => Math.abs(side(a, b, point)) < tolerance);
+  };
   const areApart = (a: number, b: number, c: number, d: number) =>
     Math.max(a, b) < Math.min(c, d) || Math.max(c, d) < Math.min(a, b);
   for (let i = 0; i + 1 < points.length; i++) {
@@ -330,6 +336,11 @@ function diagnoseCrossings({ segments }: Surface): Diagnostic[] {
       const first = crossing(a, b, c, d);
       const second = crossing(c, d, a, b);
       if (first === null || second === null) continue;
+      if (areAlong([a, b], points.slice(i + 2, j + 1))) {
+        // Where the side runs back along a line, rounding makes it cross itself again and again.
+        if (folds.some((fold) => areAlong(fold, [a, b]))) continue;
+        folds.push([a, b]);
+      }
       found.push({ kind: 'self-intersection', distances: [first, second] });
     }
   }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { choosePoint, patternLines, pointAt, settled, startWith } from './helpers.ts';
+import { choosePoint, patternLines, pointAt, settled, startWith, type } from './helpers.ts';
 
 test('a shape is dragged by touch and its pattern read on a phone', async ({ page }) => {
   await startWith(page, 'Cone');
@@ -54,4 +54,35 @@ test('the drawing keeps most of the height on a phone held sideways', async ({ p
   await size.scrollIntoViewIfNeeded();
   // The drawing stays beside the fields while they scroll.
   await expect(page.getByTestId('point-7')).toBeInViewport({ ratio: 1 });
+});
+
+test('the drawing is there at every size where the layout changes', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  for (const [width, height] of [
+    [600, 511],
+    [600, 512],
+    [704, 512],
+    [705, 512],
+    [576, 511],
+    [575, 511],
+    [1120, 511],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const drawing = await page.locator('.drawing').boundingBox();
+    expect(drawing?.height, `${width} × ${height}`).toBeGreaterThan(200);
+    expect(drawing?.width, `${width} × ${height}`).toBeGreaterThan(250);
+    await expect(page.getByTestId('point-7')).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test('the mark of a wide start is not hidden by the buttons', async ({ page }) => {
+  await startWith(page, 'Cone');
+  for (const point of [2, 1]) {
+    await choosePoint(page, point);
+    await type(page, 'Size', '20');
+  }
+  await expect(page.getByText('The start will close up')).toBeVisible();
+  const mark = await page.locator('.mark .weight').boundingBox();
+  const buttons = await page.locator('.drawing-tools').boundingBox();
+  expect(mark?.y).toBeGreaterThan((buttons?.y ?? 0) + (buttons?.height ?? 0));
 });

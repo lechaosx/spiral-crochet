@@ -83,6 +83,8 @@ interface Drag {
 
 /** Room for the buttons above the object, the scale below it and the marks beside it. */
 const MARGINS = { top: 72, bottom: 40, sides: 48 };
+/** The corner that the buttons take up, with room for a mark below them. */
+const TOOLS = { width: 220, height: 74 };
 /** Pixels that a pointer may wander before a press becomes a drag. */
 const SLACK = 4;
 const SNAP_PIXELS = 7;
@@ -668,12 +670,13 @@ interface Place {
   readonly y: number;
 }
 
-/** Puts a mark beside each place, below others that are already there. */
+/** Puts a mark beside each place, below the buttons and others that are already there. */
 function placeMarks<T extends { readonly spot: Place }>(marks: readonly T[], size: Size) {
   const placed: (T & Place)[] = [];
   for (const mark of marks.toSorted((a, b) => a.spot.y - b.spot.y)) {
     const x = Math.max(14, Math.min(size.width - 14, mark.spot.x + 38));
-    let y = Math.max(14, mark.spot.y - 14);
+    const isBelowTools = x > size.width - TOOLS.width;
+    let y = Math.max(isBelowTools ? TOOLS.height : 14, mark.spot.y - 14);
     for (const other of placed) {
       if (Math.abs(other.x - x) < 24 && y < other.y + 24) y = other.y + 24;
     }
