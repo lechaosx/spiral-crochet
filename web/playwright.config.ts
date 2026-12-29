@@ -4,9 +4,11 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
+  // Working out a pattern and drawing in 3D without a graphics card take seconds on a busy machine.
+  timeout: 90_000,
+  expect: { timeout: 20_000 },
   use: {
     baseURL: 'http://localhost:4173',
-    trace: 'retain-on-failure',
     // The slimmer headless shell of Chromium cannot draw in 3D.
     channel: 'chromium',
   },

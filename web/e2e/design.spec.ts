@@ -23,6 +23,23 @@ test('dragging a point changes its size, the stitches and the pattern', async ({
   expect(await patternLines(page)).not.toBe(before);
 });
 
+test('the pattern is not called done before its lines are there', async ({ page }) => {
+  await startWith(page, 'Cone');
+  const listedWhenDone = await page.locator('.pattern').evaluateHandle((panel) => {
+    const listed: (string | null | undefined)[] = [];
+    new MutationObserver(() => {
+      if (panel.ariaBusy === 'false') listed.push(panel.querySelector('.lines')?.textContent);
+    }).observe(panel, { attributeFilter: ['aria-busy'] });
+    return listed;
+  });
+  const before = await patternLines(page);
+  await choosePoint(page, 2);
+  await type(page, 'Size', '20');
+  await expect.poll(() => patternLines(page)).not.toBe(before);
+  await settled(page);
+  expect(await listedWhenDone.jsonValue()).toEqual([await patternLines(page)]);
+});
+
 test('typed sizes are exact, take units, and stitches follow from them', async ({ page }) => {
   await startWith(page, 'Cone');
   await choosePoint(page, 2);

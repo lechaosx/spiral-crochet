@@ -54,7 +54,11 @@ export function PatternPanel(props: PatternPanelProps) {
   useEffect(() => setCopying(null), [pattern, hasRounds]);
 
   return (
-    <section className="pattern" aria-labelledby="pattern-title" aria-busy={state === 'updating'}>
+    <section
+      className="pattern"
+      aria-labelledby="pattern-title"
+      aria-busy={state === 'updating' || shown !== pattern}
+    >
       <div className="pattern-head">
         <h2 id="pattern-title">Pattern</h2>
         {pattern && (
