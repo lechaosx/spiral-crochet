@@ -1,6 +1,6 @@
 # What measurements say about the fabric
 
-A design is given in millimetres, and its gauge (stitch width, row height, thickness) decides how many stitches that takes. Measuring a piece shows what the gauge really is, and how far that can be trusted. `npm run validate` prints the numbers behind the statements here.
+A design is given in millimetres, and its gauge (stitch width, row height, thickness) decides how many stitches that takes. Measuring a piece shows what the gauge really is, and how far that can be trusted. `npm run validate` prints the numbers behind the statements here, except those on [standing height and fit](#what-the-earlier-hat-taught).
 
 ## What a tape shows
 
