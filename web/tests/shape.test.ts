@@ -11,10 +11,14 @@ import {
   resizeNode,
   setForm,
   setJoint,
+  setOffset,
+  setSection,
+  setSectionEverywhere,
   spaceNodes,
 } from '../src/shape/edits.ts';
 import { nodesOf, positionsOf, type Shape, sketchOf } from '../src/shape/nodes.ts';
 import { formOf } from '../src/shape/sections.ts';
+import { isMirrorSymmetric } from '../src/shape/view.ts';
 
 const designOf = (id: string): Design => {
   const found = STARTING_SHAPES.find((shape) => shape.id === id);
@@ -232,5 +236,33 @@ describe('adding and removing points', () => {
     const vase = shapeOf('vase');
     expect(positionsOf(removeNode(vase, 0))[0].r).toBeCloseTo(30, 6);
     expect(removeNode(vase, 4).segments).toHaveLength(3);
+  });
+});
+
+describe('a shape', () => {
+  const vase = shapeOf('vase');
+  const shifted = (shape: Shape, ...by: readonly [number, number][]) =>
+    by.reduce((next, [x, y], i) => setOffset(next, i + 1, { x, y }), shape);
+  const oval = setSectionEverywhere(vase, { aspect: 1.5, twist: 30 });
+  const lobed = setSectionEverywhere({ ...vase, lobes: 5 }, { lobeDepth: 0.2 });
+  const slope = Math.tan(Math.PI / 6);
+
+  it.each([
+    ['round', vase],
+    ['round and shifted in one direction', shifted(vase, [5, 10], [-10, -20])],
+    ['oval and turned', oval],
+    ['oval and shifted along it', shifted(oval, [20, 20 * slope])],
+    ['lobed and shifted along a lobe', shifted(lobed, [20, 0])],
+  ])('that is %s is its own mirror image', (_, shape) => {
+    expect(isMirrorSymmetric(shape)).toBe(true);
+  });
+
+  it.each([
+    ['round and shifted in two directions', shifted(vase, [10, 0], [0, 10])],
+    ['twisted', setSection(oval, 2, { twist: 60 })],
+    ['oval and shifted at a slant to it', shifted(oval, [20, 0])],
+    ['of five lobes and shifted at a right angle to one', shifted(lobed, [0, 20])],
+  ])('that is %s is not its own mirror image', (_, shape) => {
+    expect(isMirrorSymmetric(shape)).toBe(false);
   });
 });

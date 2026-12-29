@@ -1,12 +1,12 @@
-import type { Design } from '@spiral-crochet/core';
 import { useEffect, useRef, useState } from 'react';
+import type { ProjectContent } from '../projects/project.ts';
 import type { PatternSummary, Result } from './summary.ts';
 
 export interface LatestResult {
   /** The last one that arrived. */
   readonly result: Result | null;
-  /** What it is the result of, which may still be an earlier design. */
-  readonly of: Design | null;
+  /** What it is the result of, which may still be an earlier edit. */
+  readonly of: ProjectContent | null;
   readonly isCurrent: boolean;
   /** The last pattern that could be made. */
   readonly pattern: PatternSummary | null;
@@ -20,19 +20,19 @@ const PATIENCE = 1000;
  * Works out the pattern of a design in the background. While one is being worked out only the newest
  * of the designs that come in is kept for afterwards.
  */
-export function useResult(design: Design): LatestResult {
+export function useResult(content: ProjectContent): LatestResult {
   const [latest, setLatest] = useState<Omit<LatestResult, 'isCurrent'>>({
     of: null,
     result: null,
     pattern: null,
     hasFailed: false,
   });
-  const request = useRef<(design: Design) => void>(null);
+  const request = useRef<(content: ProjectContent) => void>(null);
 
   useEffect(() => {
     let worker: Worker | null = null;
-    let underWay: { design: Design; since: number } | null = null;
-    let waiting: Design | null = null;
+    let underWay: { content: ProjectContent; since: number } | null = null;
+    let waiting: ProjectContent | null = null;
     let timer = 0;
 
     const stop = () => {
@@ -47,13 +47,13 @@ export function useResult(design: Design): LatestResult {
       const started = waiting;
       waiting = null;
       worker ??= startWorker();
-      underWay = { design: started, since: performance.now() };
+      underWay = { content: started, since: performance.now() };
       worker.postMessage(started);
     };
     const startWorker = () => {
       const started = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
       started.addEventListener('message', ({ data }: MessageEvent<Result>) => {
-        const of = underWay?.design ?? null;
+        const of = underWay?.content ?? null;
         setLatest((before) => ({
           of,
           result: data,
@@ -63,7 +63,7 @@ export function useResult(design: Design): LatestResult {
         next();
       });
       started.addEventListener('error', () => {
-        const of = underWay?.design ?? null;
+        const of = underWay?.content ?? null;
         setLatest((before) => ({ ...before, of, result: null, hasFailed: true }));
         stop();
         next();
@@ -90,7 +90,7 @@ export function useResult(design: Design): LatestResult {
     };
   }, []);
 
-  useEffect(() => request.current?.(design), [design]);
+  useEffect(() => request.current?.(content), [content]);
 
-  return { ...latest, isCurrent: latest.of === design };
+  return { ...latest, isCurrent: latest.of === content };
 }

@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { type RoundGroup, workOut } from '../src/pattern/summary.ts';
 import { patternSheet } from '../src/pattern/text.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
-import { resizeNode, spaceNodes } from '../src/shape/edits.ts';
+import { resizeNode, setOffset, spaceNodes } from '../src/shape/edits.ts';
 
 const designOf = (id: string): Design =>
   STARTING_SHAPES.find((shape) => shape.id === id)!.content.design;
 
 function patternOf(design: Design) {
-  const { pattern } = workOut(design);
+  const { pattern } = workOut({ design, startsAt: 'top' });
   if (pattern === null) throw new Error('refused');
   return pattern;
 }
@@ -72,21 +72,37 @@ it('writes the pattern with and without rounds', () => {
   expect(marked).toMatch(/^\[Round \d+, up to the end: \d+ stitches\]$/m);
 });
 
+it('says which hand works it where the other one makes a mirror image', () => {
+  const design = designOf('vase');
+  const sheet = (shape: Design['shape']) => {
+    const drawn = { ...design, shape };
+    return patternSheet(drawn, patternOf(drawn), { hasRounds: false, unit: 'cm' });
+  };
+  expect(sheet(design.shape)).not.toContain('hand');
+  const oneWay = setOffset(design.shape, 2, { x: 10 });
+  expect(sheet(oneWay)).not.toContain('hand');
+  expect(sheet(setOffset(oneWay, 3, { y: 10 }))).toContain('hook in your right hand');
+});
+
 describe('findings', () => {
   it('lie where the cause is', () => {
     const shape = resizeNode(designOf('basket').shape, 2, 1500);
-    const { findings } = workOut({ ...designOf('basket'), shape });
+    const design = { ...designOf('basket'), shape };
+    const { findings } = workOut({ design, startsAt: 'bottom' });
     expect(findings.map(({ diagnostic }) => diagnostic.kind)).toContain('crease');
     const crease = findings.find(({ diagnostic }) => diagnostic.kind === 'crease');
     expect(crease?.spots).toEqual([{ segment: 0, at: 1 }]);
-    const wave = workOut(designOf('mushroom-hat')).findings[0];
+    const wave = workOut({ design: designOf('mushroom-hat'), startsAt: 'top' }).findings[0];
     expect(wave.stretch?.from.segment).toBe(5);
     expect(wave.stretch?.to).toEqual({ segment: 5, at: 1 });
   });
 
   it('are located on a design that is refused', () => {
     const hat = designOf('mushroom-hat');
-    const refused = workOut({ ...hat, shape: spaceNodes(hat.shape, 4, 5) });
+    const refused = workOut({
+      design: { ...hat, shape: spaceNodes(hat.shape, 4, 5) },
+      startsAt: 'top',
+    });
     expect(refused.pattern).toBeNull();
     expect(refused.findings).toMatchObject([
       { diagnostic: { problem: 'fabric-length-too-short' }, spots: [{ segment: 4 }] },

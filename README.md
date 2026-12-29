@@ -2,7 +2,7 @@
 
 A tool for designing three-dimensional crocheted objects and working them out as one continuous spiral, stitch by stitch, without fixed rounds.
 
-The app runs in the browser. You start from a ready shape, drag it or type exact sizes, and read the pattern beside it as it changes. Where a shape cannot be crocheted, the drawing shows the place and says what would help. Objects are saved in the browser, and an exported file takes one to another computer.
+The app runs in the browser. You start from a ready shape, drag it or type exact sizes, and see its stitches in 3D and read the pattern beside it as it changes. Where a shape cannot be crocheted, the drawing shows the place and says what would help. Objects are saved in the browser, and an exported file takes one to another computer.
 
 - `core` turns a design document (shape, gauge and generation settings) into a complete stitch sequence, with the position of every stitch, written instructions, and an explanation of whatever the shape asks for that crochet cannot do. From measurements of real pieces it learns the gauge, predicts sizes with their uncertainty, suggests what to measure next, and plans the rest of a partly worked piece again.
 - `web` is the app. It does not offer measurements and planning again yet.

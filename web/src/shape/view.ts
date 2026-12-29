@@ -113,6 +113,35 @@ export const isTurned = (shape: Shape): boolean =>
       isRoundOutline(section) && offset.x === shape.tip.offset.x && offset.y === shape.tip.offset.y,
   );
 
+/** Whether a mirror image of it is the same object, only turned. */
+export function isMirrorSymmetric(shape: Shape): boolean {
+  const nodes = nodesOf(shape);
+  const { offset: first, section } = shape.tip;
+  const isRound = nodes.every((node) => isRoundOutline(node.section));
+  if (!isRound && nodes.some((node) => node.section.twist !== section.twist)) return false;
+
+  // The mirror has to stand along the shift, if there is one.
+  const shifts = nodes.map(({ offset }) => ({ x: offset.x - first.x, y: offset.y - first.y }));
+  const longest = shifts.reduce((a, b) => (Math.hypot(b.x, b.y) > Math.hypot(a.x, a.y) ? b : a));
+  if (longest.x === 0 && longest.y === 0) return true;
+  const angle = Math.atan2(longest.y, longest.x);
+  const isStraight = shifts.every(
+    ({ x, y }) => Math.abs(y * Math.cos(angle) - x * Math.sin(angle)) < 1e-6,
+  );
+  const fromOutline = angle - (section.twist * Math.PI) / 180;
+  // An outline that repeats n times around has a mirror every half of a repeat.
+  const isAlong = (repeats: number) => Math.abs(Math.sin(repeats * fromOutline)) < 1e-6;
+  return (
+    isStraight &&
+    nodes.every(
+      ({ section: { aspect, squareness, lobeDepth } }) =>
+        (aspect === 1 || isAlong(2)) &&
+        (squareness === 0 || isAlong(4)) &&
+        (lobeDepth === 0 || isAlong(shape.lobes)),
+    )
+  );
+}
+
 /** What a row covers when the object is seen from one side. */
 export function extentOf(
   row: RowProfile,

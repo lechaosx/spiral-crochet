@@ -3,7 +3,8 @@ import { sizeOf, spaceNodes } from '../shape/edits.ts';
 import { nodesOf, type Shape, sketchOf } from '../shape/nodes.ts';
 import { isRoundOutline } from '../shape/view.ts';
 import { formatLength, roundUp, type Unit } from '../units.ts';
-import type { Finding, Spot } from './summary.ts';
+import type { Spot } from './spot.ts';
+import type { Finding } from './summary.ts';
 
 /**
  * - `stop`: nothing can be crocheted.

@@ -24,7 +24,7 @@ const edited = (design: Design, edit: (shape: Shape) => Shape): Design => ({
 });
 
 function findings(design: Design, unit: Unit = 'cm') {
-  return workOut(design).findings.map((finding) => ({
+  return workOut({ design, startsAt: 'top' }).findings.map((finding) => ({
     ...finding,
     ...explain(finding, design, unit),
   }));

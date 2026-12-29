@@ -10,12 +10,10 @@ import {
   type Surface,
   toInstructions,
 } from '@spiral-crochet/core';
-
-/** A place on the profile: `at` goes from 0 to 1 along a section, the way its curve is drawn. */
-export interface Spot {
-  readonly segment: number;
-  readonly at: number;
-}
+import { asWorked, describeObject, type ObjectModel } from '../object/model.ts';
+import type { ProjectContent } from '../projects/project.ts';
+import type { StartsAt } from '../shape/view.ts';
+import { type Spot, spotAt } from './spot.ts';
 
 export interface Finding {
   readonly diagnostic: Diagnostic;
@@ -29,6 +27,14 @@ export interface Line {
   readonly instruction: Instruction;
   /** Stitches around the edge after it, where it changes them. */
   readonly around: number | null;
+  /** The stitches it is about. */
+  readonly stitches: Stretch;
+}
+
+/** Stitches that follow one another. */
+export interface Stretch {
+  readonly first: number;
+  readonly count: number;
 }
 
 /** What is worked between two markers. Rounds without shaping are taken together. */
@@ -48,6 +54,7 @@ export interface PatternSummary {
   readonly stitches: number;
   /** Stitches in the row at each point of the design; null where no row is worked. */
   readonly around: readonly (number | null)[];
+  readonly object: ObjectModel;
 }
 
 export interface Result {
@@ -56,11 +63,12 @@ export interface Result {
   readonly findings: readonly Finding[];
 }
 
-export function workOut(design: Design): Result {
+export function workOut({ design: drawn, startsAt }: ProjectContent): Result {
+  const design = asWorked(drawn, startsAt);
   const generation = generate(design);
   const locate = generation.ok ? locateOn(generation.surface) : locateRefused;
   return {
-    pattern: generation.ok ? summarise(design, generation) : null,
+    pattern: generation.ok ? summarise(design, generation, startsAt) : null,
     findings: generation.diagnostics.map((diagnostic) => ({
       diagnostic,
       ...locate(diagnostic),
@@ -86,29 +94,25 @@ function locateRefused(diagnostic: Diagnostic): Location {
 }
 
 const locateOn =
-  ({ segments }: Surface) =>
+  (surface: Surface) =>
   (diagnostic: Diagnostic): Location => {
-    const spotAt = (distance: number): Spot => {
-      const segment = segments.findLastIndex((s) => s.distance[0] <= distance);
-      const { distance: distances } = segments[Math.max(0, segment)];
-      const last = distances.length - 1;
-      const next = distances.findIndex((d) => d >= distance);
-      if (next <= 0) return { segment: Math.max(0, segment), at: next === 0 ? 0 : 1 };
-      const part = (distance - distances[next - 1]) / (distances[next] - distances[next - 1]);
-      return { segment, at: (next - 1 + part) / last };
-    };
+    const at = (distance: number) => spotAt(surface, distance);
     if ('region' in diagnostic) {
       const { from, to, peak } = diagnostic.region;
-      return { spots: [spotAt(peak)], stretch: { from: spotAt(from), to: spotAt(to) } };
+      return { spots: [at(peak)], stretch: { from: at(from), to: at(to) } };
     }
     if ('distances' in diagnostic) {
-      return { spots: diagnostic.distances.map(spotAt), stretch: null };
+      return { spots: diagnostic.distances.map(at), stretch: null };
     }
     if ('node' in diagnostic) return { spots: [spotOfNode(diagnostic.node)], stretch: null };
     return NOWHERE;
   };
 
-function summarise(design: Design, generation: Extract<Generation, { ok: true }>): PatternSummary {
+function summarise(
+  design: Design,
+  generation: Extract<Generation, { ok: true }>,
+  startsAt: StartsAt,
+): PatternSummary {
   const { pattern } = generation;
   const last = design.shape.segments.length;
   const lines = toLines(pattern);
@@ -121,6 +125,7 @@ function summarise(design: Design, generation: Extract<Generation, { ok: true }>
       const around = liveStitchesAt(design, generation, node);
       return node === last && around !== null ? pattern.taperStitches : around;
     }),
+    object: describeObject(design, generation, startsAt),
   };
 }
 
@@ -131,7 +136,31 @@ const toLines = (pattern: Pattern): Line[] =>
       instruction.kind === 'run' && instruction.code !== pattern.stitchType.plain.code
         ? pattern.operations[instruction.firstOperation + instruction.count - 1].live
         : null,
+    stitches: stitchesOf(instruction, pattern),
   }));
+
+function stitchesOf(instruction: Instruction, { operations, stitches }: Pattern): Stretch {
+  const until = (first: number, end: number) => ({ first, count: end - first });
+  const total = stitches.length;
+  switch (instruction.kind) {
+    case 'ring':
+      return until(0, instruction.count);
+    case 'run': {
+      const { firstOperation, count } = instruction;
+      const next = operations[firstOperation + count]?.firstChild ?? total;
+      return until(operations[firstOperation].firstChild, next);
+    }
+    case 'recount': {
+      const { firstChild, live } = operations[instruction.operation];
+      return until(firstChild, Math.min(total, firstChild + live));
+    }
+    case 'taper':
+    case 'draw-closed':
+      return until(total - instruction.stitches, total);
+    case 'fasten-off':
+      return until(total - 1, total);
+  }
+}
 
 function toRounds(pattern: Pattern, lines: readonly Line[]): RoundGroup[] {
   const { operations, stitches, stitchType } = pattern;
@@ -146,7 +175,11 @@ function toRounds(pattern: Pattern, lines: readonly Line[]): RoundGroup[] {
         instruction.kind === 'taper' &&
         stitches.length - instruction.stitches === markers[round + 1]?.stitch;
       if (isAtStart) round++;
-      contents[round].push({ instruction, around: null });
+      contents[round].push({
+        instruction,
+        around: null,
+        stitches: stitchesOf(instruction, pattern),
+      });
       continue;
     }
     const end = instruction.firstOperation + instruction.count;
@@ -155,7 +188,7 @@ function toRounds(pattern: Pattern, lines: readonly Line[]): RoundGroup[] {
       const next = Math.min(end, starts[round + 1] ?? end);
       const around = instruction.code === stitchType.plain.code ? null : operations[next - 1].live;
       const part = { ...instruction, firstOperation: first, count: next - first };
-      contents[round].push({ instruction: part, around });
+      contents[round].push({ instruction: part, around, stitches: stitchesOf(part, pattern) });
       first = next;
     }
   }
@@ -171,13 +204,19 @@ function toRounds(pattern: Pattern, lines: readonly Line[]): RoundGroup[] {
     const before = groups.at(-1);
     const isRepeated = before?.stitches === made && isPlain(before.lines) && isPlain(contents[i]);
     if (isRepeated && !isLast) {
-      const [{ instruction }] = before.lines;
+      const [{ instruction, stitches: covered }] = before.lines;
       if (instruction.kind !== 'run') return;
       const joined = { ...instruction, count: instruction.count + made };
       groups[groups.length - 1] = {
         ...before,
         to: number,
-        lines: [{ instruction: joined, around: null }],
+        lines: [
+          {
+            instruction: joined,
+            around: null,
+            stitches: { ...covered, count: covered.count + made },
+          },
+        ],
       };
     } else {
       groups.push({ from: number, to: number, stitches: made, isLast, lines: contents[i] });

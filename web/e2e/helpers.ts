@@ -14,6 +14,12 @@ export async function settled(page: Page): Promise<void> {
   await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeAttached();
 }
 
+/** Without a graphics card it can take some seconds until the first picture. */
+export async function objectShown(page: Page): Promise<void> {
+  const object = page.getByRole('region', { name: 'Object', exact: true });
+  await expect(object.getByRole('button', { name: 'Zoom in' })).toBeVisible({ timeout: 20_000 });
+}
+
 export async function centreOf(page: Page, testId: string, part: string) {
   const box = await page.getByTestId(testId).locator(part).boundingBox();
   if (box === null) throw new Error(`${testId} is not in view`);

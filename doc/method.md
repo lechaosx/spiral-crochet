@@ -12,6 +12,8 @@ The shape is a tube around an axis. Its **meridian** is a piecewise cubic Bezier
 
 **Fabric distance** *S* measures the surface from the tip in the direction the rows are stacked. On a surface of revolution it is the length of the meridian. Elsewhere the spacing of two rows varies around the row, and *S* uses its average over the row's length. Circumference times *dS* is then exactly the area between two rows, so the stitch count agrees with the area.
 
+**Working direction.** Angles count the way the work goes. The instructions name no direction, so either hand can follow them, and the left hand makes the mirror image of what the right hand makes. With the outside towards the crocheter, the right hand works from right to left with the live edge up. Looking at the outside of the start, the angles then run counterclockwise. A drawing where they run clockwise has to be mirrored before a pattern of it is planned or continued. It makes no difference to a shape that is its own mirror image, such as any surface of revolution. For all others the pattern has to say which hand it is for.
+
 **Fabric columns** cross every row at a right angle, because a stitch stands upright on the one below. On a square pyramid they run parallel on the faces and spread at the corners, which is where increases belong; lines of constant angle would spread them over the faces.
 
 **Gauge.** The stitch width *w* applies at the finished top edge of a stitch, in the middle of the fabric. A tape around the outside of the working edge also goes around the thickness and [reads more](material.md). A stitch whose top is at distance *S* therefore needs the circumference of the surface at *S*, and the ring that of the row at *h*.

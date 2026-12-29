@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { choosePoint, patternLines, pointAt, settled, startWith, type } from './helpers.ts';
+import {
+  choosePoint,
+  objectShown,
+  patternLines,
+  pointAt,
+  settled,
+  startWith,
+  type,
+} from './helpers.ts';
 
 test('a shape is dragged by touch and its pattern read on a phone', async ({ page }) => {
   await startWith(page, 'Cone');
@@ -106,4 +114,15 @@ test('the mark of a wide start is not hidden by the buttons', async ({ page }) =
   const mark = await page.locator('.mark .weight').boundingBox();
   const buttons = await page.locator('.drawing-tools').boundingBox();
   expect(mark?.y).toBeGreaterThan((buttons?.y ?? 0) + (buttons?.height ?? 0));
+});
+
+test('a stitch tapped on the object is found in the pattern and back', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await page.getByRole('button', { name: 'Object', exact: true }).tap();
+  await objectShown(page);
+  await page.getByRole('application').tap();
+  await page.getByRole('button', { name: 'Find it in the pattern' }).tap();
+  await expect(page.locator('.lines').getByRole('option', { selected: true })).toBeInViewport();
+  await page.getByRole('button', { name: 'Find it on the object' }).tap();
+  await expect(page.getByRole('application')).toBeInViewport();
 });

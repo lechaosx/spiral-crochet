@@ -10,7 +10,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { Finding, Spot } from '../pattern/summary.ts';
+import type { Spot } from '../pattern/spot.ts';
+import type { Finding } from '../pattern/summary.ts';
 import {
   addNode,
   canRemoveNode,
@@ -64,6 +65,8 @@ interface DrawingProps {
   readonly onFinding: (finding: Finding) => void;
   /** Stitches at each point, where they are known. */
   readonly around: readonly (number | null)[] | null;
+  /** Place of the chosen stitch. */
+  readonly stitchAt: Spot | null;
 }
 
 type Grip =
@@ -411,6 +414,8 @@ export const Drawing = memo(function Drawing(props: DrawingProps) {
     );
   };
 
+  const stitchMarker = props.stitchAt && spotAt(props.stitchAt);
+
   const handles =
     selection === null
       ? []
@@ -578,6 +583,15 @@ export const Drawing = memo(function Drawing(props: DrawingProps) {
             </g>
           );
         })}
+        {stitchMarker !== null && (
+          <g
+            className="stitch-marker"
+            data-testid="stitch-marker"
+            transform={`translate(${stitchMarker.x} ${stitchMarker.y})`}
+          >
+            <path d="M-26 0h20M0 -6l6 6-6 6-6-6z" />
+          </g>
+        )}
         {marks.map(({ finding, weight, spot, x, y }, i) => (
           // biome-ignore lint/a11y/noStaticElementInteractions: the list below offers the same
           <g

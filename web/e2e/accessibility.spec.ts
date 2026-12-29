@@ -15,6 +15,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await check();
     await startWith(page, 'Mushroom hat');
     await check();
+    await type(page, 'Stitch', '500');
+    await page.getByRole('radio', { name: 'Difference' }).check();
+    await page.getByRole('combobox', { name: 'Cut open' }).selectOption('Cut across');
+    await check();
     await choosePoint(page, 6);
     for (const summary of await page.locator('.fields summary').all()) await summary.click();
     await type(page, 'Lobes', '20');

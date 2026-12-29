@@ -6,7 +6,8 @@ export default defineConfig({
   // Relative paths let the built app be served from any folder.
   base: './',
   worker: { format: 'es' },
+  // The largest part draws in 3D, and is only loaded where the object is in view.
   // Safari before 16.4 ignores media queries written as ranges, and with them the phone layout.
-  build: { target: 'esnext', cssTarget: 'safari16' },
+  build: { target: 'esnext', cssTarget: 'safari16', chunkSizeWarningLimit: 700 },
   test: { include: ['tests/**/*.test.ts'] },
 });

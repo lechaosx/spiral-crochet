@@ -1,4 +1,5 @@
 import { type Design, formatInstruction } from '@spiral-crochet/core';
+import { isMirrorSymmetric } from '../shape/view.ts';
 import { formatLength, type Unit } from '../units.ts';
 import type { Line, PatternSummary, RoundGroup } from './summary.ts';
 
@@ -7,6 +8,12 @@ export const LEGEND = [
   ['INC', 'increase: two HDC into the same stitch'],
   ['DEC', 'decrease: one HDC worked through the next two stitches together'],
 ] as const;
+
+/** How to work a shape so that it does not come out as its mirror image; null if that is the same. */
+export const handednessOf = (shape: Design['shape']): string | null =>
+  isMirrorSymmetric(shape)
+    ? null
+    : 'Work with the hook in your right hand and the outside of the object towards you. Worked left-handed, it comes out as a mirror image of the drawing.';
 
 export const lineText = ({ instruction, around }: Line): string =>
   around === null
@@ -35,14 +42,16 @@ export function roundText({ lines }: RoundGroup): string[] {
 
 /** The whole pattern as text to take along, for a file, the clipboard or paper. */
 export function patternSheet(
-  { name, gauge }: Design,
+  { name, gauge, shape }: Design,
   { lines, rounds, stitches }: PatternSummary,
   { hasRounds, unit }: { readonly hasRounds: boolean; readonly unit: Unit },
 ): string {
+  const handedness = handednessOf(shape);
   const head = [
     name,
     '',
     `${stitches} stitches in one continuous spiral. Don't join or turn.`,
+    ...(handedness === null ? [] : [handedness]),
     `Stitches ${formatLength(gauge.stitchWidth, unit, 1)} wide, rows ${formatLength(gauge.rowHeight, unit, 1)} high.`,
     '',
     ...LEGEND.map(([code, meaning]) => `${code} = ${meaning}`),

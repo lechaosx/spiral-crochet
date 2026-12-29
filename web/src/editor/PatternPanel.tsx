@@ -1,29 +1,36 @@
 import type { Design } from '@spiral-crochet/core';
 import { Check, Copy, Download, Printer } from 'lucide-react';
-import { memo, useDeferredValue, useEffect, useState } from 'react';
+import { useDeferredValue, useEffect, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
+import type { Chosen } from '../pattern/chosen.ts';
 import type { PatternSummary } from '../pattern/summary.ts';
-import { LEGEND, lineText, patternSheet, roundName, roundText } from '../pattern/text.ts';
+import { handednessOf, LEGEND, patternSheet } from '../pattern/text.ts';
 import { fileNameOf } from '../projects/file.ts';
 import { download } from '../ui/download.ts';
 import { usePreferences } from '../ui/preferences.ts';
+import { PatternLines } from './PatternLines.tsx';
 
 interface PatternPanelProps {
   readonly design: Design;
   readonly pattern: PatternSummary | null;
   /** `old` belongs to an earlier shape, because the present one has none. */
   readonly state: 'current' | 'updating' | 'old';
+  readonly chosen: Chosen | null;
+  readonly onChoose: (chosen: Chosen | null) => void;
+  /** Whether it is in view, which on a phone it may not be. */
+  readonly isShown: boolean;
+  /** Goes to the object where it is not beside the pattern. */
+  readonly onShowObject: () => void;
 }
 
-/** Lines shown at first. Huge objects have tens of thousands, which take long to lay out. */
-const SHOWN = 1500;
-
-export function PatternPanel({ design, pattern, state }: PatternPanelProps) {
+export function PatternPanel(props: PatternPanelProps) {
+  const { design, pattern, state, chosen, onChoose, isShown, onShowObject } = props;
   const [{ hasRounds, unit }, setPreferences] = usePreferences();
   const [copying, setCopying] = useState<'done' | 'refused' | null>(null);
   const [isPrinting, setPrinting] = useState(false);
   const shown = useDeferredValue(pattern);
   const isReady = pattern !== null && state === 'current';
+  const handedness = handednessOf(design.shape);
   const sheet = () => {
     if (isReady) return patternSheet(design, pattern, { hasRounds, unit });
     return state === 'updating'
@@ -56,6 +63,7 @@ export function PatternPanel({ design, pattern, state }: PatternPanelProps) {
             {pattern.rounds.at(-1)?.to.toLocaleString('en')} rounds, one continuous spiral
           </p>
         )}
+        {pattern && handedness !== null && <p>{handedness}</p>}
         {state === 'old' && pattern && (
           <p className="outdated" role="status">
             This is the pattern of the last shape that worked, not of the one on the drawing.
@@ -123,7 +131,13 @@ export function PatternPanel({ design, pattern, state }: PatternPanelProps) {
       </div>
       {shown ? (
         <div className={`lines ${state === 'old' ? 'old' : ''}`}>
-          <Lines pattern={shown} hasRounds={hasRounds} />
+          <PatternLines
+            pattern={shown}
+            hasRounds={hasRounds}
+            chosen={state === 'old' ? null : chosen}
+            onChoose={state === 'old' ? null : onChoose}
+            isShown={isShown}
+          />
         </div>
       ) : (
         <p className="empty">
@@ -132,48 +146,12 @@ export function PatternPanel({ design, pattern, state }: PatternPanelProps) {
             : 'The pattern appears here once the shape can be crocheted.'}
         </p>
       )}
+      {chosen !== null && (
+        <button type="button" className="go-to" onClick={onShowObject}>
+          Find it on the object
+        </button>
+      )}
       {isPrinting && createPortal(<pre className="print-sheet">{sheet()}</pre>, document.body)}
     </section>
   );
 }
-
-interface LinesProps {
-  readonly pattern: PatternSummary;
-  readonly hasRounds: boolean;
-}
-
-const Lines = memo(function Lines({ pattern, hasRounds }: LinesProps) {
-  const [isAll, setAll] = useState(false);
-  const total = hasRounds ? pattern.rounds.length : pattern.lines.length;
-  const count = isAll ? total : Math.min(SHOWN, total);
-  return (
-    <>
-      {hasRounds ? (
-        <ol className="rounds">
-          {pattern.rounds.slice(0, count).map((group) => (
-            <li key={group.from}>
-              <h3>{roundName(group)}</h3>
-              {roundText(group).map((text, i) => (
-                <p key={i}>{text}</p>
-              ))}
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <ol>
-          {pattern.lines.slice(0, count).map((line, i) => (
-            <li key={i} className={line.instruction.kind === 'run' ? undefined : 'step'}>
-              {lineText({ ...line, around: null })}
-              {line.around !== null && <small>{line.around} around</small>}
-            </li>
-          ))}
-        </ol>
-      )}
-      {count < total && (
-        <button type="button" onClick={() => setAll(true)}>
-          Show the other {(total - count).toLocaleString('en')}
-        </button>
-      )}
-    </>
-  );
-});

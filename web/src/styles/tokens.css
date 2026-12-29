@@ -18,6 +18,25 @@
   --yarn: light-dark(#cbdfd3, #29433a);
   --yarn-edge: light-dark(#1f5c4a, #8ed0b6);
 
+  /* The object in 3D. INC and DEC also differ in shape, so that colour is never all there is. */
+  --fabric: light-dark(#eeb02c, #e9ab2a);
+  --fabric-shade: light-dark(#7c4a08, #5a3405);
+  --increase: light-dark(#23888f, #35a0a6);
+  --decrease: light-dark(#fff4d9, #fff4d9);
+  --drawn: light-dark(#c3d6de, #a9c1cb);
+  --drawn-shade: light-dark(#5f7f8d, #3d5a67);
+  --drawn-line: light-dark(#0f5266, #d3edf5);
+  --spiral: light-dark(#0d3542, #06222b);
+
+  /* How far the stitches are off the drawn shape */
+  --as-drawn: light-dark(#e3e2da, #cfd0ca);
+  --inside-1: #a3c8ea;
+  --inside-2: #4c8bcd;
+  --inside-3: #174a94;
+  --outside-1: #f5bf97;
+  --outside-2: #de7a35;
+  --outside-3: #9c3a06;
+
   /* What is chosen: the pink of a plastic stitch marker */
   --marker: light-dark(#b8245f, #ff8fb8);
   --marker-soft: light-dark(#fbe1eb, #4a2434);

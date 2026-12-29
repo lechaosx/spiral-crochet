@@ -1,6 +1,8 @@
 import { ArrowLeft, Download, Redo2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { undo as back, commit, redo as forth, type History, startHistory } from '../history.ts';
+import { ObjectView } from '../object/ObjectView.tsx';
+import { type Chosen, chosenIn } from '../pattern/chosen.ts';
 import type { Finding } from '../pattern/summary.ts';
 import { useResult } from '../pattern/use-result.ts';
 import { explain } from '../pattern/wording.ts';
@@ -33,8 +35,9 @@ export function Editor({ project, storage }: EditorProps) {
   const [held, setHeld] = useState<ProjectContent | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [activeFinding, setActiveFinding] = useState<Finding | null>(null);
-  const [tab, setTab] = useState<'shape' | 'pattern'>('shape');
-  const [{ unit }, setPreferences] = usePreferences();
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [tab, setTab] = useState<Tab>('shape');
+  const [{ unit, hasRounds }, setPreferences] = usePreferences();
   const takeOver = useCallback(
     (saved: ProjectContent) => setHistory((before) => commit(before, saved)),
     [],
@@ -44,7 +47,7 @@ export function Editor({ project, storage }: EditorProps) {
   const content = held ?? history.present;
   const { design, startsAt } = content;
   const { shape } = design;
-  const latest = useResult(design);
+  const latest = useResult(content);
   const { result, of: explained, isCurrent, pattern, hasFailed } = latest;
 
   const change = useCallback((next: ProjectContent, joins?: string) => {
@@ -107,7 +110,7 @@ export function Editor({ project, storage }: EditorProps) {
       result === null || explained === null
         ? []
         : result.findings
-            .map((finding) => ({ finding, ...explain(finding, explained, unit) }))
+            .map((finding) => ({ finding, ...explain(finding, explained.design, unit) }))
             .sort((a, b) => WEIGHTS.indexOf(a.weight) - WEIGHTS.indexOf(b.weight)),
     [result, explained, unit],
   );
@@ -121,6 +124,25 @@ export function Editor({ project, storage }: EditorProps) {
     around: around?.length === points ? around : null,
   };
   const patternState = !isCurrent ? 'updating' : result?.pattern ? 'current' : 'old';
+  const lines = useMemo(
+    () => (hasRounds ? pattern?.rounds.flatMap((round) => round.lines) : pattern?.lines) ?? [],
+    [pattern, hasRounds],
+  );
+  const shownStitch = useMemo(
+    () => chosen && pattern && chosenIn(pattern.lines, chosen),
+    [chosen, pattern],
+  );
+  const place =
+    shownStitch !== null && pattern !== null && patternState !== 'old'
+      ? pattern.object.stitches.place[shownStitch.stitch]
+      : null;
+  const stitchAt = useMemo(() => {
+    if (place === null) return null;
+    const segment = Math.min(points - 2, Math.floor(place));
+    return { segment, at: Math.min(1, place - segment) };
+  }, [place, points]);
+  const showPattern = useCallback(() => setTab('pattern'), []);
+  const showObject = useCallback(() => setTab('object'), []);
 
   return (
     <div className="editor" data-tab={tab}>
@@ -180,6 +202,7 @@ export function Editor({ project, storage }: EditorProps) {
             findings={entries}
             activeFinding={activeFinding}
             onFinding={setActiveFinding}
+            stitchAt={stitchAt}
           />
           <Findings
             entries={entries}
@@ -200,6 +223,16 @@ export function Editor({ project, storage }: EditorProps) {
             }}
           />
         </div>
+        <ObjectView
+          pattern={pattern}
+          lines={lines}
+          state={patternState}
+          startsAt={startsAt}
+          selection={shownSelection}
+          chosen={shownStitch}
+          onChoose={setChosen}
+          onShowPattern={showPattern}
+        />
         <div className="fields">
           <KeepDetailsOpen>
             <Inspector {...editing} />
@@ -219,19 +252,34 @@ export function Editor({ project, storage }: EditorProps) {
             />
           </section>
         </div>
-        <PatternPanel design={design} pattern={pattern} state={patternState} />
+        <PatternPanel
+          design={design}
+          pattern={pattern}
+          state={patternState}
+          chosen={shownStitch}
+          onChoose={setChosen}
+          isShown={tab === 'pattern'}
+          onShowObject={showObject}
+        />
       </main>
       <nav className="tabs" aria-label="Parts of the project">
-        <button type="button" aria-pressed={tab === 'shape'} onClick={() => setTab('shape')}>
-          Shape
-        </button>
-        <button type="button" aria-pressed={tab === 'pattern'} onClick={() => setTab('pattern')}>
-          Pattern
-        </button>
+        {TABS.map(([name, label]) => (
+          <button key={name} type="button" aria-pressed={tab === name} onClick={() => setTab(name)}>
+            {label}
+          </button>
+        ))}
       </nav>
     </div>
   );
 }
+
+type Tab = 'shape' | 'object' | 'pattern';
+
+const TABS: readonly (readonly [Tab, string])[] = [
+  ['shape', 'Shape'],
+  ['object', 'Object'],
+  ['pattern', 'Pattern'],
+];
 
 const WEIGHTS = ['stop', 'change', 'note'];
 

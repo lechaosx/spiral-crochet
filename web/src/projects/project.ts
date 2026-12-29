@@ -2,7 +2,10 @@ import type { Design } from '@spiral-crochet/core';
 
 /** What the user makes. It is undone, saved and exported as one. */
 export interface ProjectContent {
-  /** Its name is that of the project. */
+  /**
+   * As it is drawn. Its name is that of the project. Core takes what `asWorked` makes of it, to work
+   * out a pattern and just as much to go on from one, or the rest comes out mirrored.
+   */
   readonly design: Design;
   /** Which end the work begins with, the way the finished object stands. */
   readonly startsAt: 'top' | 'bottom';

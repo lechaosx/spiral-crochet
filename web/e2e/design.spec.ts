@@ -105,7 +105,7 @@ test('keys on the buttons of the drawing leave the shape alone', async ({ page }
   await page.keyboard.press('ArrowRight');
   await expect(page.getByLabel('Side', { exact: true })).toBeChecked();
   await expect(size(page)).toHaveValue('10');
-  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.locator('.drawing').getByRole('button', { name: 'Zoom in' }).click();
   await page.keyboard.press('Backspace');
   await expect(page.getByTestId('point-2')).toBeVisible();
   await expect(size(page)).toHaveValue('10');

@@ -1,0 +1,267 @@
+import type { Vec3 } from '@spiral-crochet/core';
+import { PerspectiveCamera, Spherical, Vector3 } from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+
+export interface Box {
+  readonly from: Vec3;
+  readonly to: Vec3;
+}
+
+/** From where the object is seen, and everything that changes that. */
+export interface Viewpoint {
+  readonly camera: PerspectiveCamera;
+  /** Pixels that a mm takes in the middle of the object. */
+  scale(): number;
+  /** Takes the extent of the object. It keeps filling the view until the user zooms or moves it. */
+  setExtent(extent: Box): void;
+  setSize(width: number, height: number): void;
+  /** Zooms into the middle, or so that a place in view stays where it is. */
+  zoom(factor: number, place: Vector3 | null): void;
+  turn(sideways: number, upward: number): void;
+  move(right: number, up: number): void;
+  /** Stops an unfinished turn. */
+  stop(): void;
+  showAll(): void;
+  /** Looks against a direction, with all of the object in view. */
+  face(direction: Vec3): void;
+  /** Brings a place on the surface to the front, with as little turning as it takes. */
+  reveal(place: Vector3, outward: Vector3): void;
+  dispose(): void;
+}
+
+const TAN = Math.tan((14 * Math.PI) / 180);
+/** From the front and slightly from above. */
+const STANDARD = { polar: (74 * Math.PI) / 180, azimuth: 0 };
+/** The furthest that a revealed place is turned away from the viewer. */
+const AWAY = Math.PI / 4;
+/** Half of the view at the closest, in mm. */
+const CLOSEST = 8;
+
+/**
+ * Zooming narrows the view and leaves the camera where it is, at a distance from which it can never
+ * get into the object.
+ */
+export function createViewpoint(canvas: HTMLElement, onChange: () => void): Viewpoint {
+  const camera = new PerspectiveCamera((2 * Math.atan(TAN) * 180) / Math.PI);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableZoom = false;
+  let extent: Box = { from: { x: -1, y: -1, z: -1 }, to: { x: 1, y: 1, z: 1 } };
+  let distance = 1;
+  let isFitted = true;
+  let turning = 0;
+
+  const centre = () =>
+    new Vector3().addVectors(toVector(extent.from), toVector(extent.to)).divideScalar(2);
+  const direction = () => {
+    const { phi, theta } = new Spherical().setFromVector3(
+      camera.position.clone().sub(controls.target),
+    );
+    return { polar: phi, azimuth: theta };
+  };
+
+  /** Zoom at which all of the object is just in view. */
+  const fittingZoom = (polar: number) => {
+    const { from, to } = extent;
+    const wide = Math.max(to.x - from.x, to.z - from.z) / 2;
+    const high = (to.y - from.y) / 2;
+    const [up, level] = [Math.abs(Math.cos(polar)), Math.abs(Math.sin(polar))];
+    const needed = Math.max(high * level + wide * up, wide / camera.aspect);
+    const nearest = distance - (wide * level + high * up);
+    return (TAN * nearest) / (1.1 * needed);
+  };
+  const setZoom = (zoom: number) => {
+    camera.zoom = zoom;
+    camera.updateProjectionMatrix();
+    // The surface stays under the pointer.
+    controls.rotateSpeed = Math.min(1, fittingZoom(direction().polar) / zoom);
+    controls.panSpeed = 1 / zoom;
+  };
+  const place = (target: Vector3, polar: number, azimuth: number) => {
+    controls.target.copy(target);
+    const tilt = Math.min(Math.PI - 1e-3, Math.max(1e-3, polar));
+    camera.position.setFromSpherical(new Spherical(distance, tilt, azimuth)).add(target);
+    controls.update();
+    if (isFitted) setZoom(fittingZoom(tilt));
+    onChange();
+  };
+  const refit = () => {
+    const { polar, azimuth } = direction();
+    place(isFitted ? centre() : controls.target.clone(), polar, azimuth);
+  };
+
+  const stop = () => {
+    cancelAnimationFrame(turning);
+    turning = 0;
+  };
+  /** Turns the object, quickly enough not to be waited for. */
+  const turnTo = (target: Vector3, polar: number, azimuth: number) => {
+    stop();
+    const from = direction();
+    const start = controls.target.clone();
+    const by = shortest(azimuth - from.azimuth);
+    const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const began = performance.now();
+    const step = (now: number) => {
+      const part = isStill ? 1 : Math.min(1, Math.max(0, now - began) / 260);
+      const eased = 1 - (1 - part) ** 3;
+      place(
+        start.clone().lerp(target, eased),
+        from.polar + (polar - from.polar) * eased,
+        from.azimuth + by * eased,
+      );
+      turning = part < 1 ? requestAnimationFrame(step) : 0;
+    };
+    step(began);
+  };
+
+  /** Moves the object by parts of half the view. */
+  const shift = (right: number, up: number) => {
+    const half = (TAN * distance) / camera.zoom;
+    const target = controls.target.clone();
+    target.addScaledVector(axisOf(camera, 0), -right * half * camera.aspect);
+    target.addScaledVector(axisOf(camera, 1), -up * half);
+    const { polar, azimuth } = direction();
+    place(target, polar, azimuth);
+  };
+  /** Zooms so that what is at a place in the view, from -1 to 1 each way, stays there. */
+  const zoomAt = (factor: number, x: number, y: number) => {
+    stop();
+    const least = 0.3 * fittingZoom(direction().polar);
+    const next = Math.min((TAN * distance) / CLOSEST, Math.max(least, camera.zoom * factor));
+    const actual = next / camera.zoom;
+    isFitted = false;
+    shift(x * (1 / actual - 1), y * (1 / actual - 1));
+    setZoom(next);
+  };
+
+  const inView = (x: number, y: number) => {
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    return [((x - left) / width) * 2 - 1, 1 - ((y - top) / height) * 2] as const;
+  };
+  const wheel = (event: WheelEvent) => {
+    event.preventDefault();
+    const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
+    // Browsers report a pinch on a touchpad as a wheel with Ctrl, in smaller steps.
+    const speed = event.ctrlKey ? 0.01 : 0.0015;
+    zoomAt(Math.exp(-event.deltaY * lines * speed), ...inView(event.clientX, event.clientY));
+  };
+  const fingers = new Map<number, { x: number; y: number }>();
+  const press = ({ pointerId, clientX, clientY }: PointerEvent) => {
+    fingers.set(pointerId, { x: clientX, y: clientY });
+  };
+  const slide = ({ pointerId, clientX, clientY }: PointerEvent) => {
+    if (!fingers.has(pointerId)) return;
+    const gap = () => {
+      const [a, b] = fingers.values();
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    const before = fingers.size === 2 ? gap() : null;
+    fingers.set(pointerId, { x: clientX, y: clientY });
+    if (before === null || before === 0) return;
+    const [a, b] = fingers.values();
+    zoomAt(gap() / before, ...inView((a.x + b.x) / 2, (a.y + b.y) / 2));
+  };
+  const lift = ({ pointerId }: PointerEvent) => {
+    fingers.delete(pointerId);
+  };
+  canvas.addEventListener('wheel', wheel, { passive: false });
+  canvas.addEventListener('pointerdown', press);
+  canvas.addEventListener('pointermove', slide);
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
+
+  /** What the view was centred on when a drag began, or null outside of one. */
+  let held: Vector3 | null = null;
+  controls.addEventListener('start', () => {
+    stop();
+    held = controls.target.clone();
+  });
+  controls.addEventListener('end', () => {
+    held = null;
+  });
+  controls.addEventListener('change', () => {
+    if (held === null) return;
+    if (controls.target.distanceTo(held) > 1e-6 * distance) isFitted = false;
+    if (isFitted) setZoom(fittingZoom(direction().polar));
+    onChange();
+  });
+
+  return {
+    camera,
+    scale: () => (camera.zoom * canvas.clientHeight) / (2 * TAN * distance),
+    setExtent: (next) => {
+      extent = next;
+      const reach = toVector(next.to).distanceTo(toVector(next.from)) / 2;
+      distance = (1.05 * reach) / Math.sin(Math.atan(TAN));
+      camera.near = distance / 10;
+      camera.far = distance * 4;
+      refit();
+    },
+    setSize: (width, height) => {
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      refit();
+    },
+    zoom: (factor, place) => {
+      camera.updateMatrixWorld();
+      const seen = place?.clone().project(camera);
+      if (!place || !seen || Math.max(Math.abs(seen.x), Math.abs(seen.y)) > 1) {
+        return zoomAt(factor, 0, 0);
+      }
+      // Moving the view shifts what is nearer than its centre by more, and what is behind by less.
+      const depth = -place.clone().applyMatrix4(camera.matrixWorldInverse).z / distance;
+      zoomAt(factor, seen.x * depth, seen.y * depth);
+    },
+    turn: (sideways, upward) => {
+      stop();
+      const { polar, azimuth } = direction();
+      const { rotateSpeed: speed } = controls;
+      place(controls.target.clone(), polar - speed * upward, azimuth - speed * sideways);
+    },
+    move: (right, up) => {
+      stop();
+      isFitted = false;
+      shift(right, up);
+    },
+    stop,
+    showAll: () => {
+      stop();
+      isFitted = true;
+      place(centre(), STANDARD.polar, STANDARD.azimuth);
+    },
+    face: (towards) => {
+      isFitted = true;
+      const { phi, theta } = new Spherical().setFromVector3(toVector(towards));
+      turnTo(centre(), phi, theta);
+    },
+    reveal: (spot, outward) => {
+      const { polar, azimuth } = direction();
+      const { phi, theta } = new Spherical().setFromVector3(outward);
+      // From a place on a flat top or bottom every direction around is as good.
+      const isLevel = Math.sin(phi) < 0.35;
+      const away = isLevel ? 0 : shortest(theta - azimuth);
+      const seen = new Vector3().copy(spot).project(camera);
+      const isInView = Math.max(Math.abs(seen.x), Math.abs(seen.y)) < 0.85;
+      turnTo(
+        isFitted || isInView ? controls.target.clone() : spot,
+        Math.min(phi + AWAY, Math.max(phi - AWAY, polar)),
+        azimuth + away - Math.min(AWAY, Math.max(-AWAY, away)),
+      );
+    },
+    dispose: () => {
+      stop();
+      canvas.removeEventListener('wheel', wheel);
+      canvas.removeEventListener('pointerdown', press);
+      canvas.removeEventListener('pointermove', slide);
+      canvas.removeEventListener('pointerup', lift);
+      canvas.removeEventListener('pointercancel', lift);
+      controls.dispose();
+    },
+  };
+}
+
+const toVector = ({ x, y, z }: Vec3) => new Vector3(x, y, z);
+const axisOf = (camera: PerspectiveCamera, column: number) =>
+  new Vector3().setFromMatrixColumn(camera.matrix, column);
+/** The same turn the short way round. */
+const shortest = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
