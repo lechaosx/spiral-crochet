@@ -8,6 +8,22 @@ export {
   type Section,
 } from './design.ts';
 export type { Diagnostic, Region } from './diagnostics.ts';
+export { type Dimension, predictDimension } from './dimensions.ts';
+export {
+  designGauge,
+  type Estimate,
+  type GaugeModel,
+  gaugeOf,
+  type Interval,
+  type LearnedGauge,
+  learnGauge,
+  type Prediction,
+  predictReading,
+  type Suggestion,
+  type Suggestions,
+  suggestMeasurements,
+  type UnusedMeasurement,
+} from './gauge.ts';
 export { type Generation, generate } from './generate.ts';
 export {
   formatInstruction,
@@ -16,6 +32,27 @@ export {
   roundMarkers,
   toInstructions,
 } from './instructions.ts';
+export {
+  type MaterialProfile,
+  type Measurement,
+  type ParsedProfile,
+  type Piece,
+  parseProfile,
+  QUANTITIES,
+  type Quantity,
+  type Reading,
+  startingProfile,
+  type Working,
+} from './material.ts';
+export { type Place, placeIn, type RoundCount } from './measuring.ts';
 export type { Pattern, Stitch, WorkedOperation } from './pattern.ts';
+export { RECOUNT, roundCounts, type Worked, type WorkedStep, workedSoFar } from './progress.ts';
+export {
+  type PlannedSize,
+  type PlanReview,
+  replan,
+  reviewPlan,
+} from './replan.ts';
+export type { Path } from './spiral.ts';
 export { type Operation, STITCHES, type StitchId, type StitchType } from './stitches.ts';
 export { pointAt, type Row, rowAt, type Surface, type Vec3 } from './surface.ts';

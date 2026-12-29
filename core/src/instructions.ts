@@ -1,4 +1,5 @@
 import type { Pattern } from './pattern.ts';
+import { RECOUNT } from './progress.ts';
 
 export type Instruction =
   | { readonly kind: 'ring'; readonly code: string; readonly count: number }
@@ -9,6 +10,8 @@ export type Instruction =
       readonly count: number;
       readonly firstOperation: number;
     }
+  /** The live stitches were counted, and the pattern goes on from there. */
+  | { readonly kind: 'recount'; readonly liveStitches: number; readonly operation: number }
   /** Applies to stitches that the runs before it already contain. */
   | { readonly kind: 'taper'; readonly stitches: number }
   | { readonly kind: 'fasten-off' }
@@ -20,9 +23,10 @@ export function toInstructions(pattern: Pattern): Instruction[] {
     { kind: 'ring', code: stitchType.plain.code, count: ringStitches },
   ];
   let first = 0;
-  operations.forEach(({ code }, i) => {
+  operations.forEach(({ code, live }, i) => {
     if (operations[i + 1]?.code === code) return;
-    instructions.push({ kind: 'run', code, count: i + 1 - first, firstOperation: first });
+    if (code === RECOUNT) instructions.push({ kind: 'recount', liveStitches: live, operation: i });
+    else instructions.push({ kind: 'run', code, count: i + 1 - first, firstOperation: first });
     first = i + 1;
   });
   if (operations.length > 0) instructions.push({ kind: 'taper', stitches: taperStitches });
@@ -40,6 +44,8 @@ export function formatInstruction(instruction: Instruction): string {
       return instruction.count === 1
         ? instruction.code
         : `${instruction.count} ${instruction.code}`;
+    case 'recount':
+      return `Counted: ${instruction.liveStitches} live stitches`;
     case 'taper':
       return `Over the last ${instruction.stitches} stitches, reduce the height gradually to a slip stitch`;
     case 'fasten-off':

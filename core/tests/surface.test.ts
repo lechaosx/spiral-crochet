@@ -87,13 +87,6 @@ describe('rows', () => {
     ]);
     expect(measureRow(shape, 40)).toBeCloseTo(30 * 5.2, 4);
   });
-
-  it('fit their stitches after fullness is added', () => {
-    const shape = design('full tube', node(stitches(30), corner, { fullness: 0.25 }), [
-      [rise(100), node(stitches(30), corner, { fullness: 0.25 })],
-    ]);
-    expect(measureRow(shape, 40) * 1.25).toBeCloseTo(30 * 5.2, 4);
-  });
 });
 
 describe('fabric columns', () => {

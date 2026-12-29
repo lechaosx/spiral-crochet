@@ -5,7 +5,6 @@ type Tangent = DesignNode['tangent'];
 type Placement = Design['shape']['segments'][number]['placement'];
 
 export const radius = (mm: number): Size => ({ kind: 'radius', mm });
-export const stitches = (count: number): Size => ({ kind: 'stitches', count });
 export const rise = (mm: number): Placement => ({ kind: 'rise', mm });
 export const fabric = (mm: number): Placement => ({
   kind: 'fabricLength',
@@ -34,10 +33,15 @@ export function node(size: Size, tangent: Tangent = corner, options: NodeOptions
 
 export const GAUGE: Gauge = { stitchWidth: 5.2, rowHeight: 6, thickness: 4 };
 
+/** The size of a row that the given number of stitches fits at `GAUGE`. */
+export const stitches = (count: number): Size => ({
+  kind: 'circumference',
+  mm: count * GAUGE.stitchWidth,
+});
+
 export interface DesignOptions {
   readonly end?: Design['shape']['end'];
   readonly gauge?: Gauge;
-  readonly ringStitches?: number;
   readonly ridgeAvoidance?: number;
 }
 
@@ -45,7 +49,7 @@ export function design(
   name: string,
   tip: DesignNode,
   segments: readonly (readonly [Placement, DesignNode])[],
-  { end = 'open', gauge = GAUGE, ringStitches, ridgeAvoidance = 0 }: DesignOptions = {},
+  { end = 'open', gauge = GAUGE, ridgeAvoidance = 0 }: DesignOptions = {},
 ): Design {
   return {
     version: 1,
@@ -57,7 +61,7 @@ export function design(
       end,
     },
     gauge,
-    generation: { stitch: 'hdc', ringStitches: ringStitches ?? null, ridgeAvoidance },
+    generation: { stitch: 'hdc', ridgeAvoidance },
   };
 }
 

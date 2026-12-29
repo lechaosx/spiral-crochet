@@ -14,7 +14,7 @@ The shape is a tube around an axis. Its **meridian** is a piecewise cubic Bezier
 
 **Fabric columns** cross every row at a right angle, because a stitch stands upright on the one below. On a square pyramid they run parallel on the faces and spread at the corners, which is where increases belong; lines of constant angle would spread them over the faces.
 
-**Gauge.** The stitch width *w* applies at the finished top edge of a stitch, where a tape around the working edge measures it. A stitch whose top is at distance *S* therefore needs the circumference of the surface at *S*, and the ring that of the row at *h*.
+**Gauge.** The stitch width *w* applies at the finished top edge of a stitch, in the middle of the fabric. A tape around the outside of the working edge also goes around the thickness and [reads more](material.md). A stitch whose top is at distance *S* therefore needs the circumference of the surface at *S*, and the ring that of the row at *h*.
 
 ## Where a stitch sits
 
@@ -79,6 +79,24 @@ The planner keeps ½ wherever the edge grows, as long as the shape is a surface 
 
 Shaping that lands above shaping of the previous turns forms visible lines. **Ridge avoidance** is the cost, in squared stitches of misfit, of shaping right above shaping of the turn before. Two and three turns before count for a half and a third of it, or the lines would only move there. An operation moves aside as long as the misfit this adds is cheaper, so shaping stays at corners, where moving it is expensive.
 
+## Going on from a partly worked piece
+
+A piece can be planned again from its live edge, for the gauge that it turned out to have and from the number of stitches that were counted.
+
+**When it is worth it.** A learned gauge is never exactly that of the design, and a new pattern follows the errors of the measurements too. The plan is therefore kept unless the learned gauge puts the largest round ahead or the whole length off by more than two standard deviations, and by more than a stitch or a row. A wrong number of live stitches always takes a new plan. The rule takes the stitches to be of one size in the whole piece. Where all measured edges widen fast, it is safer to measure again where the piece widens less, because stitches that are narrower only there look like a wrong gauge.
+
+**What stays fixed.** The worked stitches, and the place on the shape that the edge had reached when they were worked: after the row that finishes the crown, the brim comes next, however high the rows have turned out. Measuring the finished part again and looking up its length on the shape would instead skip parts that are not made yet, or make parts twice. What lies ahead keeps its dimensions in millimetres, so a new gauge changes the number of stitches and rows still to come.
+
+**Length.** A finished part that is longer or shorter than drawn leaves the whole piece too long or too short. The rest makes up for that, spread over all of it in proportion to how little the shape changes from row to row, and by at most a quarter anywhere. A straight wall takes up all of a few per cent. A widening brim takes up little, because that would change its slope.
+
+**Stitch count.** A difference between the live stitches and those that fit is worked out evenly over the smallest number of turns that adds a slope of no more than one in five. If the shape grows or shrinks to the live count by itself within ten turns, the difference is left to that. A piece that ends sooner does not shorten this. Sizes that come up in the meantime are off by what is left of it, and each node that the edge passes more than one and a half stitches off is reported, with the difference in millimetres.
+
+What is left of either at the end is reported.
+
+**A corrected count** becomes an entry between the operations. Which stitch was missed or added is not known, so missing ones are taken off the front of the live edge and extra ones are added at its end. This puts the marker off by that many stitches at most.
+
+If the pattern would have started with the same operations under the new gauge, it is used as it is.
+
 ## What is and is not optimal
 
 - ½ is the best worst case any method can promise, because the target passes through half-integers.
@@ -89,7 +107,7 @@ Shaping that lands above shaping of the previous turns forms visible lines. **Ri
 
 - **One tube.** Branches, holes, flat panels and short rows are not covered.
 - **Rows lie in parallel planes.** A bend is a sideways shift, and uneven row spacing is reported beyond 15 %, which is an assumption and not a measurement. A tube cannot turn past the horizontal.
-- **Approximated, not physical.** The approximated positions come from the operations: the size of a row from its live count, its centre from the lean. They do not show outlines that shaping has rounded off, and stretch, drape and stuffing are not modelled.
+- **Approximated, not physical.** The approximated positions come from the operations: the size of a row from its live count, its centre from the lean. Rows worked before the gauge was corrected are shown at their place on the shape, not at the height they turned out to have. They do not show outlines that shaping has rounded off, and stretch, drape and stuffing are not modelled.
 - **Fullness** makes an edge wave only where the fabric then grows faster than a flat disc or the surface itself. With less, the fabric can lie smoothly and will flare more than drawn.
 - **Narrow tips.** Fabric is never narrower than three live stitches. Where the shape is, it is worked as if three fitted, and reported.
 - **Misplaced shaping.** A tube of a few stitches cannot spare any to shift sideways. Lean above five stitches, or a centre off by more than two stitch widths by the generator's own estimate, is reported. On tubes under eight stitches the estimate can miss an excess. Both limits are assumptions, set above what whole stitches leave on shapes that can be made.
@@ -106,3 +124,5 @@ Shaping that lands above shaping of the previous turns forms visible lines. **Ri
 - **Shifting sideways** costs about the least possible number of increases and decreases on tubes of 12 stitches and above, up to about 60 % more in the cases tried. It is highest where the size is about half a stitch from a whole count. Narrower tubes need more. A tube that does not shift needs none, whatever its size and outline.
 - The count error in stitches does not depend on stitch size, so the error in millimetres shrinks with it.
 - A ridge avoidance of 1 removes about two thirds of the shaping that sits above shaping of the turn before, for a worst count error of about 0.8 stitches on round shapes. On angular shapes much of it stays, at the corners.
+- **Planning again half way** was tried on made-up spheres, baskets and hats, measured at three rounds and varying the way the material model assumes. Pieces 6 % off the gauge gain: errors in length fall by a fifth to a half, and errors in radius from 2 to 4 mm to less than 2 mm. Pieces that are as designed lose if they are planned again anyway, by 5 to 7 mm in length. The rule above leaves nearly all of those alone and changes nearly all of the others.
+- **Stitches that are narrower only where the piece widens** make planning again harmful, because the gauge measured there is not that of the rest. With stitches 8 % narrower there, the rule leaves most pieces alone half way. On a sphere stopped after 30 % of its stitches, where all measured edges widen fast, it plans about half of them again. A new plan is typically 10 mm off in length there, where the old one would have been right, and its error in radius is twice as large, about 2 mm.

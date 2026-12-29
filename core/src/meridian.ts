@@ -1,4 +1,4 @@
-import type { Design, DesignNode, Gauge } from './design.ts';
+import type { Design, DesignNode } from './design.ts';
 import { integratePanel } from './numerics.ts';
 import { MINIMUM_LIVE } from './pattern.ts';
 
@@ -50,16 +50,8 @@ export function curveSpeed([a, b, c, d]: Curve, u: number): number {
   return Math.sqrt(dr * dr + dz * dz);
 }
 
-export function nodeRadius({ size, fullness }: DesignNode, gauge: Gauge): number {
-  switch (size.kind) {
-    case 'radius':
-      return size.mm;
-    case 'circumference':
-      return size.mm / (2 * Math.PI);
-    case 'stitches':
-      return (size.count * gauge.stitchWidth) / ((1 + fullness) * 2 * Math.PI);
-  }
-}
+export const nodeRadius = ({ size }: DesignNode): number =>
+  size.kind === 'radius' ? size.mm : size.mm / (2 * Math.PI);
 
 /** Direction of the curve as it leaves (`out`) or reaches (`in`) a node; null where it is straight. */
 function handleOf({ tangent }: DesignNode, side: 'in' | 'out') {
@@ -139,16 +131,16 @@ function riseForLength(
  * that length. `meridianLengths[i]` is the length of the curve to aim for in segment `i` for that.
  */
 export function layOutMeridian(
-  { shape, gauge }: Pick<Design, 'shape' | 'gauge'>,
+  { shape }: Pick<Design, 'shape'>,
   meridianLengths: readonly number[],
 ): { readonly curves: readonly Curve[]; readonly problems: readonly MeridianProblem[] } {
   const curves: Curve[] = [];
   const problems: MeridianProblem[] = [];
   let from = shape.tip;
-  let start: MeridianPoint = { r: nodeRadius(from, gauge), z: 0 };
+  let start: MeridianPoint = { r: nodeRadius(from), z: 0 };
 
   shape.segments.forEach(({ placement, to }, segment) => {
-    const r = nodeRadius(to, gauge);
+    const r = nodeRadius(to);
     const curveWithRise = (rise: number) => connect(from, to, start, { r, z: start.z + rise });
     let rise = placement.mm;
     if (placement.kind === 'fabricLength') {
@@ -183,7 +175,7 @@ export function layOutMeridian(
  */
 export function meridianStitches({ shape, gauge }: Design): number {
   const { curves } = layOutMeridian(
-    { shape, gauge },
+    { shape },
     shape.segments.map(({ placement }) => placement.mm),
   );
   return curves.reduce((stitches, curve) => {

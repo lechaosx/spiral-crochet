@@ -367,7 +367,7 @@ export function buildSurface(design: Design, resolution = 1): SurfaceResult {
     }
   });
   nodes.slice(1, -1).forEach((node, i) => {
-    const circumference = 2 * Math.PI * nodeRadius(node, gauge) * (1 + node.fullness);
+    const circumference = 2 * Math.PI * nodeRadius(node) * (1 + node.fullness);
     if (circumference < gauge.stitchWidth) problems.push({ problem: 'pinched', node: i + 1 });
   });
   if (problems.length > 0) return { ok: false, problems };

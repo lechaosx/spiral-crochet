@@ -4,8 +4,8 @@
   "shape": {
     "tip": {
       "size": {
-        "kind": "stitches",
-        "count": 5
+        "kind": "circumference",
+        "mm": 25.8
       },
       "tangent": {
         "kind": "tangent",
@@ -34,8 +34,8 @@
         },
         "to": {
           "size": {
-            "kind": "stitches",
-            "count": 12
+            "kind": "circumference",
+            "mm": 62
           },
           "tangent": {
             "kind": "tangent",
@@ -63,8 +63,8 @@
         },
         "to": {
           "size": {
-            "kind": "stitches",
-            "count": 44
+            "kind": "circumference",
+            "mm": 227
           },
           "tangent": {
             "kind": "tangent",
@@ -92,8 +92,8 @@
         },
         "to": {
           "size": {
-            "kind": "stitches",
-            "count": 100
+            "kind": "circumference",
+            "mm": 516
           },
           "tangent": {
             "kind": "tangent",
@@ -122,8 +122,8 @@
         },
         "to": {
           "size": {
-            "kind": "stitches",
-            "count": 100
+            "kind": "circumference",
+            "mm": 516
           },
           "tangent": {
             "kind": "tangent",
@@ -152,8 +152,8 @@
         },
         "to": {
           "size": {
-            "kind": "stitches",
-            "count": 126
+            "kind": "circumference",
+            "mm": 650
           },
           "tangent": {
             "kind": "tangent",
@@ -182,8 +182,8 @@
         },
         "to": {
           "size": {
-            "kind": "stitches",
-            "count": 162
+            "kind": "circumference",
+            "mm": 789
           },
           "tangent": {
             "kind": "tangent",
@@ -209,13 +209,12 @@
     "end": "open"
   },
   "gauge": {
-    "stitchWidth": 5.2,
-    "rowHeight": 6,
-    "thickness": 4
+    "stitchWidth": 5.16,
+    "rowHeight": 6.01,
+    "thickness": 3.9
   },
   "generation": {
     "stitch": "hdc",
-    "ringStitches": 5,
     "ridgeAvoidance": 1
   }
 }

@@ -106,17 +106,6 @@ it('says where the count was given up for placement', () => {
   expect(find(shape, 'shaping-too-fast')).toEqual([]);
 });
 
-it('compares a chosen ring with the first row', () => {
-  const [found] = find(cone(90, 120, { ringStitches: 4 }), 'ring-mismatch');
-  expect(found.ringStitches).toBe(4);
-  expect(found.fitting).toBeCloseTo(FLAT_GROWTH, 6);
-});
-
-it('blames the ring alone while its excess is being taken in', () => {
-  const { diagnostics } = generate(cylinder(40, 120, { ringStitches: 60 }));
-  expect(diagnostics.map(({ kind }) => kind)).toEqual(['ring-mismatch']);
-});
-
 it('reports a tube with room for fewer than three stitches', () => {
   const [found] = find(cylinder(2, 60), 'too-narrow');
   expect(found.stitches).toBeCloseTo(2, 9);

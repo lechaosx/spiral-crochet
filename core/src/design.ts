@@ -4,12 +4,11 @@ import { STITCHES, type StitchId } from './stitches.ts';
 const finite = z.number();
 const length = finite.positive();
 
-/** The size of the row through a node: all three forms describe its circumference. */
-const size = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('radius'), mm: finite.nonnegative() }),
-  z.strictObject({ kind: z.literal('circumference'), mm: finite.nonnegative() }),
-  z.strictObject({ kind: z.literal('stitches'), count: finite.positive() }),
-]);
+/** The size of the row through a node: both forms describe its circumference. */
+const size = z.strictObject({
+  kind: z.enum(['radius', 'circumference']),
+  mm: finite.nonnegative(),
+});
 
 /**
  * `angle` is the direction of travel from tip to end, in degrees: 0 runs along the axis, 90 straight
@@ -70,8 +69,6 @@ const designSchema = z.strictObject({
   gauge: z.strictObject({ stitchWidth: length, rowHeight: length, thickness: length }),
   generation: z.strictObject({
     stitch: z.enum(Object.keys(STITCHES) as [StitchId, ...StitchId[]]),
-    /** Null chooses the count that fits the shape. */
-    ringStitches: z.int().min(3).max(1000).nullable(),
     /**
      * What it costs to shape right above shaping of the turn before, in squared stitches of misfit.
      * More of it staggers shaping between turns; 0 places all shaping for the best fit.

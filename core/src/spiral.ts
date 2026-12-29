@@ -1,17 +1,24 @@
 import type { Design } from './design.ts';
-import { hermite, lastIndexAtOrBelow } from './numerics.ts';
+import { hermite, interpolate, lastIndexAtOrBelow } from './numerics.ts';
 import { MINIMUM_LIVE } from './pattern.ts';
 import { fabricPerRadian, followColumn, rowAt, type Surface } from './surface.ts';
 
+/** Where the working edge is on the shape: its fabric distance at ascending `turns`, linear between. */
+export interface Path {
+  readonly turns: readonly number[];
+  readonly distances: readonly number[];
+}
+
 /**
  * The working edge on the surface, addressed by `turn`: the number of times it has gone round the
- * axis since the first stitch of the ring. It climbs one row per turn, and the ring is on average
- * one row from the tip. Once it reaches the last row it goes once around on that level.
+ * axis since the first stitch of the ring. Once it reaches the last row it goes once around on that
+ * level.
  */
 export interface Spiral {
   readonly surface: Surface;
   readonly rowHeight: number;
   readonly stitchWidth: number;
+  readonly path: Path;
   /** Turn at which the edge reaches the last row. It is finished one turn later. */
   readonly levelTurn: number;
   readonly turns: Float64Array;
@@ -34,8 +41,8 @@ interface Table {
 /** Turns tabulated past the level turn, so that a full live edge can be looked up from anywhere. */
 const OVERRUN = 3;
 
-export const distanceAt = ({ rowHeight, levelTurn }: Spiral, turn: number): number =>
-  rowHeight * (Math.min(levelTurn, turn) + 0.5);
+export const distanceAt = ({ path }: Spiral, turn: number): number =>
+  interpolate(path.turns, path.distances, turn);
 
 /** Fabric distance of the last row. A closed end leaves one row to be drawn together. */
 export const lastRowDistance = (surface: Surface, { shape, gauge }: Design): number =>
@@ -47,14 +54,29 @@ export function rowStitches(surface: Surface, distance: number, stitchWidth: num
   return (2 * Math.PI * radius * (1 + fullness)) / stitchWidth;
 }
 
-export function buildSpiral(surface: Surface, design: Design, resolution = 1): Spiral {
-  const { rowHeight, stitchWidth } = design.gauge;
-  const levelTurn = lastRowDistance(surface, design) / rowHeight - 0.5;
+/** One row up per turn. The ring is on average one row from the tip. */
+export function evenPath(surface: Surface, design: Design): Path {
+  const { rowHeight } = design.gauge;
+  const last = lastRowDistance(surface, design);
+  return { turns: [0, last / rowHeight - 0.5], distances: [rowHeight / 2, last] };
+}
+
+/** The path has to end where it reaches the last row. */
+export function buildSpiral(
+  surface: Surface,
+  { gauge: { rowHeight, stitchWidth } }: Design,
+  path: Path,
+  resolution = 1,
+): Spiral {
+  const levelTurn = path.turns[path.turns.length - 1];
   const end = levelTurn + OVERRUN;
   const perTurn = surface.isRevolution ? 32 * resolution : surface.rowSamples;
 
   // Derivatives of the densities jump where the edge levels off and at nodes, so panels end there.
-  const breaks = [0, levelTurn, end, ...surface.nodeDistances.map((d) => d / rowHeight - 0.5)]
+  const nodeTurns = surface.nodeDistances.map((distance) =>
+    interpolate(path.distances, path.turns, distance),
+  );
+  const breaks = [0, levelTurn, end, ...nodeTurns]
     .filter((turn) => turn >= 0 && turn <= end)
     .sort((a, b) => a - b);
   const grid = [0];
@@ -73,6 +95,7 @@ export function buildSpiral(surface: Surface, design: Design, resolution = 1): S
     surface,
     rowHeight,
     stitchWidth,
+    path,
     levelTurn,
     turns: Float64Array.from(grid),
     fitted: table(),

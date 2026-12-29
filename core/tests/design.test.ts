@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import mushroomHat from '../examples/mushroom-hat.json' with { type: 'json' };
 import { generate, parseDesign } from '../src/index.ts';
+import { MUSHROOM_HAT } from '../validation/examples.ts';
 import { cylinder } from '../validation/shapes.ts';
 
 it('reads back a saved design', () => {
@@ -12,20 +12,14 @@ it.each([
   ['an unknown version', { version: 2 }, 'version'],
   ['a gauge without size', { gauge: { stitchWidth: 0, rowHeight: 6, thickness: 4 } }, 'gauge'],
   ['a missing name', { name: undefined }, 'name'],
-  [
-    'a ring too large to work',
-    { generation: { stitch: 'hdc', ringStitches: 1e8, ridgeAvoidance: 0 } },
-    'generation',
-  ],
+  ['too much ridge avoidance', { generation: { stitch: 'hdc', ridgeAvoidance: 5 } }, 'generation'],
 ])('locates %s', (_, change, path) => {
   const parsed = parseDesign({ ...cylinder(12, 100), ...change });
   expect(parsed.ok || parsed.issues.map((issue) => issue.path[0])).toEqual([path]);
 });
 
-it('makes the mushroom hat to its requirements', () => {
-  const parsed = parseDesign(mushroomHat);
-  if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
-  const generation = generate(parsed.design);
+it('makes the mushroom hat with 5 stitches in its ring and 100 at its opening', () => {
+  const generation = generate(MUSHROOM_HAT);
   if (!generation.ok) throw new Error(JSON.stringify(generation.diagnostics));
   const { pattern, surface, diagnostics } = generation;
 

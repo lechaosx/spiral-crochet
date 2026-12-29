@@ -2,6 +2,7 @@ import type { Course } from './course.ts';
 import type { Design } from './design.ts';
 import { MINIMUM_LIVE, type Pattern } from './pattern.ts';
 import { distanceAt } from './spiral.ts';
+import type { Operation } from './stitches.ts';
 import { rowAt, type Surface, type SurfaceProblem, tangentsAt, type Vec3 } from './surface.ts';
 
 /** Part of the fabric, by fabric distance from the tip in mm, and where the effect is strongest. */
@@ -66,8 +67,27 @@ export type Diagnostic =
       /** How far that moves the centre of a row. */
       readonly offCentreMm: number;
     }
-  /** The chosen ring does not have the size of the first row. */
-  | { readonly kind: 'ring-mismatch'; readonly ringStitches: number; readonly fitting: number }
+  /** The work to go on from is not a sequence of operations that can be made. */
+  | {
+      readonly kind: 'invalid-work';
+      /** The first step that cannot be; null if it is not a matter of a step. */
+      readonly step: number | null;
+    }
+  /** A node is so close to where a piece was planned again that its size cannot be met. */
+  | {
+      readonly kind: 'size-missed';
+      readonly node: number;
+      /** How much longer than drawn the edge is when it passes the node. */
+      readonly circumferenceMm: number;
+    }
+  /** What the rest of a piece cannot make up for by its end. */
+  | {
+      readonly kind: 'left-over';
+      /** How much longer than drawn the piece ends up. */
+      readonly lengthMm: number;
+      /** Live stitches at the end beyond those that fit. */
+      readonly stitches: number;
+    }
   /** A row too short to be worked in a spiral. */
   | {
       readonly kind: 'too-narrow';
@@ -113,8 +133,6 @@ export type Diagnostic =
  * assumption, not a measurement.
  */
 export const ROW_STRETCH_TOLERANCE = 0.15;
-
-const HALF_STITCH = 0.5 + 1e-6;
 
 /** Deviation of the stitch count, in stitches, up to which it is a matter of placing whole stitches. */
 const NOTABLE_DEVIATION = 1.5;
@@ -374,24 +392,23 @@ function diagnosePlacement({ spiral, turns, leans, offsets }: Course): Diagnosti
   }));
 }
 
-/** Checks how well the worked operations follow the surface. */
+/** Checks how well the operations from the given one on follow the surface. */
 export function diagnoseShaping(
-  { operations, ringStitches, stitchType }: Pattern,
+  { operations, stitchType }: Pattern,
   course: Course,
   design: Design,
-  ringFit: number,
+  first = 0,
 ): Diagnostic[] {
   const { spiral, turns, fitted, targets } = course;
   const found: Diagnostic[] = diagnosePlacement(course);
-  const isRingOff = Math.abs(ringStitches - ringFit) > HALF_STITCH;
-  if (isRingOff) {
-    found.push({ kind: 'ring-mismatch', ringStitches, fitting: ringFit });
-  }
-  const states = operations.map(({ firstParent, consumes, live, target }, operation) => {
+  // An entry that corrects the count works into no stitch or adds none.
+  const isWork = ({ consumes, produces }: Operation) => consumes > 0 && produces > 0;
+  const judged = operations.map((operation, index) => ({ ...operation, index })).slice(first);
+  const states = judged.filter(isWork).map(({ firstParent, consumes, live, target, index }) => {
     const boundary = firstParent + consumes;
     const oneRowOn = (parent: number) => fitted[parent] + targets[parent];
     return {
-      operation,
+      operation: index,
       live,
       distance: distanceAt(spiral, turns[boundary] + 0.5),
       missing: target - live,
@@ -437,7 +454,7 @@ export function diagnoseShaping(
         possibleRatio,
         stitches: Math.abs(peak.missing),
       });
-    } else if (!isRingOff || inside[0].operation > 0) {
+    } else {
       found.push({
         kind: 'count-given-up',
         ...at,

@@ -188,12 +188,8 @@ describe('stitch count', () => {
       for (const fraction of [0, 0.25, 0.45, 0.5, 0.55]) {
         for (const whole of [12, 40]) {
           const size = node(stitches(whole + fraction), corner, section);
-          // Half a count is as far from the ring below it as from the one above.
-          for (const ringStitches of fraction === 0.5 ? [whole, whole + 1] : [undefined]) {
-            const options = { ridgeAvoidance, ringStitches };
-            const codes = codesOf(design('tube', size, [[rise(120), size]], options));
-            expect(new Set(codes)).toEqual(new Set(['HDC']));
-          }
+          const codes = codesOf(design('tube', size, [[rise(120), size]], { ridgeAvoidance }));
+          expect(new Set(codes)).toEqual(new Set(['HDC']));
         }
       }
     });

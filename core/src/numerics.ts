@@ -81,3 +81,36 @@ export function lastIndexAtOrBelow(values: ArrayLike<number>, x: number): number
   }
   return low;
 }
+
+/** Lower triangular factor L of a symmetric positive definite matrix, which is L times its transpose. */
+export function cholesky(matrix: readonly (readonly number[])[]): number[][] {
+  const factor: number[][] = [];
+  matrix.forEach((row, i) => {
+    factor.push([]);
+    for (let j = 0; j <= i; j++) {
+      let rest = row[j];
+      for (let k = 0; k < j; k++) rest -= factor[i][k] * factor[j][k];
+      factor[i].push(i === j ? Math.sqrt(rest) : rest / factor[j][j]);
+    }
+  });
+  return factor;
+}
+
+/** Solves L x = b for a lower triangular L. */
+export function solveLower(factor: readonly (readonly number[])[], b: readonly number[]): number[] {
+  const x: number[] = [];
+  factor.forEach((row, i) => {
+    let rest = b[i];
+    for (let k = 0; k < i; k++) rest -= row[k] * x[k];
+    x.push(rest / row[i]);
+  });
+  return x;
+}
+
+/** Piecewise linear interpolation over ascending `x`, constant beyond its ends. */
+export function interpolate(x: readonly number[], y: readonly number[], at: number): number {
+  const i = Math.min(lastIndexAtOrBelow(x, at), x.length - 2);
+  if (i < 0 || at <= x[0]) return y[0];
+  if (at >= x[x.length - 1]) return y[y.length - 1];
+  return y[i] + ((y[i + 1] - y[i]) * (at - x[i])) / (x[i + 1] - x[i]);
+}

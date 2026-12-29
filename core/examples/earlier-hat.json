@@ -1,0 +1,558 @@
+{
+  "version": 1,
+  "name": "Earlier mushroom hat",
+  "yarn": "Single strand, not noted which",
+  "hookMm": 4,
+  "stitch": "hdc",
+  "tension": "",
+  "start": {
+    "stitchWidth": 5.2,
+    "rowHeight": 6,
+    "thickness": 4,
+    "uncertainty": 0.2
+  },
+  "pieces": [
+    {
+      "id": "earlier-hat",
+      "workings": [
+        {
+          "id": "kept",
+          "continues": null,
+          "unravelled": false,
+          "counts": [
+            {
+              "round": 10,
+              "stitches": 5
+            },
+            {
+              "round": 17,
+              "stitches": 6
+            },
+            {
+              "round": 47,
+              "stitches": 11
+            },
+            {
+              "round": 52,
+              "stitches": 12
+            },
+            {
+              "round": 53,
+              "stitches": 12
+            },
+            {
+              "round": 54,
+              "stitches": 13
+            },
+            {
+              "round": 55,
+              "stitches": 15
+            },
+            {
+              "round": 56,
+              "stitches": 17
+            },
+            {
+              "round": 57,
+              "stitches": 19
+            },
+            {
+              "round": 58,
+              "stitches": 22
+            },
+            {
+              "round": 59,
+              "stitches": 26
+            },
+            {
+              "round": 60,
+              "stitches": 30
+            },
+            {
+              "round": 61,
+              "stitches": 34
+            },
+            {
+              "round": 62,
+              "stitches": 39
+            },
+            {
+              "round": 63,
+              "stitches": 44
+            },
+            {
+              "round": 64,
+              "stitches": 50
+            },
+            {
+              "round": 65,
+              "stitches": 57
+            },
+            {
+              "round": 66,
+              "stitches": 65
+            },
+            {
+              "round": 67,
+              "stitches": 72
+            },
+            {
+              "round": 68,
+              "stitches": 78
+            },
+            {
+              "round": 69,
+              "stitches": 84
+            },
+            {
+              "round": 72,
+              "stitches": 101
+            },
+            {
+              "round": 73,
+              "stitches": 105
+            },
+            {
+              "round": 74,
+              "stitches": 108
+            },
+            {
+              "round": 75,
+              "stitches": 110
+            },
+            {
+              "round": 76,
+              "stitches": 112
+            },
+            {
+              "round": 77,
+              "stitches": 113
+            },
+            {
+              "round": 78,
+              "stitches": 114
+            },
+            {
+              "round": 79,
+              "stitches": 114
+            },
+            {
+              "round": 80,
+              "stitches": 114
+            },
+            {
+              "round": 81,
+              "stitches": 118
+            },
+            {
+              "round": 82,
+              "stitches": 123
+            },
+            {
+              "round": 83,
+              "stitches": 129
+            },
+            {
+              "round": 84,
+              "stitches": 135
+            },
+            {
+              "round": 85,
+              "stitches": 142
+            },
+            {
+              "round": 86,
+              "stitches": 149
+            },
+            {
+              "round": 87,
+              "stitches": 157
+            },
+            {
+              "round": 88,
+              "stitches": 166
+            },
+            {
+              "round": 89,
+              "stitches": 175
+            },
+            {
+              "round": 90,
+              "stitches": 184
+            }
+          ],
+          "measurements": [
+            {
+              "quantity": "flattened-width",
+              "reading": {
+                "kind": "value",
+                "mm": 17.5,
+                "plusMinusMm": null
+              },
+              "round": 10,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "flattened-length",
+              "reading": {
+                "kind": "value",
+                "mm": 105,
+                "plusMinusMm": null
+              },
+              "round": 17,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "flattened-width",
+              "reading": {
+                "kind": "value",
+                "mm": 20,
+                "plusMinusMm": null
+              },
+              "round": 17,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "flattened-length",
+              "reading": {
+                "kind": "value",
+                "mm": 280,
+                "plusMinusMm": null
+              },
+              "round": 47,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "flattened-width",
+              "reading": {
+                "kind": "value",
+                "mm": 30,
+                "plusMinusMm": null
+              },
+              "round": 47,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "flattened-length",
+              "reading": {
+                "kind": "value",
+                "mm": 310,
+                "plusMinusMm": null
+              },
+              "round": 52,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "flattened-width",
+              "reading": {
+                "kind": "range",
+                "fromMm": 34,
+                "toMm": 35,
+                "isApproximate": false
+              },
+              "round": 52,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "flattened-length",
+              "reading": {
+                "kind": "value",
+                "mm": 380,
+                "plusMinusMm": null
+              },
+              "round": 63,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "flattened-width",
+              "reading": {
+                "kind": "value",
+                "mm": 95,
+                "plusMinusMm": null
+              },
+              "round": 63,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "flattened-half-edge",
+              "reading": {
+                "kind": "approximate",
+                "mm": 100
+              },
+              "round": 63,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "flattened-half-edge",
+              "reading": {
+                "kind": "range",
+                "fromMm": 190,
+                "toMm": 200,
+                "isApproximate": true
+              },
+              "round": 69,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "value",
+                "mm": 550,
+                "plusMinusMm": null
+              },
+              "round": 72,
+              "doubt": null,
+              "note": "before the original crown was worked on from here"
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "approximate",
+                "mm": 550
+              },
+              "round": 72,
+              "doubt": null,
+              "note": "again, after unravelling the round with three increases"
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "approximate",
+                "mm": 550
+              },
+              "round": 73,
+              "doubt": null,
+              "note": "four increases, as in the original crown"
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "approximate",
+                "mm": 570
+              },
+              "round": 74,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "slightly-above",
+                "mm": 580
+              },
+              "round": 75,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "slightly-above",
+                "mm": 580
+              },
+              "round": 76,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "not-taken"
+              },
+              "round": 77,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "slightly-above",
+                "mm": 590
+              },
+              "round": 78,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "not-taken"
+              },
+              "round": 79,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "value",
+                "mm": 605,
+                "plusMinusMm": null
+              },
+              "round": 80,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "flattened-length",
+              "reading": {
+                "kind": "approximate",
+                "mm": 430
+              },
+              "round": null,
+              "doubt": null,
+              "note": "around the crown, round not noted"
+            },
+            {
+              "quantity": "standing-height",
+              "reading": {
+                "kind": "range",
+                "fromMm": 390,
+                "toMm": 400,
+                "isApproximate": true
+              },
+              "round": null,
+              "doubt": null,
+              "note": "around the crown, round not noted; drapes unevenly"
+            },
+            {
+              "quantity": "thickness",
+              "reading": {
+                "kind": "approximate",
+                "mm": 4
+              },
+              "round": null,
+              "doubt": null,
+              "note": "around the crown"
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "value",
+                "mm": 610,
+                "plusMinusMm": null
+              },
+              "round": 80,
+              "doubt": "Reported for the finished hat, and only understood to be that of the crown opening.",
+              "note": ""
+            }
+          ]
+        },
+        {
+          "id": "original-crown",
+          "continues": {
+            "working": "kept",
+            "round": 72
+          },
+          "unravelled": true,
+          "counts": [
+            {
+              "round": 73,
+              "stitches": 105
+            },
+            {
+              "round": 75,
+              "stitches": 113
+            },
+            {
+              "round": 76,
+              "stitches": 116
+            }
+          ],
+          "measurements": [
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "value",
+                "mm": 570,
+                "plusMinusMm": null
+              },
+              "round": 73,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "value",
+                "mm": 610,
+                "plusMinusMm": null
+              },
+              "round": 75,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "range",
+                "fromMm": 600,
+                "toMm": 620,
+                "isApproximate": false
+              },
+              "round": 76,
+              "doubt": null,
+              "note": ""
+            },
+            {
+              "quantity": "flattened-length",
+              "reading": {
+                "kind": "range",
+                "fromMm": 460,
+                "toMm": 470,
+                "isApproximate": true
+              },
+              "round": 76,
+              "doubt": null,
+              "note": ""
+            }
+          ]
+        },
+        {
+          "id": "three-increases",
+          "continues": {
+            "working": "kept",
+            "round": 72
+          },
+          "unravelled": true,
+          "counts": [
+            {
+              "round": 73,
+              "stitches": 104
+            }
+          ],
+          "measurements": [
+            {
+              "quantity": "outer-circumference",
+              "reading": {
+                "kind": "approximate",
+                "mm": 520
+              },
+              "round": 73,
+              "doubt": null,
+              "note": "no visible bulge"
+            }
+          ]
+        }
+      ],
+      "remarks": [
+        "Some of the circumferences of the final crown may be inaccurate and are not to be treated as exact.",
+        "Original crown, round 76: the opening sat about 6-7 cm above the ears.",
+        "Round 80: the opening sat about 2 cm above the tops of the ears.",
+        "Finished: noticeably loose on a head of 57 cm. About 15 stitches fewer were judged likely to fit snugly.",
+        "Finished: the overall geometry and the upward-curving, slightly wavy brim were satisfactory. The spiral was ended by progressively lower stitches."
+      ]
+    }
+  ]
+}

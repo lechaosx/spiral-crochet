@@ -1,20 +1,17 @@
-import mushroomHat from '../examples/mushroom-hat.json' with { type: 'json' };
-import { type Design, parseDesign } from '../src/design.ts';
+import type { Design } from '../src/design.ts';
 import { generate } from '../src/generate.ts';
 import { workInRounds } from './baselines.ts';
 import { type CountAccuracy, measureCount, measurePlacement, ridgeShare } from './evaluate.ts';
+import { MUSHROOM_HAT } from './examples.ts';
+import { reportGauge } from './gauge-report.ts';
+import { print, show } from './print.ts';
+import { reportReplanning } from './replan-report.ts';
 import { ellipsoid, SHAPES } from './shapes.ts';
 
 const withAvoidance = (design: Design, ridgeAvoidance: number): Design => ({
   ...design,
   generation: { ...design.generation, ridgeAvoidance },
 });
-
-function readHat(): Design {
-  const parsed = parseDesign(mushroomHat);
-  if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
-  return parsed.design;
-}
 
 function run(design: Design) {
   const generation = generate(design);
@@ -36,20 +33,9 @@ function medianTime(design: Design): number {
   return times.sort((a, b) => a - b)[10];
 }
 
-const show = (value: number, digits = 2) => Number(value.toFixed(digits));
 const countOf = (codes: readonly string[], code: string) => codes.filter((c) => c === code).length;
 
-function print<T>(
-  title: string,
-  items: readonly T[],
-  name: (item: T) => string,
-  row: (item: T) => object,
-) {
-  console.log(`\n${title}`);
-  console.table(Object.fromEntries(items.map((item) => [name(item), row(item)])));
-}
-
-const runs = [...SHAPES, withAvoidance(readHat(), 0)].map(run);
+const runs = [...SHAPES, withAvoidance(MUSHROOM_HAT, 0)].map(run);
 const nameOf = ({ design }: Run) => design.name;
 const compared = new Map(
   runs.map(({ design, surface, ringStitches, codes }) => {
@@ -154,3 +140,6 @@ console.log('\nDiagnostics');
 for (const { design, diagnostics } of runs) {
   for (const diagnostic of diagnostics) console.log(design.name, JSON.stringify(diagnostic));
 }
+
+reportGauge();
+reportReplanning();

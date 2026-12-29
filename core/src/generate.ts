@@ -2,8 +2,8 @@ import {
   type Course,
   layAhead,
   layLiveEdge,
-  nextLap,
   startCourse,
+  workLap,
   workOperation,
 } from './course.ts';
 import type { Design } from './design.ts';
@@ -12,7 +12,15 @@ import { meridianStitches } from './meridian.ts';
 import { lastIndexAtOrBelow } from './numerics.ts';
 import { MINIMUM_LIVE, type Pattern, type Stitch, type WorkedOperation } from './pattern.ts';
 import { planShaping } from './shaping.ts';
-import { buildSpiral, distanceAt, lastRowDistance, rowStitches, type Spiral } from './spiral.ts';
+import {
+  buildSpiral,
+  distanceAt,
+  evenPath,
+  lastRowDistance,
+  type Path,
+  rowStitches,
+  type Spiral,
+} from './spiral.ts';
 import { STITCHES, type StitchType } from './stitches.ts';
 import { buildSurface, pointAt, type Row, type Surface } from './surface.ts';
 
@@ -20,6 +28,8 @@ export type Generation =
   | {
       readonly ok: true;
       readonly surface: Surface;
+      /** Where on the shape the working edge is, by the turns that `Stitch.turn` counts. */
+      readonly path: Path;
       readonly pattern: Pattern;
       readonly diagnostics: readonly Diagnostic[];
     }
@@ -44,29 +54,40 @@ function crowdingAt(shapedTurns: readonly number[], turn: number, perTurn: numbe
   return crowding;
 }
 
-/** Works the whole spiral. */
-function work(spiral: Spiral, design: Design, stitch: StitchType, ringStitches: number): Course {
-  const { ridgeAvoidance } = design.generation;
-  const course = startCourse(spiral, ringStitches);
-  const { turns, targets, leans } = course;
+/**
+ * Works the spiral on from where a course is. `surplus` is the number of live stitches wanted at a
+ * turn beyond those that fit there.
+ */
+export function workOn(
+  course: Course,
+  { generation: { ridgeAvoidance, stitch: stitchId } }: Design,
+  surplus: (turn: number) => number = () => 0,
+): void {
+  const stitch: StitchType = STITCHES[stitchId];
+  const { spiral, turns, targets, leans } = course;
   const { surface, stitchWidth } = spiral;
   // A single row is only a ring.
-  if (spiral.levelTurn < 1) return course;
+  if (spiral.levelTurn < 1) return;
 
-  const shapedTurns: number[] = [];
   const middleTurn = (consumed: number, consumes: number) =>
     (turns[consumed] + turns[consumed + consumes]) / 2;
+  layAhead(course);
+  const shapedTurns = course.operations
+    .filter(({ consumes, produces }) => consumes !== produces)
+    .map(({ firstParent, consumes }) => middleTurn(firstParent, consumes));
   const rules = {
     stitch,
     // Every stitch of lean calls for one stitch less, but no more than the row can spare. The same
     // holds for adding stitches, or a narrow row would be pushed to one side only.
     goal: (consumed: number) => {
-      const spare = Math.max(0, targets[consumed] - MINIMUM_LIVE);
-      return targets[consumed] - Math.min(spare, Math.max(-spare, leans[consumed]));
+      const wanted = targets[consumed] + surplus(turns[consumed]);
+      const spare = Math.max(0, wanted - MINIMUM_LIVE);
+      return wanted - Math.min(spare, Math.max(-spare, leans[consumed]));
     },
     growth: (consumed: number) => {
       const fitting = (turn: number) =>
-        Math.max(MINIMUM_LIVE, rowStitches(surface, distanceAt(spiral, turn), stitchWidth));
+        Math.max(MINIMUM_LIVE, rowStitches(surface, distanceAt(spiral, turn), stitchWidth)) +
+        surplus(turn);
       const change = fitting(turns[consumed] + 1) - fitting(turns[consumed]);
       return Math.abs(change) < 1e-6 ? 0 : Math.sign(change);
     },
@@ -92,12 +113,7 @@ function work(spiral: Spiral, design: Design, stitch: StitchType, ringStitches: 
   while (course.lap.toTurn < spiral.levelTurn) {
     // The horizon is the whole live edge, one turn ahead. Half of it is planned again, so that
     // shaping put off past the horizon does not gather anywhere.
-    const { from, to } = course.lap;
-    for (const until of [Math.ceil((from + to) / 2), Math.ceil(to)]) {
-      layAhead(course);
-      workUntil(until, course.produced);
-    }
-    nextLap(course);
+    workLap(course, (until) => workUntil(until, course.produced));
   }
   // The taper is worked into the turn before the edge levels off, so the last stitch to work into
   // is the one that ends nearest to that point.
@@ -108,7 +124,6 @@ function work(spiral: Spiral, design: Design, stitch: StitchType, ringStitches: 
   while (last < course.lap.to && isCloser(last + 1, last)) last++;
   workUntil(last, last);
   layLiveEdge(course);
-  return course;
 }
 
 function describeStitches(
@@ -170,7 +185,7 @@ export function generateWith(design: Design, resolution: number): Generation {
     };
   }
   const { surface } = built;
-  const { rowHeight } = design.gauge;
+  const { rowHeight, stitchWidth } = design.gauge;
   const shortestMm = design.shape.end === 'closed' ? 2 * rowHeight : rowHeight;
   if (surface.length < shortestMm - 1e-9) {
     const { length: mm } = surface;
@@ -180,31 +195,39 @@ export function generateWith(design: Design, resolution: number): Generation {
   const stitches = fabricStitches(surface, design);
   if (stitches > MAXIMUM_STITCHES) return tooLarge(stitches);
 
-  const spiral = buildSpiral(surface, design, resolution);
-  const stitchType: StitchType = STITCHES[design.generation.stitch];
-  const ringFit = Math.max(MINIMUM_LIVE, rowStitches(surface, rowHeight, design.gauge.stitchWidth));
-  const ringStitches = design.generation.ringStitches ?? Math.round(ringFit);
-  const course = work(spiral, design, stitchType, ringStitches);
+  const path = evenPath(surface, design);
+  const ringFit = Math.round(rowStitches(surface, rowHeight, stitchWidth));
+  const course = startCourse(
+    buildSpiral(surface, design, path, resolution),
+    Math.max(MINIMUM_LIVE, ringFit),
+  );
+  workOn(course, design);
+  const pattern = describePattern(course, design);
+  return {
+    ok: true,
+    surface,
+    path,
+    pattern,
+    diagnostics: [
+      ...diagnoseSurface(surface, design, lastRowDistance(surface, design)),
+      ...diagnoseShaping(pattern, course, design),
+    ],
+  };
+}
+
+export function describePattern(course: Course, { shape, generation }: Design): Pattern {
+  const ringStitches = course.ringStitches;
   const operations = course.operations.map((operation) => ({
     ...operation,
     target: course.targets[operation.firstParent + operation.consumes],
   }));
-  const pattern: Pattern = {
-    stitchType,
-    end: design.shape.end,
+  return {
+    stitchType: STITCHES[generation.stitch],
+    end: shape.end,
     ringStitches,
     operations,
-    stitches: describeStitches(spiral, ringStitches, operations, course),
+    stitches: describeStitches(course.spiral, ringStitches, operations, course),
     taperStitches: operations.at(-1)?.live ?? ringStitches,
-  };
-  return {
-    ok: true,
-    surface,
-    pattern,
-    diagnostics: [
-      ...diagnoseSurface(surface, design, lastRowDistance(surface, design)),
-      ...diagnoseShaping(pattern, course, design, ringFit),
-    ],
   };
 }
 

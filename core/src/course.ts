@@ -14,6 +14,7 @@ import { rowAt, tangentsAt } from './surface.ts';
  */
 export interface Course {
   readonly spiral: Spiral;
+  readonly ringStitches: number;
   readonly operations: Omit<WorkedOperation, 'target'>[];
   consumed: number;
   produced: number;
@@ -57,6 +58,7 @@ const CENTRED: Offset = { x: 0, y: 0 };
 export function startCourse(spiral: Spiral, ringStitches: number): Course {
   const course: Course = {
     spiral,
+    ringStitches,
     operations: [],
     consumed: 0,
     produced: ringStitches,
@@ -86,8 +88,22 @@ export function workOperation(course: Course, operation: Operation): void {
   operations.push({ ...operation, firstParent, firstChild, live });
 }
 
+/**
+ * Works into the rest of the present lap and moves on to the next one. `work` consumes stitches up
+ * to the given boundary, or past it with an operation that spans it. The stitches past the end of the
+ * lap that it can reach are laid ahead, in the middle of the lap anew.
+ */
+export function workLap(course: Course, work: (until: number) => void): void {
+  const { from, to } = course.lap;
+  for (const until of [Math.ceil((from + to) / 2), Math.ceil(to)]) {
+    layAhead(course);
+    work(until);
+  }
+  if (course.consumed >= to) nextLap(course);
+}
+
 /** Moves on to the next lap, once all stitches of the present one are consumed. */
-export function nextLap(course: Course): void {
+function nextLap(course: Course): void {
   const { spiral, operations, lap } = course;
   let i = operations.length - 1;
   while (i > 0 && operations[i].firstParent >= lap.to) i--;
@@ -167,7 +183,7 @@ function leanFromBelow(course: Course, i: number): { slip: number; lean: number 
   const { spiral, operations, fitted, targets, leans } = course;
   if (spiral.surface.isRevolution || operations.length === 0) return { slip: 0, lean: 0 };
   const { firstParent, consumes, firstChild, produces } = operations[makerOf(operations, i)];
-  const share = (i - firstChild) / produces;
+  const share = produces === 0 ? 0 : (i - firstChild) / produces;
   const between = (at: (parent: number) => number) =>
     (1 - share) * at(firstParent) + share * at(firstParent + consumes);
   const slip = fitted[i] - between((parent) => fitted[parent] + targets[parent]);
