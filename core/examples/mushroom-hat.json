@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "name": "Mushroom hat",
+  "shape": {
+    "tip": {
+      "size": {
+        "kind": "stitches",
+        "count": 5
+      },
+      "tangent": {
+        "kind": "tangent",
+        "angle": 0.6,
+        "inReach": 0.33,
+        "outReach": 0.4
+      },
+      "section": {
+        "aspect": 1,
+        "squareness": 0,
+        "lobeDepth": 0,
+        "twist": 0
+      },
+      "offset": {
+        "x": 0,
+        "y": 0
+      },
+      "fullness": 0
+    },
+    "segments": [
+      {
+        "placement": {
+          "kind": "fabricLength",
+          "mm": 300,
+          "direction": "forward"
+        },
+        "to": {
+          "size": {
+            "kind": "stitches",
+            "count": 12
+          },
+          "tangent": {
+            "kind": "tangent",
+            "angle": 3,
+            "inReach": 0.35,
+            "outReach": 0.35
+          },
+          "section": {
+            "aspect": 1,
+            "squareness": 0,
+            "lobeDepth": 0,
+            "twist": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "fullness": 0
+        }
+      },
+      {
+        "placement": {
+          "kind": "rise",
+          "mm": 34
+        },
+        "to": {
+          "size": {
+            "kind": "stitches",
+            "count": 44
+          },
+          "tangent": {
+            "kind": "tangent",
+            "angle": 62,
+            "inReach": 0.35,
+            "outReach": 0.35
+          },
+          "section": {
+            "aspect": 1,
+            "squareness": 0,
+            "lobeDepth": 0,
+            "twist": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "fullness": 0
+        }
+      },
+      {
+        "placement": {
+          "kind": "rise",
+          "mm": 62
+        },
+        "to": {
+          "size": {
+            "kind": "stitches",
+            "count": 100
+          },
+          "tangent": {
+            "kind": "tangent",
+            "angle": 0,
+            "inReach": 0.5,
+            "outReach": 0.33
+          },
+          "section": {
+            "aspect": 1,
+            "squareness": 0,
+            "lobeDepth": 0,
+            "twist": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "fullness": 0
+        }
+      },
+      {
+        "placement": {
+          "kind": "fabricLength",
+          "mm": 12,
+          "direction": "forward"
+        },
+        "to": {
+          "size": {
+            "kind": "stitches",
+            "count": 100
+          },
+          "tangent": {
+            "kind": "tangent",
+            "angle": 0,
+            "inReach": 0.33,
+            "outReach": 0.33
+          },
+          "section": {
+            "aspect": 1,
+            "squareness": 0,
+            "lobeDepth": 0,
+            "twist": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "fullness": 0
+        }
+      },
+      {
+        "placement": {
+          "kind": "fabricLength",
+          "mm": 36,
+          "direction": "forward"
+        },
+        "to": {
+          "size": {
+            "kind": "stitches",
+            "count": 126
+          },
+          "tangent": {
+            "kind": "tangent",
+            "angle": 55,
+            "inReach": 0.33,
+            "outReach": 0.33
+          },
+          "section": {
+            "aspect": 1,
+            "squareness": 0,
+            "lobeDepth": 0,
+            "twist": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "fullness": 0
+        }
+      },
+      {
+        "placement": {
+          "kind": "fabricLength",
+          "mm": 24,
+          "direction": "forward"
+        },
+        "to": {
+          "size": {
+            "kind": "stitches",
+            "count": 162
+          },
+          "tangent": {
+            "kind": "tangent",
+            "angle": 76,
+            "inReach": 0.33,
+            "outReach": 0.33
+          },
+          "section": {
+            "aspect": 1,
+            "squareness": 0,
+            "lobeDepth": 0,
+            "twist": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "fullness": 0.06
+        }
+      }
+    ],
+    "lobes": 6,
+    "end": "open"
+  },
+  "gauge": {
+    "stitchWidth": 5.2,
+    "rowHeight": 6,
+    "thickness": 4
+  },
+  "generation": {
+    "stitch": "hdc",
+    "ringStitches": 5,
+    "ridgeAvoidance": 1
+  }
+}

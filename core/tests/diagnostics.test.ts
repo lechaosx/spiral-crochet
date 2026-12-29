@@ -1,0 +1,221 @@
+import { describe, expect, it } from 'vitest';
+import type { Design } from '../src/design.ts';
+import type { Diagnostic } from '../src/diagnostics.ts';
+import { generate } from '../src/generate.ts';
+import {
+  cone,
+  corner,
+  cylinder,
+  design,
+  ellipsoid,
+  GAUGE,
+  node,
+  radius,
+  rise,
+  smooth,
+  stitches,
+} from '../validation/shapes.ts';
+
+function find<K extends Diagnostic['kind']>(shape: Design, kind: K) {
+  return generate(shape).diagnostics.filter(
+    (diagnostic): diagnostic is Extract<Diagnostic, { kind: K }> => diagnostic.kind === kind,
+  );
+}
+
+const FLAT_GROWTH = (2 * Math.PI * GAUGE.rowHeight) / GAUGE.stitchWidth;
+
+it.each([cylinder(12, 240), cone(90, 120), ellipsoid(60, 60)])(
+  'finds nothing wrong with a $name',
+  (shape) => {
+    expect(generate(shape).diagnostics).toEqual([]);
+  },
+);
+
+describe('shaping-too-fast', () => {
+  it('says how much faster a narrow tube would have to grow into a flat disc', () => {
+    const shape = design('nail', node(stitches(3)), [
+      [rise(60), node(stitches(3))],
+      [rise(0), node(radius(70))],
+    ]);
+    const [found, ...others] = find(shape, 'shaping-too-fast');
+    expect(others).toEqual([]);
+    expect(found.direction).toBe('increase');
+    expect(found.possibleRatio).toBe(2);
+    expect(found.requiredRatio).toBeGreaterThan(2);
+    expect(found.requiredRatio).toBeLessThanOrEqual((3 + FLAT_GROWTH) / 3);
+    expect(found.stitches).toBeGreaterThan(1);
+    expect(found.region.from).toBeGreaterThan(50);
+    expect(found.region.to).toBeLessThan(80);
+  });
+
+  it('says how much faster gathered fabric would have to be taken in', () => {
+    const shape = design('cuff', node(radius(40), corner, { fullness: 2 }), [
+      [rise(40), node(radius(40), corner, { fullness: 2 })],
+      [rise(6), node(radius(40))],
+      [rise(40), node(radius(40))],
+    ]);
+    const [found] = find(shape, 'shaping-too-fast');
+    expect(found).toMatchObject({ direction: 'decrease', possibleRatio: 0.5 });
+    expect(found.requiredRatio).toBeLessThan(0.5);
+    expect(found.requiredRatio).toBeGreaterThanOrEqual(1 / 3);
+  });
+
+  it('says what the surface asks for, however few stitches are left to do it in', () => {
+    const shape = design('gathers', node(radius(40), corner, { fullness: 3 }), [
+      [rise(40), node(radius(40), corner, { fullness: 3 })],
+      [rise(1), node(radius(40))],
+      [rise(40), node(radius(40))],
+    ]);
+    const [found] = find(shape, 'shaping-too-fast');
+    expect(found.requiredRatio).toBeCloseTo(1 / 4, 2);
+  });
+
+  it('sees a drop too steep for decreases alone within a part of a turn', () => {
+    const shape = design('band', node(radius(100), corner, { fullness: 0.8 }), [
+      [rise(40), node(radius(100), corner, { fullness: 0.8 })],
+      [rise(4), node(radius(100))],
+      [rise(40), node(radius(100))],
+    ]);
+    const [found] = find(shape, 'shaping-too-fast');
+    expect(found.direction).toBe('decrease');
+    expect(found.stitches).toBeGreaterThan(1.5);
+    // Any whole turn asks for no more than decreasing by the fullness.
+    expect(1 / 1.8).toBeGreaterThan(found.possibleRatio);
+  });
+});
+
+it('reports an outline that whole stitches cannot follow, even where it stays centred', () => {
+  const star = { lobeDepth: 0.4 };
+  const shape = design('star', node(radius(0), corner, star), [
+    [rise(5), node(radius(120), corner, star)],
+  ]);
+  const [found] = find(shape, 'misplaced-shaping');
+  expect(found.stitches).toBeGreaterThan(5);
+  // Its points ask for too much in every row, which is one problem.
+  expect(find(shape, 'shaping-too-fast')).toHaveLength(1);
+  expect(found.offCentreMm).toBeLessThan(2 * GAUGE.stitchWidth);
+});
+
+it('says where the count was given up for placement', () => {
+  const shape = design('star into a circle', node(stitches(30), corner, { lobeDepth: 0.3 }), [
+    [rise(40), node(stitches(80))],
+  ]);
+  const [found] = find(shape, 'count-given-up');
+  expect(found.fitting).toBeCloseTo(80, 0);
+  expect(Math.abs(found.live - found.fitting)).toBeGreaterThan(1.5);
+  expect(find(shape, 'shaping-too-fast')).toEqual([]);
+});
+
+it('compares a chosen ring with the first row', () => {
+  const [found] = find(cone(90, 120, { ringStitches: 4 }), 'ring-mismatch');
+  expect(found.ringStitches).toBe(4);
+  expect(found.fitting).toBeCloseTo(FLAT_GROWTH, 6);
+});
+
+it('blames the ring alone while its excess is being taken in', () => {
+  const { diagnostics } = generate(cylinder(40, 120, { ringStitches: 60 }));
+  expect(diagnostics.map(({ kind }) => kind)).toEqual(['ring-mismatch']);
+});
+
+it('reports a tube with room for fewer than three stitches', () => {
+  const [found] = find(cylinder(2, 60), 'too-narrow');
+  expect(found.stitches).toBeCloseTo(2, 9);
+  expect(found.minimum).toBe(3);
+});
+
+describe('ruffle', () => {
+  const disc = (fullness: number) =>
+    design('disc', node(radius(0)), [
+      [rise(0), node(radius(60))],
+      [rise(0), node(radius(100), corner, { fullness })],
+    ]);
+
+  it('is reported from where fullness starts, against the growth of a flat disc', () => {
+    const [found] = find(disc(0.2), 'ruffle');
+    expect(found.region.from).toBeGreaterThanOrEqual(60);
+    expect(found.region.from).toBeLessThan(65);
+    expect(found.flatStitchesPerTurn).toBeCloseTo(FLAT_GROWTH, 6);
+    expect(found.stitchesPerTurn).toBeGreaterThan(FLAT_GROWTH);
+  });
+
+  it('is not reported for a flat square, whose rows grow faster than circles', () => {
+    const square = design('square', node(radius(0), corner, { squareness: 0.95 }), [
+      [rise(0), node(radius(100), corner, { squareness: 0.95 })],
+    ]);
+    expect(find(square, 'ruffle')).toEqual([]);
+  });
+});
+
+it('measures the row spacing that a sideways shift needs', () => {
+  const shape = design('slanted', node(stitches(40)), [
+    [rise(100), node(stitches(40), corner, { x: 100 })],
+  ]);
+  const [found] = find(shape, 'row-stretch');
+  // Facing the shift the surface leans by 45 degrees; at the sides it stays upright.
+  expect(found.widest / found.closest).toBeCloseTo(Math.SQRT2, 3);
+});
+
+describe('tight-curvature', () => {
+  it('finds a rim bent tighter than the fabric is thick', () => {
+    const rim = design('rim', node(radius(50)), [
+      [rise(40), node(radius(50), smooth(0, 1 / 3, 0.39))],
+      [rise(3), node(radius(47), smooth(-90, 0.39, 1 / 3))],
+      [rise(0), node(radius(10))],
+    ]);
+    const [found] = find(rim, 'tight-curvature');
+    expect(found.direction).toBe('along-column');
+    expect(found.radiusMm).toBeCloseTo(3, 0);
+    expect(found.region.peak).toBeGreaterThan(39);
+    expect(found.region.peak).toBeLessThan(46);
+  });
+
+  it('finds a sphere smaller than the fabric is thick, but not a larger one', () => {
+    const gauge = { stitchWidth: 1, rowHeight: 1, thickness: 11 };
+    expect(find(ellipsoid(10, 10, { gauge }), 'tight-curvature')).toHaveLength(2);
+    expect(find(ellipsoid(12, 12, { gauge }), 'tight-curvature')).toEqual([]);
+  });
+});
+
+it('measures the angle of a crease', () => {
+  const lid = design('lid', node(radius(30)), [
+    [rise(50), node(radius(30))],
+    [rise(0), node(radius(80))],
+  ]);
+  const [found] = find(lid, 'crease');
+  expect(found.node).toBe(1);
+  expect(found.distance).toBeCloseTo(50, 9);
+  expect(found.degrees).toBeCloseTo(90, 9);
+});
+
+it('locates where the meridian crosses itself', () => {
+  const loop = design('loop', node(radius(40)), [
+    [rise(60), node(radius(40))],
+    [rise(0), node(radius(80))],
+    [rise(-30), node(radius(80))],
+    [rise(0), node(radius(20))],
+  ]);
+  const [found, ...others] = find(loop, 'self-intersection');
+  expect(others).toEqual([]);
+  expect(found.distances[0]).toBeCloseTo(30, 6);
+  expect(found.distances[1]).toBeCloseTo(60 + 40 + 30 + 40, 6);
+});
+
+it('refuses a shape without room for a row, and one of absurd size', () => {
+  const problemOf = (shape: Design) => {
+    const generation = generate(shape);
+    expect(generation.ok).toBe(false);
+    return generation.diagnostics;
+  };
+  expect(problemOf(cone(45, 5))).toMatchObject([
+    { kind: 'invalid-geometry', problem: 'shorter-than-a-row', shortestMm: 6 },
+  ]);
+  // Each of these would exhaust memory if it were evaluated first.
+  const sideways = design('sideways', node(radius(20)), [
+    [rise(20), node(radius(20), corner, { x: 1e9 })],
+  ]);
+  for (const huge of [cylinder(5000, 5000), cylinder(12, 1e9), cone(45, 1e300), sideways]) {
+    expect(problemOf(huge)).toMatchObject([
+      { kind: 'invalid-geometry', problem: 'too-many-stitches' },
+    ]);
+  }
+});

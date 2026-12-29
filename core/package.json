@@ -1,0 +1,24 @@
+{
+  "name": "@spiral-crochet/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./examples/*": "./examples/*"
+  },
+  "scripts": {
+    "typecheck": "tsc && tsc -p tsconfig.tools.json",
+    "test": "vitest run",
+    "validate": "node validation/main.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "fast-check": "^5.0.1",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
