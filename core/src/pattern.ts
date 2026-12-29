@@ -30,6 +30,12 @@ export interface Stitch {
    * count gives it, and moved as far sideways as shaping around the row has brought it.
    */
   readonly approximated: Vec3;
+  /**
+   * Live stitches once it is worked into, or at the end if it never is, and how many the intended
+   * surface asks for there. The row through `approximated` is scaled by their ratio.
+   */
+  readonly live: number;
+  readonly target: number;
 }
 
 export interface Pattern {

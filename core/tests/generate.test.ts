@@ -254,6 +254,17 @@ describe('fabric', () => {
     const ratio = Math.hypot(approximated.x, approximated.y) / Math.hypot(intended.x, intended.y);
     expect(ratio).toBeCloseTo(40 / 40.4, 9);
   });
+
+  it.each(ROUND_SHAPES)('states the count behind the size of every row of $name', (shape) => {
+    const { operations, stitches } = patternOf(shape);
+    for (const { live, target, intended, approximated } of stitches) {
+      const ratio = Math.hypot(approximated.x, approximated.y) / Math.hypot(intended.x, intended.y);
+      expect(ratio).toBeCloseTo(live / target, 6);
+    }
+    for (const { firstParent, live } of operations) {
+      expect(stitches[firstParent].live).toBe(live);
+    }
+  });
 });
 
 describe('placement around a row', () => {

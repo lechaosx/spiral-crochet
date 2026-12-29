@@ -140,18 +140,18 @@ function describeStitches(
     const index = stitches.length;
     const isDone = ({ firstParent, consumes }: WorkedOperation) => firstParent + consumes <= index;
     while (above < operations.length - 1 && isDone(operations[above])) above++;
-    const factor = operations.length === 0 ? 1 : operations[above].live / operations[above].target;
+    const { live, target } = operations[above] ?? { live: ringStitches, target: ringStitches };
     const turn = (turns[index] + turns[index + 1]) / 2;
     const distance = distanceAt(spiral, turn);
     const angle = 2 * Math.PI * turn;
     const intended = pointAt(surface, distance, angle);
-    const { x, y, z } = pointAt(surface, distance, angle, factor);
+    const { x, y, z } = pointAt(surface, distance, angle, live / target);
     const offset = {
       x: (offsets[index].x + offsets[index + 1].x) / 2,
       y: (offsets[index].y + offsets[index + 1].y) / 2,
     };
     const approximated = { x: x - offset.x, y: y - offset.y, z };
-    stitches.push({ operation, parents, turn, distance, intended, approximated });
+    stitches.push({ operation, parents, turn, distance, intended, approximated, live, target });
   };
   for (let i = 0; i < ringStitches; i++) add(null, []);
   operations.forEach(({ consumes, produces, firstParent }, index) => {
