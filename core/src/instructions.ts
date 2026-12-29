@@ -12,24 +12,27 @@ export type Instruction =
     }
   /** The live stitches were counted, and the pattern goes on from there. */
   | { readonly kind: 'recount'; readonly liveStitches: number; readonly operation: number }
-  /** Applies to stitches that the runs before it already contain. */
+  /** Applies to all stitches from here to the end. */
   | { readonly kind: 'taper'; readonly stitches: number }
   | { readonly kind: 'fasten-off' }
   | { readonly kind: 'draw-closed'; readonly stitches: number };
 
 export function toInstructions(pattern: Pattern): Instruction[] {
-  const { operations, stitchType, ringStitches, taperStitches, end } = pattern;
+  const { operations, stitches, stitchType, ringStitches, taperStitches, end } = pattern;
   const instructions: Instruction[] = [
     { kind: 'ring', code: stitchType.plain.code, count: ringStitches },
   ];
+  // The taper starts with a whole operation, which an increase can put a stitch late.
+  const untapered = stitches.length - taperStitches;
+  const taper = operations.findIndex(({ firstChild }) => firstChild >= untapered);
   let first = 0;
-  operations.forEach(({ code, live }, i) => {
-    if (operations[i + 1]?.code === code) return;
+  operations.forEach(({ code, live, firstChild }, i) => {
+    if (i === taper) instructions.push({ kind: 'taper', stitches: stitches.length - firstChild });
+    if (operations[i + 1]?.code === code && i + 1 !== taper) return;
     if (code === RECOUNT) instructions.push({ kind: 'recount', liveStitches: live, operation: i });
     else instructions.push({ kind: 'run', code, count: i + 1 - first, firstOperation: first });
     first = i + 1;
   });
-  if (operations.length > 0) instructions.push({ kind: 'taper', stitches: taperStitches });
   instructions.push(
     end === 'open' ? { kind: 'fasten-off' } : { kind: 'draw-closed', stitches: taperStitches },
   );
@@ -47,7 +50,7 @@ export function formatInstruction(instruction: Instruction): string {
     case 'recount':
       return `Counted: ${instruction.liveStitches} live stitches`;
     case 'taper':
-      return `Over the last ${instruction.stitches} stitches, reduce the height gradually to a slip stitch`;
+      return `Over the remaining ${instruction.stitches} stitches, reduce the height gradually to a slip stitch`;
     case 'fasten-off':
       return 'Fasten off';
     case 'draw-closed':

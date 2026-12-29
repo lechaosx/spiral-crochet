@@ -12,33 +12,37 @@ function patternOf(shape: Design) {
 
 const textOf = (shape: Design) => toInstructions(patternOf(shape)).map(formatInstruction);
 
-it('lists every operation once, in runs that alternate', () => {
+it('lists every operation once, in runs that alternate up to the taper', () => {
   const pattern = patternOf(ellipsoid(60, 60));
-  const runs = toInstructions(pattern).filter((instruction) => instruction.kind === 'run');
+  const instructions = toInstructions(pattern);
+  const taper = instructions.findIndex(({ kind }) => kind === 'taper');
+  const runs = instructions.filter((instruction) => instruction.kind === 'run');
   expect(runs.flatMap(({ code, count }) => Array<string>(count).fill(code))).toEqual(
     pattern.operations.map(({ code }) => code),
   );
   runs.forEach(({ code, firstOperation }, i) => {
     expect(pattern.operations[firstOperation].code).toBe(code);
-    if (i > 0) expect(code).not.toBe(runs[i - 1].code);
+    if (i > 0 && instructions[taper + 1] !== runs[i]) expect(code).not.toBe(runs[i - 1].code);
   });
 });
 
 it('writes out an open tube', () => {
   expect(textOf(cylinder(12, 30))).toEqual([
     'Magic ring: 12 HDC',
-    '54 HDC',
-    'Over the last 12 stitches, reduce the height gradually to a slip stitch',
+    '42 HDC',
+    'Over the remaining 12 stitches, reduce the height gradually to a slip stitch',
+    '12 HDC',
     'Fasten off',
   ]);
 });
 
-it('starts a disc by doubling the ring', () => {
+it('starts a disc by doubling the ring, and tapers from between two operations', () => {
   expect(textOf(cone(90, 12))).toEqual([
     'Magic ring: 7 HDC',
-    '7 INC',
+    '4 INC',
+    'Over the remaining 13 stitches, reduce the height gradually to a slip stitch',
+    '3 INC',
     '7 HDC',
-    'Over the last 14 stitches, reduce the height gradually to a slip stitch',
     'Fasten off',
   ]);
 });
