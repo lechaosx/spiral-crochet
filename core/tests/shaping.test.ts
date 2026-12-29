@@ -126,7 +126,7 @@ it('finds the cheapest of all sequences', async () => {
           const before = (live - goals[step]) ** 2;
           if (change !== 0) {
             const { growth, crowding } = steps[step];
-            cost += crowding + ((1 - change * growth) / 2) * 0.1 * ring;
+            cost += crowding + ((1 - change * growth) / 2) * 0.25 * ring;
           }
           step += consumes;
           live += change;

@@ -178,9 +178,25 @@ describe('stitch count', () => {
     expect(pattern.operations.at(-1)?.live).toBe(100);
   });
 
-  it('needs no shaping on a cylinder, even between two whole counts', () => {
-    expect(new Set(codesOf(cylinder(12, 240)))).toEqual(new Set(['HDC']));
-    expect(new Set(codesOf(cylinder(40.4, 180)))).toEqual(new Set(['HDC']));
+  describe.each([0, 1])('needs no shaping, ridge avoidance %d,', (ridgeAvoidance) => {
+    it.each([
+      ['round', {}],
+      ['oval', { aspect: 1.8 }],
+      ['square', { squareness: 0.95 }],
+      ['lobed', { lobeDepth: 0.3 }],
+    ])('on a constant %s tube, even between two whole counts', (_, section) => {
+      for (const fraction of [0, 0.25, 0.45, 0.5, 0.55]) {
+        for (const whole of [12, 40]) {
+          const size = node(stitches(whole + fraction), corner, section);
+          // Half a count is as far from the ring below it as from the one above.
+          for (const ringStitches of fraction === 0.5 ? [whole, whole + 1] : [undefined]) {
+            const options = { ridgeAvoidance, ringStitches };
+            const codes = codesOf(design('tube', size, [[rise(120), size]], options));
+            expect(new Set(codes)).toEqual(new Set(['HDC']));
+          }
+        }
+      }
+    });
   });
 
   it('includes fullness', () => {
@@ -297,6 +313,29 @@ describe('placement around a row', () => {
       expect(Math.abs(centre - (shift + finalOffset.x))).toBeLessThan(3);
       expect(diagnostics.filter(({ kind }) => kind === 'misplaced-shaping')).toEqual([]);
     });
+  });
+
+  describe.each([0, 1])('of a shifted tube of any size, ridge avoidance %d,', (ridgeAvoidance) => {
+    // Shifting towards the marker puts the increases beside it, and shifting away the decreases.
+    it.each([
+      [12, 40, 300],
+      [12, -40, 300],
+      [24, 80, 800],
+      [24, -80, 800],
+    ])(
+      'takes little more than the least shaping: %d stitches, %d mm in %d',
+      (whole, shift, height) => {
+        const least = (2 * Math.abs(shift)) / GAUGE.stitchWidth;
+        for (const fraction of [0, 0.25, 0.45, 0.5, 0.55, 0.75]) {
+          const shape = shiftedTube(whole + fraction, shift, height, { ridgeAvoidance });
+          const { surface, ringStitches, codes } = made(shape);
+          const increases = codes.filter((code) => code === 'INC').length;
+          expect(increases).toBeLessThan(1.25 * least + 2);
+          const { offCentreMm } = measurePlacement(surface, shape, ringStitches, codes);
+          expect(offCentreMm).toBeLessThan(1.5 * GAUGE.stitchWidth);
+        }
+      },
+    );
   });
 
   it('shows a tube as straight as its stitches make it', () => {

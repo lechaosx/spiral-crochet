@@ -14,10 +14,11 @@ export interface ShapingRules {
 
 /**
  * Cost of a pair of an increase and a decrease that the growth of the shape does not ask for, as
- * the mean square misfit over the whole live edge that it has to save. Without it, shaping would be
- * added and undone for no visible gain.
+ * a mean square over the whole live edge. Between the two there is one stitch more than in the rest
+ * of the row, which pushes stitches up to half a stitch either way off an even row. A pair has to
+ * put more than that right.
  */
-const PAIR_COST = 0.1;
+const PAIR_COST = 0.5 ** 2;
 
 /** Counts considered on either side of the goal, in stitches. */
 const REACH = 2;

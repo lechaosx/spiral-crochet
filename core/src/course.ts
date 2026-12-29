@@ -120,18 +120,40 @@ export function layLiveEdge(course: Course): void {
 
 /**
  * Lays the stitches already made past the end of the lap, for planning ahead. How many will share
- * the next lap is not known yet, so as many as fit are assumed.
+ * the next lap is not known yet, so as many as fit are assumed, with those still to be made spread
+ * evenly.
  */
 export function layAhead(course: Course): void {
-  const { spiral, produced, lap, leans, offsets } = course;
+  const { spiral, consumed, produced, lap, fitted, targets, leans, offsets } = course;
+  if (produced <= lap.to) return;
   const start = evenedAt(spiral, lap.toTurn);
-  const fitting = fittedAt(spiral, columnAhead(spiral, lap.toTurn)) - fittedAt(spiral, lap.toTurn);
-  const perStitch = (evenedAt(spiral, columnAhead(spiral, lap.toTurn)) - start) / fitting;
-  for (let i = Math.floor(lap.to) + 1; i <= produced; i++) {
-    layBoundary(course, i, turnAt(spiral, start + (i - lap.to) * perStitch));
+  const end = columnAhead(spiral, lap.toTurn);
+  const fitting = fittedAt(spiral, end) - fittedAt(spiral, lap.toTurn);
+  const perStitch = (evenedAt(spiral, end) - start) / fitting;
+  const turnOf = (i: number) => turnAt(spiral, start + (i - lap.to) * perStitch);
+  const first = Math.floor(lap.to) + 1;
+  for (let i = first; i <= produced; i++) {
+    layBoundary(course, i, turnOf(i));
     leans[i] = leanFromBelow(course, i).lean;
     offsets[i] = lap.endOffset;
   }
+  if (spiral.surface.isRevolution) return;
+
+  // Lean counts against the average of the whole lap.
+  let sum = 0;
+  for (let i = first; i <= produced; i++) sum += leans[i];
+  const toMake = lap.to + fitting - produced;
+  for (let i = produced + 1; i <= lap.to + fitting; i++) {
+    const parent = consumed + ((i - produced) * (lap.to - consumed)) / toMake;
+    const under = Math.floor(parent);
+    const share = parent - under;
+    const oneRowOn = (at: number) => fitted[at] + targets[at] - leans[at];
+    const below =
+      share === 0 ? oneRowOn(under) : (1 - share) * oneRowOn(under) + share * oneRowOn(under + 1);
+    sum += fittedAt(spiral, turnOf(i)) - below;
+  }
+  const mean = sum / (Math.floor(lap.to + fitting) - first + 1);
+  for (let i = first; i <= produced; i++) leans[i] -= mean;
 }
 
 function layBoundary({ spiral, turns, fitted, targets }: Course, i: number, turn: number): void {
