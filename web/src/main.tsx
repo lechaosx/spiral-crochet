@@ -1,4 +1,5 @@
 import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+import '@fontsource/caprasimo/latin.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/start.css';

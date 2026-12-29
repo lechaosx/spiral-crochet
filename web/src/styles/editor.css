@@ -9,8 +9,21 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  background: var(--panel);
-  border-bottom: 1px solid var(--edge);
+  background: var(--cloth);
+  color: var(--on-cloth);
+}
+
+.bar :is(button, .button) {
+  border-color: transparent;
+  background: none;
+}
+
+.bar :is(button, .button):hover:not(:disabled, [aria-pressed="true"]) {
+  background: var(--cloth-hover);
+}
+
+.bar :focus-visible {
+  outline-color: var(--cloth-thread);
 }
 
 .bar .name {
@@ -24,7 +37,7 @@
 }
 
 .bar .name:hover {
-  border-color: var(--edge);
+  border-color: var(--on-cloth);
 }
 
 .saving {
@@ -33,7 +46,12 @@
 }
 
 .saving:not(.error) {
-  color: var(--ink-soft);
+  opacity: 0.8;
+}
+
+/* It has to stand out on the cloth. */
+.saving.error {
+  color: var(--cloth-thread);
 }
 
 .editor > main {
@@ -262,8 +280,19 @@
 
 .drawing-tools {
   display: flex;
-  gap: var(--space-1);
   margin-left: auto;
+}
+
+/* Tools of one kind are one strip. */
+.drawing-tools button:not(:last-child) {
+  border-right-width: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.drawing-tools button:not(:first-child) {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
 }
 
 .seen-from {
@@ -341,6 +370,7 @@ p.findings {
 
 .findings button[aria-pressed="true"] {
   background: var(--marker-soft);
+  color: inherit;
 }
 
 .findings .weight {
@@ -634,24 +664,31 @@ p.findings[aria-busy="true"] {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
-    background: var(--panel);
-    border-top: 1px solid var(--edge);
+    background: var(--cloth);
+    color: var(--on-cloth);
   }
 
   .tabs button {
     min-height: 3rem;
     border: 0;
-    border-top: 3px solid transparent;
+    border-top: 4px solid transparent;
     border-radius: 0;
     background: none;
   }
 
+  .tabs button:hover:not(:disabled, [aria-pressed="true"]) {
+    background: var(--cloth-hover);
+  }
+
   .tabs button[aria-pressed="true"] {
-    border-top-color: var(--marker);
+    border-top-color: var(--cloth-thread);
+    background: none;
+    color: inherit;
     font-weight: 650;
   }
 
   .tabs button:focus-visible {
+    outline-color: var(--cloth-thread);
     outline-offset: -3px;
   }
 }

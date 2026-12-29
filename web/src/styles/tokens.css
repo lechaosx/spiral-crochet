@@ -2,21 +2,31 @@
 :root {
   color-scheme: light dark;
 
-  /* Surfaces, from the page upwards */
-  --ground: light-dark(#edf2ee, #101715);
-  --panel: light-dark(#fbfdfb, #18211e);
-  --control: light-dark(#ffffff, #212c28);
-  --control-hover: light-dark(#e2ebe5, #2c3a35);
-  --edge: light-dark(#c6d3cb, #34443e);
-  --edge-strong: light-dark(#6d8278, #7f968c);
+  /* Surfaces, from the page upwards: a blocking mat, and paper on it */
+  --ground: light-dark(#dfe8ec, #0f1d23);
+  --panel: light-dark(#f8fbfc, #172a32);
+  --control: light-dark(#ffffff, #213a44);
+  --control-hover: light-dark(#d5e2e7, #2d4b57);
+  --edge: light-dark(#bccdd4, #2e4853);
+  --edge-strong: light-dark(#5d7985, #7c99a5);
 
   /* Writing */
-  --ink: light-dark(#17302a, #e6eeea);
-  --ink-soft: light-dark(#4a6158, #a5b8af);
+  --ink: light-dark(#0f2f3a, #e9f1f3);
+  --ink-soft: light-dark(#405964, #abc1ca);
+  --heading: light-dark(#12495a, #f3c463);
 
-  /* The crocheted object */
-  --yarn: light-dark(#cbdfd3, #29433a);
-  --yarn-edge: light-dark(#1f5c4a, #8ed0b6);
+  /* What the app itself is dressed in, and what is switched on */
+  --cloth: light-dark(#12495a, #0a161b);
+  --on-cloth: #f1f8fa;
+  --cloth-thread: #f3bd4a;
+  --cloth-hover: rgb(255 255 255 / 0.16);
+  --accent: light-dark(#12495a, #a5d3e1);
+  --on-accent: light-dark(#ffffff, #0b2029);
+  --focus: light-dark(#0b7fa3, #ffd98a);
+
+  /* The object on the drawing */
+  --yarn: light-dark(#f8dd9c, #54431c);
+  --yarn-edge: light-dark(#8f5a06, #f0b944);
 
   /* The object in 3D. INC and DEC also differ in shape, so that colour is never all there is. */
   --fabric: light-dark(#eeb02c, #e9ab2a);
@@ -37,21 +47,22 @@
   --outside-2: #de7a35;
   --outside-3: #9c3a06;
 
-  /* What is chosen: the pink of a plastic stitch marker */
-  --marker: light-dark(#b8245f, #ff8fb8);
-  --marker-soft: light-dark(#fbe1eb, #4a2434);
-  --on-marker: light-dark(#ffffff, #2b0e1a);
+  /* What is chosen: the red of a plastic stitch marker */
+  --marker: light-dark(#bd1550, #ff86a5);
+  --marker-soft: light-dark(#fbdde6, #54253a);
 
   /* Weights of findings */
   --stop: light-dark(#a3200d, #ff9f8a);
   --change: light-dark(#8a5200, #f2bd66);
   --note: light-dark(#1d5d86, #8fcbf0);
 
+  /* For the headings of the app. It lacks many accented letters, so names never use it. */
+  --font-heading: "Caprasimo", var(--font);
   --font: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
   --text-s: 0.875rem;
   --text-m: 1rem;
   --text-l: 1.25rem;
-  --text-xl: 2rem;
+  --text-xl: clamp(2.5rem, 1.6rem + 4vw, 4.25rem);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;

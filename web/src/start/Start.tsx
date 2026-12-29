@@ -6,6 +6,7 @@ import { STARTING_SHAPES } from '../projects/starting-shapes.ts';
 import type { ProjectStorage } from '../projects/storage.ts';
 import { downloadProject } from '../ui/download.ts';
 import { Thumbnail } from '../ui/Thumbnail.tsx';
+import { SpiralChart } from './SpiralChart.tsx';
 
 interface StartProps {
   readonly projects: readonly Project[];
@@ -60,12 +61,13 @@ export function Start({ projects, storage, onOpen, onChanged }: StartProps) {
   return (
     <main className="start">
       <header>
+        <SpiralChart />
         <h1>Spiral Crochet</h1>
         <p>
-          Draw an object by its size and shape, and get the stitches for it in one continuous
-          spiral.
+          Draw an object by its size and shape, turn it around, and get the stitches for it in one
+          continuous spiral.
         </p>
-        <button type="button" onClick={() => picker.current?.click()}>
+        <button type="button" className="open-file" onClick={() => picker.current?.click()}>
           <FolderOpen aria-hidden="true" />
           Open a project file
         </button>
@@ -127,7 +129,7 @@ export function Start({ projects, storage, onOpen, onChanged }: StartProps) {
       )}
       <section aria-labelledby="new">
         <h2 id="new">Start something new</h2>
-        <ul className="cards">
+        <ul className="cards shelf">
           {STARTING_SHAPES.map(({ id, hint, content }) => (
             <li key={id}>
               <button type="button" className="card" onClick={() => create(content, onOpen)}>

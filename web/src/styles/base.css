@@ -39,15 +39,18 @@ fieldset {
 }
 
 h1 {
+  font-family: var(--font-heading);
   font-size: var(--text-xl);
-  font-weight: 700;
-  line-height: 1.15;
+  font-weight: 400;
+  line-height: 1;
 }
 
 h2 {
+  font-family: var(--font-heading);
   font-size: var(--text-l);
-  font-weight: 650;
-  line-height: 1.25;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--heading);
 }
 
 h3 {
@@ -79,7 +82,7 @@ button,
   cursor: pointer;
 }
 
-button:hover:not(:disabled),
+button:hover:not(:disabled, [aria-pressed="true"]),
 .button:hover {
   background: var(--control-hover);
 }
@@ -108,8 +111,9 @@ button.icon,
 }
 
 button[aria-pressed="true"] {
-  border-color: var(--marker);
-  background: var(--marker-soft);
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 button.danger {
@@ -117,7 +121,7 @@ button.danger {
 }
 
 :focus-visible {
-  outline: 3px solid var(--marker);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -139,7 +143,7 @@ input[aria-invalid="true"] {
 input[type="range"],
 input[type="checkbox"],
 input[type="radio"] {
-  accent-color: var(--marker);
+  accent-color: var(--accent);
 }
 
 .hint,
@@ -261,11 +265,10 @@ small {
 
 .options input:checked + span {
   position: relative;
-  background: var(--marker-soft);
-  border-color: var(--marker);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
   font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
 }
 
 .options input:disabled + span {
@@ -275,7 +278,7 @@ small {
 
 .options input:focus-visible + span {
   position: relative;
-  outline: 3px solid var(--marker);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 

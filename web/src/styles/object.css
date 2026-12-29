@@ -66,7 +66,7 @@
   padding: 0 var(--space-2);
   border-radius: var(--round);
   background: var(--spiral);
-  color: #fff;
+  color: var(--on-cloth);
   font-size: var(--text-s);
 }
 
@@ -98,6 +98,17 @@
   display: grid;
 }
 
+.object-tools button:not(:last-child) {
+  border-bottom-width: 0;
+  border-end-end-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.object-tools button:not(:first-child) {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
 .object-notes {
   display: grid;
   gap: var(--space-1);
@@ -115,6 +126,11 @@
   background: var(--panel);
   color: var(--ink);
   font-size: var(--text-s);
+}
+
+/* Above most of the object */
+.object-picture > .outdated {
+  inset: 0 4.5rem auto var(--space-3);
 }
 
 .object-picture > .empty {
@@ -138,6 +154,9 @@
   left: var(--space-3);
   display: grid;
   gap: var(--space-1);
+  padding-right: var(--space-2);
+  /* It has to be readable over the object. */
+  background: var(--ground);
   pointer-events: none;
 }
 
@@ -170,7 +189,7 @@
 }
 
 .stitch-legend .increase path {
-  stroke: #fff;
+  stroke: var(--on-cloth);
 }
 
 .stitch-legend .decrease {
@@ -227,7 +246,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--marker);
+  color: inherit;
   text-decoration: underline;
 }
 
@@ -264,7 +283,7 @@
 }
 
 .cut-controls .field {
-  flex: 1 1 12rem;
+  flex: 1 1 9rem;
 }
 
 .cut-controls input {
@@ -297,6 +316,10 @@
   border-top: 1px solid var(--edge);
 }
 
+.stitch-bar[inert] {
+  opacity: 0.5;
+}
+
 .stitch-slider {
   display: flex;
   align-items: center;
@@ -307,6 +330,7 @@
 }
 
 .stitch-slider input {
+  accent-color: var(--marker);
   flex: 1;
   min-width: 0;
 }
@@ -397,7 +421,8 @@
     flex: 1 0 40dvh;
   }
 
-  .object-notes {
+  /* The scale of the difference stays with the picture. */
+  .object-notes:not(:has(.difference-legend)) {
     order: 1;
     background: var(--panel);
     padding-bottom: var(--space-4);
