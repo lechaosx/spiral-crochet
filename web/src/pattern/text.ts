@@ -44,14 +44,16 @@ export function roundText({ lines }: RoundGroup, stitch: StitchLabel): string[] 
 /** The whole pattern as text to take along, for a file, the clipboard or paper. */
 export function patternSheet(
   { name, gauge, shape }: Design,
-  { lines, rounds, stitch, stitches }: PatternSummary,
+  { lines, rounds, start, stitch, stitches }: PatternSummary,
   { hasRounds, unit }: { readonly hasRounds: boolean; readonly unit: Unit },
 ): string {
   const handedness = handednessOf(shape);
   const head = [
     name,
     '',
-    `${stitches} stitches in one continuous spiral. Don't join or turn.`,
+    start === 'chain'
+      ? `A chain joined into a ring, and ${stitches} stitches in one continuous spiral. After that, don’t join or turn.`
+      : `${stitches} stitches in one continuous spiral. Don't join or turn.`,
     ...(handedness === null ? [] : [handedness]),
     `Stitches ${formatLength(gauge.stitchWidth, unit, 1)} wide, rows ${formatLength(gauge.rowHeight, unit, 1)} high.`,
     '',

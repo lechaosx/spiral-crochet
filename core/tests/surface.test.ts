@@ -1,7 +1,8 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { type Design, parseDesign } from '../src/design.ts';
+import type { Design } from '../src/design.ts';
 import { generate } from '../src/generate.ts';
+import { parseDesign } from '../src/saved.ts';
 import {
   buildSurface,
   followColumn,
@@ -18,6 +19,7 @@ import {
   design,
   ellipsoid,
   fabric,
+  hemmed,
   node,
   peaked,
   radius,
@@ -132,6 +134,25 @@ describe('what nodes add', () => {
         expect(slope[key as keyof typeof changed]).toBeCloseTo(0, 9);
       }
     }
+  });
+
+  it('keeps the rows of a brim in order that turns smoothly into a hem', async () => {
+    const mm = (min: number, max: number) => fc.double({ min, max, noNaN: true });
+    const peak = fc.tuple(mm(10, 120), mm(0, 150), mm(0.5, 30), mm(5, 60), mm(0, 90));
+    await fc.assert(
+      fc.property(peak, ([tube, shift, behind, hem, angle]) => {
+        const { segments } = surfaceOf(hemmed(tube, shift, behind, hem, angle));
+        const { rows } = segments[1];
+        for (let i = 1; i < rows.length; i++) {
+          const [inner, outer] = [rows[i - 1].value, rows[i].value];
+          expect(outer.x - inner.x).toBeLessThan(outer.radius - inner.radius + 1e-9);
+        }
+        // Smooth all around: what a row is shifted by goes on at the same rate behind the rim.
+        const [rim, next] = [rows[rows.length - 1].slope, segments[2].rows[0].slope];
+        expect(next.x).toBeCloseTo(rim.x, 6);
+      }),
+      { numRuns: 100 },
+    );
   });
 
   it('keeps the rows of a flat brim in order, however far it is shifted', async () => {

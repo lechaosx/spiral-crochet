@@ -89,15 +89,6 @@ export type Diagnostic =
       /** Live stitches at the end beyond those that fit. */
       readonly stitches: number;
     }
-  /** The shape starts with an opening, which the magic ring pulls closed. */
-  | {
-      readonly kind: 'open-start';
-      readonly node: 0;
-      /** Stitches that fit around the first row. */
-      readonly stitches: number;
-      /** Stitches up to which the ring closes flat. */
-      readonly flatStitches: number;
-    }
   /** A row too short to be worked in a spiral. */
   | {
       readonly kind: 'too-narrow';
@@ -387,23 +378,6 @@ function diagnoseLayers(surface: Surface, { gauge: { thickness } }: Design): Dia
   ];
 }
 
-/**
- * A ring closes flat while its edge is no longer than a circle one row in radius. Fullness is left
- * out, since its stitches wave around the ring instead of holding it open.
- */
-function diagnoseStart(surface: Surface, { gauge }: Design): Diagnostic[] {
-  const { stitchWidth, rowHeight } = gauge;
-  const around = (distance: number) =>
-    (2 * Math.PI * rowAt(surface, distance).value.radius) / stitchWidth;
-  const stitches = around(rowHeight);
-  const flatStitches = (2 * Math.PI * rowHeight) / stitchWidth;
-  // What the fewest stitches fit around is closed.
-  const isDrawnOpen = Math.round(around(0)) > MINIMUM_LIVE;
-  return isDrawnOpen && stitches > flatStitches + NOTABLE_DEVIATION
-    ? [{ kind: 'open-start', node: 0, stitches, flatStitches }]
-    : [];
-}
-
 /** Checks the intended surface up to the last row. */
 export function diagnoseSurface(surface: Surface, design: Design, last: number): Diagnostic[] {
   const { stitchWidth, rowHeight } = design.gauge;
@@ -415,7 +389,6 @@ export function diagnoseSurface(surface: Surface, design: Design, last: number):
   const stretch = (row: RowSample) => Math.max(1 - row.closest, row.widest - 1);
 
   return [
-    ...diagnoseStart(surface, design),
     // Less than half a stitch short still rounds to the minimum.
     ...findRegions(rows, (row) => MINIMUM_LIVE - 0.5 - stitches(row)).map(
       ({ region, peak }): Diagnostic => ({
@@ -472,7 +445,7 @@ function diagnosePlacement({ spiral, turns, leans, offsets }: Course): Diagnosti
 
 /** Checks how well the operations from the given one on follow the surface. */
 export function diagnoseShaping(
-  { operations }: Pattern,
+  { operations, start }: Pattern,
   course: Course,
   design: Design,
   first = 0,
@@ -490,6 +463,7 @@ export function diagnoseShaping(
       live,
       distance: distanceAt(spiral, turns[boundary] + 0.5),
       missing: target - live,
+      isIntoFirst: firstParent < course.ringStitches,
       // What each of the stitches there has to become. It exceeds the ratio of the surface where
       // stitches were already missing or in excess.
       due: 1 + (targets[boundary] - targets[firstParent]) / consumes,
@@ -502,10 +476,15 @@ export function diagnoseShaping(
   });
   const possible = OPERATIONS.map((o) => o.produces / o.consumes);
   const [strongestDecrease, strongestIncrease] = [Math.min(...possible), Math.max(...possible)];
+  // A round into a chain cannot shape. On a flat shape that leaves its top half a row's growth off,
+  // which the next round makes up for.
+  const leeway =
+    start === 'chain' ? (Math.PI * design.gauge.rowHeight) / design.gauge.stitchWidth : 0;
   // The same corner comes up again a row later.
   const regions = findRegions(
     states,
-    ({ missing }) => Math.abs(missing) - NOTABLE_DEVIATION,
+    ({ missing, isIntoFirst }) =>
+      Math.abs(missing) - NOTABLE_DEVIATION - (isIntoFirst ? leeway : 0),
     1.5 * design.gauge.rowHeight,
   );
   for (const { region, peak } of regions) {

@@ -204,6 +204,52 @@ describe('stitch count', () => {
   });
 });
 
+describe('the start', () => {
+  const opening = (mm: number) => design('tube', node(radius(mm)), [[rise(120), node(radius(mm))]]);
+  const collar = (mm: number) =>
+    design('collar', node(radius(mm)), [[rise(0), node(radius(mm + 90))]]);
+
+  it('is a chain that suits the opening and the top of the first round alike', () => {
+    expect(patternOf(cylinder(121, 60))).toMatchObject({ start: 'chain', ringStitches: 121 });
+    for (const [shape, atTheTop] of [
+      [opening(40), 40],
+      [collar(40), 40 + GAUGE.rowHeight],
+    ] as const) {
+      const { start, ringStitches } = patternOf(shape);
+      expect(start).toBe('chain');
+      const between = (2 * Math.PI * (40 + atTheTop)) / 2 / GAUGE.stitchWidth;
+      expect(ringStitches).toBe(Math.round(between));
+    }
+  });
+
+  it('is a magic ring where the shape is closed or a ring of stitches covers the opening', () => {
+    for (const shape of [cone(45, 160), cone(90, 120), ellipsoid(60, 60), opening(5)]) {
+      expect(patternOf(shape).start).toBe('magic-ring');
+    }
+  });
+
+  it('changes nothing else in a tube that is widened past the limit', () => {
+    const at = (mm: number) => patternOf(opening(mm));
+    const [narrow, wide] = [at(GAUGE.rowHeight - 0.01), at(GAUGE.rowHeight + 0.01)];
+    expect([narrow.start, wide.start]).toEqual(['magic-ring', 'chain']);
+    expect(wide.operations.map(({ code }) => code)).toEqual(
+      narrow.operations.map(({ code }) => code),
+    );
+  });
+
+  it('is made up for in the second round of a flat collar, however small its opening', () => {
+    for (const mm of [6.1, 8, 12, 20, 60]) {
+      const { pattern, diagnostics } = made(collar(mm));
+      expect(pattern.start).toBe('chain');
+      expect(diagnostics).toEqual([]);
+      const { operations, stitches } = pattern;
+      const late = operations.filter(({ firstParent }) => stitches[firstParent].turn > 1);
+      const off = late.map(({ live, target }) => Math.abs(live - target));
+      expect(Math.max(...off)).toBeLessThan(1);
+    }
+  });
+});
+
 describe('fabric', () => {
   it.each([
     ['a tube between two whole counts', cylinder(5.4, 300)],

@@ -38,9 +38,16 @@ export interface Stitch {
   readonly target: number;
 }
 
+/**
+ * What the first stitches are worked into: a magic ring, which is pulled closed, or a chain joined
+ * into a ring, one stitch into each of its chains.
+ */
+export type Start = 'magic-ring' | 'chain';
+
 export interface Pattern {
+  readonly start: Start;
   readonly end: Design['shape']['end'];
-  /** The first stitches, worked into the magic ring. */
+  /** The stitches of the first round. */
   readonly ringStitches: number;
   readonly operations: readonly WorkedOperation[];
   readonly stitches: readonly Stitch[];

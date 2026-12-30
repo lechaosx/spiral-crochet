@@ -399,3 +399,13 @@ it('plans for a design that was changed after it was saved', () => {
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
   expect(roundCounts(planned(parsed.design, worked)).at(-1)?.stitches).toBe(154);
 });
+
+it('goes on from the start that a piece has, whatever the gauge makes of its opening', () => {
+  const tube = design('tube', node(radius(6.2)), [[rise(200), node(radius(20))]]);
+  const worked = workedSoFar(made(tube), 60);
+  const taller = withGauge(tube, 1, 1.1);
+  expect([worked.start, made(taller).pattern.start]).toEqual(['chain', 'magic-ring']);
+  const { pattern } = planned(taller, worked);
+  expect(pattern.start).toBe('chain');
+  expect(toInstructions(pattern)[0]).toEqual({ kind: 'chain', count: worked.ringStitches });
+});

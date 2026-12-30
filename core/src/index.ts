@@ -3,9 +3,12 @@ export {
   type DesignIssue,
   type DesignNode,
   type Gauge,
-  type ParsedDesign,
-  parseDesign,
+  type Join,
+  LARGEST_BEND,
+  partNames,
   type Section,
+  type Segment,
+  type SideCurve,
 } from './design.ts';
 export type { Diagnostic, Region } from './diagnostics.ts';
 export { type Dimension, liveStitchesAt, predictDimension } from './dimensions.ts';
@@ -32,6 +35,7 @@ export {
   roundMarkers,
   toInstructions,
 } from './instructions.ts';
+export { type JoinObstacle, joinObstacle } from './joins.ts';
 export {
   type MaterialProfile,
   type Measurement,
@@ -45,8 +49,7 @@ export {
   type Working,
 } from './material.ts';
 export { type Place, placeIn, type RoundCount } from './measuring.ts';
-export { type Curve, type MeridianPoint, sampleCurve } from './meridian.ts';
-export type { Pattern, Stitch, WorkedOperation } from './pattern.ts';
+export type { Pattern, Start, Stitch, WorkedOperation } from './pattern.ts';
 export { RECOUNT, roundCounts, type Worked, type WorkedStep, workedSoFar } from './progress.ts';
 export {
   type PlannedSize,
@@ -54,6 +57,14 @@ export {
   replan,
   reviewPlan,
 } from './replan.ts';
+export { type ParsedDesign, parseDesign } from './saved.ts';
+export {
+  type Curve,
+  type CurveSample,
+  directionsOf,
+  type MeridianPoint,
+  sampleCurve,
+} from './sides.ts';
 export type { Path } from './spiral.ts';
 export {
   isTakenAbbreviation,

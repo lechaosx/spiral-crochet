@@ -10,7 +10,13 @@ import type { Design } from './design.ts';
 import { type Diagnostic, diagnoseShaping, diagnoseSurface } from './diagnostics.ts';
 import { meridianStitches } from './meridian.ts';
 import { lastIndexAtOrBelow } from './numerics.ts';
-import { MINIMUM_LIVE, type Pattern, type Stitch, type WorkedOperation } from './pattern.ts';
+import {
+  MINIMUM_LIVE,
+  type Pattern,
+  type Start,
+  type Stitch,
+  type WorkedOperation,
+} from './pattern.ts';
 import { planShaping } from './shaping.ts';
 import {
   buildSpiral,
@@ -22,7 +28,7 @@ import {
   type Spiral,
 } from './spiral.ts';
 import { PLAIN } from './stitches.ts';
-import { buildSurface, pointAt, type Row, type Surface } from './surface.ts';
+import { buildSurface, pointAt, type Row, rowAt, type Surface } from './surface.ts';
 
 export type Generation =
   | {
@@ -194,13 +200,16 @@ export function generateWith(design: Design, resolution: number): Generation {
   if (stitches > MAXIMUM_STITCHES) return tooLarge(stitches);
 
   const path = evenPath(surface, design);
-  const ringFit = Math.round(rowStitches(surface, rowHeight, stitchWidth));
+  const start = startOf(surface, design);
+  // The stitches of a magic ring are as many as fit around their top. Between a chain and the top of
+  // the first round the count cannot change, so it suits the size halfway up.
+  const fitting = rowStitches(surface, start === 'chain' ? rowHeight / 2 : rowHeight, stitchWidth);
   const course = startCourse(
     buildSpiral(surface, design, path, resolution),
-    Math.max(MINIMUM_LIVE, ringFit),
+    Math.max(MINIMUM_LIVE, Math.round(fitting)),
   );
   workOn(course, design);
-  const pattern = describePattern(course, design);
+  const pattern = describePattern(course, design, start);
   return {
     ok: true,
     surface,
@@ -213,13 +222,27 @@ export function generateWith(design: Design, resolution: number): Generation {
   };
 }
 
-export function describePattern(course: Course, { shape }: Design): Pattern {
+/**
+ * An opening up to one row in radius is worked as a magic ring: the stitches of one that is pulled
+ * closed lie flat around the centre and reach that far. A wider one would be lost, so it is left open
+ * by a chain. That is also when a flat shape can go on from a chain: with fewer chains, doubling
+ * every stitch of the first round would not be enough for the second.
+ */
+function startOf(surface: Surface, { gauge }: Design): Start {
+  const isWide = rowAt(surface, 0).value.radius > gauge.rowHeight;
+  return isWide && Math.round(rowStitches(surface, 0, gauge.stitchWidth)) >= MINIMUM_LIVE
+    ? 'chain'
+    : 'magic-ring';
+}
+
+export function describePattern(course: Course, { shape }: Design, start: Start): Pattern {
   const ringStitches = course.ringStitches;
   const operations = course.operations.map((operation) => ({
     ...operation,
     target: course.targets[operation.firstParent + operation.consumes],
   }));
   return {
+    start,
     end: shape.end,
     ringStitches,
     operations,

@@ -8,7 +8,29 @@ Given an intended surface, a stitch width *w* and a row height *h*, find a seque
 
 ## Surface
 
-The shape is a tube around an axis. Its **meridian** is a piecewise cubic Bezier curve giving the size of each row, as its circumference over 2π, and its height. Nodes add an outline (aspect, squareness, lobes, twist), a sideways offset, and **fullness**, the fraction of extra stitches in a row. Between two corners these are interpolated by one monotone cubic along the meridian. They ease in and out at smooth nodes, and change at an even rate between neighbouring corners. Outlines are scaled to the row's circumference, so the size of a row means the same for every outline.
+The shape is a tube around an axis. Its **meridian** gives the size of each row, as its circumference over 2π, and its height. Nodes divide it into sides and add an outline (aspect, squareness, lobes, twist), a sideways shift, and **fullness**, the fraction of extra stitches in a row. Outlines are scaled to the row's circumference, so the size of a row means the same for every outline.
+
+**Sides and joins.** A design says what each side is, and how two of them meet: at a corner, smoothly (in one direction) or extra smoothly (also with one curvature). The curves are worked out from that, so an arc is still an arc after its nodes have moved. What a side leaves open gives way to a smooth join:
+
+| Side | Always | Gives way |
+|---|---|---|
+| straight | the line between its nodes | nothing |
+| round | an arc of a circle | its bend, up to 60°, so one end can follow a neighbour, the one before if both could lead |
+| oval | a quarter of an ellipse, or nearly a straight line where its nodes are almost level or of one size | the directions of its ends, which are otherwise along the axis and square to it, up to 120° from one to the other |
+| free | a curve that leaves and arrives along its handles | the directions of its handles, and the curvature at its ends |
+
+Straight sides decide first, then arcs, then ovals, then free sides. Two free sides meet halfway between their handles. Extra smooth takes a free side, because the curvature of the others is settled.
+
+Moving a node can put a join out of reach, such as when the wall below a dome leans too far for the dome to follow. The dome then stays at its limit while a corner opens, and closes the corner again on the way back. Only where the wall points nearly the opposite way does the dome let go, so that it never jumps from one limit to the other. The design keeps both the side and the join. A side with a fixed fabric length keeps its joins too, and is reported if it is too short for them.
+
+A small move of a node thus makes a small change, except in two cases:
+
+- Nodes that meet in one place have no direction between them, so what follows that direction can turn at once.
+- A curved side with a fixed fabric length can have that length at two heights. It takes the greater one, and drops to the other where moving a node makes that one impossible.
+
+An oval straightens within the last few degrees before its nodes are level or of one size. What follows its ends turns fast there, but does not jump.
+
+**Between nodes.** The outline and the fullness follow one monotone cubic along the meridian from corner to corner. They ease in and out at smooth nodes, also where such a join is out of reach, and change at an even rate between neighbouring corners. The sideways shift must not ease: rows of a flat brim lie inside one another only as long as none shifts by more than it grows, so a shift that levels off at the rim, while the size still changes at full rate, folds the brim over. The shift is therefore tied to the way in both directions, outward and along the axis. A side by itself leans over as a whole. Where sides are to meet smoothly they share one rate of shift per millimetre outward, that of the side which shifts more, and one along the axis.
 
 **Fabric distance** *S* measures the surface from the tip in the direction the rows are stacked. On a surface of revolution it is the length of the meridian. Elsewhere the spacing of two rows varies around the row, and *S* uses its average over the row's length. Circumference times *dS* is then exactly the area between two rows, so the stitch count agrees with the area.
 
@@ -16,7 +38,16 @@ The shape is a tube around an axis. Its **meridian** is a piecewise cubic Bezier
 
 **Fabric columns** cross every row at a right angle, because a stitch stands upright on the one below. On a square pyramid they run parallel on the faces and spread at the corners, which is where increases belong; lines of constant angle would spread them over the faces.
 
-**Gauge.** The stitch width *w* applies at the finished top edge of a stitch, in the middle of the fabric. A tape around the outside of a steep edge also goes around the thickness and [reads more](material.md). A stitch whose top is at distance *S* therefore needs the circumference of the surface at *S*, and the ring that of the row at *h*.
+**Gauge.** The stitch width *w* applies at the finished top edge of a stitch, in the middle of the fabric. A tape around the outside of a steep edge also goes around the thickness and [reads more](material.md). A stitch whose top is at distance *S* therefore needs the circumference of the surface at *S*.
+
+## The start
+
+An opening of up to one row in radius starts with a **magic ring**, and a wider one with a **chain** joined into a ring, with one stitch in each chain. The limit is how far the stitches of a magic ring reach when it is pulled closed and they lie flat: they cover a smaller opening, and would close a wider one. The shape decides alone.
+
+- A magic ring has as many stitches as fit on the row at *h*, the top of the first round.
+- A chain has as many as fit halfway up, at *h*/2. One stitch goes into each chain, so the first round cannot shape, and this is as far off its lower edge as off its upper one. On an upright tube both are the same. On a flat ring each is π *h* / *w* stitches off, which the second round makes up for.
+
+The chain is taken to have no height of its own and to lie along the edge that is drawn. How tightly it is worked is not modelled: if it is tighter than the fabric, the opening comes out narrower than drawn.
 
 ## Where a stitch sits
 
@@ -97,7 +128,7 @@ What is left of either at the end is reported.
 
 **A corrected count** becomes an entry between the operations. Which stitch was missed or added is not known, so missing ones are taken off the front of the live edge and extra ones are added at its end. This puts the marker off by that many stitches at most.
 
-If the pattern would have started with the same operations under the new gauge, it is used as it is.
+The piece keeps the start that it has, also where the new gauge would choose the other one. If the pattern would have started with the same operations under the new gauge, it is used as it is.
 
 ## What is and is not optimal
 
@@ -111,10 +142,11 @@ If the pattern would have started with the same operations under the new gauge, 
 - **Rows lie in parallel planes.** A bend is a sideways shift, and uneven row spacing is reported beyond 15 %, which is an assumption and not a measurement. A tube cannot turn past the horizontal.
 - **Approximated, not physical.** The approximated positions come from the operations: the size of a row from its live count, its centre from the lean. Rows worked before the gauge was corrected are shown at their place on the shape, not at the height they turned out to have. They do not show outlines that shaping has rounded off, and stretch, drape and stuffing are not modelled.
 - **Fullness** makes an edge wave only where the fabric then grows faster than a flat disc or the surface itself. With less, the fabric can lie smoothly and will flare more than drawn.
-- **Closed starts.** Work starts with a magic ring, which pulls closed. Where the shape is drawn open there, a ring with over one and a half stitches more than lie flat is reported.
+- **Starts.** Between a magic ring and a chain the number of stitches of a flat start jumps, because the magic ring still counts at the top of its round. From the second round on they agree.
+- **Shift against growth.** A smooth join shares one rate of shift outward. Where a flat brim shifts one way by nearly as much as it grows and then as far back, no such rate keeps all rows apart, and it is drawn folded by a few millimetres. A corner there does not fold. Changes of the outline on a flat brim can fold it as well, at corners and at smooth nodes alike.
 - **Narrow tips.** Fabric is never narrower than three live stitches. Where the shape is, it is worked as if three fitted, and reported.
 - **Misplaced shaping.** A tube of a few stitches cannot spare any to shift sideways. Lean above five stitches, or a centre off by more than two stitch widths by the generator's own estimate, is reported. On tubes under eight stitches the estimate can miss an excess. Both limits are assumptions, set above what whole stitches leave on shapes that can be made.
-- **Count given up.** On shapes that are not round the count gives way to lean, and with ridge avoidance also to the shaping below. Where it is more than one and a half stitches off although operations could have met it, this is reported.
+- **Count given up.** On shapes that are not round the count gives way to lean, and with ridge avoidance also to the shaping below. Where it is more than one and a half stitches off although operations could have met it, this is reported. A first round on a chain may also be off by what a flat ring leaves.
 - **Layers.** Two places closer than the fabric is thick are reported as layers that touch, and as a crossing where nothing is left between them. The room they need is counted across the fabric, so edges that only meet end to end are none. Places joined by a short way through the fabric belong to one bend and are left out: up to four thicknesses along a column, or six along a row, whose two sides are joined at both ends. A tight bend or a corner of the meridian is reported as such instead. A corner that only the offset or the outline makes is not. Both numbers are assumptions. A fold is therefore reported from a little below its edge on, with the smallest gap found there. Places are looked at one thickness apart. Only on fabric of more than about 50,000 such patches are they further apart, and thin gaps can then be missed. The check is of the drawn surface, not of how the fabric gives way.
 
 ## Findings

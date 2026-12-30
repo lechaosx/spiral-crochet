@@ -70,6 +70,24 @@ it('writes the pattern with and without rounds', () => {
   expect(marked).toMatch(/^\[Round \d+, up to the end: \d+ stitches\]$/m);
 });
 
+it('starts a tube with a chain and works its first round into that', () => {
+  const cone = designOf('cone');
+  const tube = { ...cone, shape: resizeNode(cone.shape, 0, 416) };
+  const pattern = patternOf(tube);
+  for (const hasRounds of [true, false]) {
+    const sheet = patternSheet(tube, pattern, { hasRounds, unit: 'cm' });
+    expect(sheet).toMatch(
+      /^Chain (\d+) and join them into a ring without twisting\n\1 HDC, one in each chain$/m,
+    );
+    expect(sheet).toContain('After that, don’t join or turn.');
+    expect(sheet).not.toContain('Magic ring');
+  }
+  expect(pattern.rounds[0].lines.map(({ instruction }) => instruction.kind).slice(0, 2)).toEqual([
+    'chain',
+    'ring',
+  ]);
+});
+
 it('calls the stitch what the user calls it', () => {
   const design = designOf('cone');
   const stitch = { name: 'moss stitch', abbreviation: 'MS' };

@@ -1,8 +1,7 @@
-import { type Design, parseDesign } from '@spiral-crochet/core';
+import { type Design, parseDesign, type SideCurve } from '@spiral-crochet/core';
 import mushroomHat from '@spiral-crochet/core/examples/mushroom-hat.json' with { type: 'json' };
-import { setJoint } from '../shape/edits.ts';
 import type { Shape } from '../shape/nodes.ts';
-import { type SectionForm, withForm } from '../shape/sections.ts';
+import { EARLIER_HAT, withSetGauge } from './material.ts';
 import type { ProjectContent } from './project.ts';
 
 export interface StartingShape {
@@ -13,130 +12,140 @@ export interface StartingShape {
 
 type Node = Shape['tip'];
 
-const node = (acrossMm: number): Node => ({
+const node = (acrossMm: number, join: Node['join'] = 'corner'): Node => ({
   size: { kind: 'circumference', mm: acrossMm * Math.PI },
-  tangent: { kind: 'corner', in: null, out: null },
+  join,
   section: { aspect: 1, squareness: 0, lobeDepth: 0, twist: 0 },
   offset: { x: 0, y: 0 },
   fullness: 0,
 });
 
-interface Section {
+interface Part {
+  readonly name: string;
   readonly rise: number;
   readonly across: number;
-  readonly form: SectionForm;
-  /** Whether it goes on from the section before without a corner. */
+  readonly curve: SideCurve;
+  /** Whether it goes on into the next part without a corner. */
   readonly isSmooth?: boolean;
 }
 
-const STRAIGHT: SectionForm = { kind: 'straight' };
-const OVAL: SectionForm = { kind: 'oval', bulges: 'outward', isCircle: false };
+const STRAIGHT: SideCurve = { kind: 'straight' };
+const OVAL: SideCurve = { kind: 'oval', bulges: 'outward' };
+const FREE: SideCurve = { kind: 'free', out: null, in: null };
+/** Rounder than an oval, as it narrows again before it runs into the neck. */
+const BELLY: SideCurve = {
+  kind: 'free',
+  out: { angle: 90, reach: 0.24699 },
+  in: { angle: -23.63, reach: 0.49398 },
+};
 
-function shape(tipAcross: number, end: Shape['end'], sections: readonly Section[]): Shape {
-  const start: Shape = {
-    tip: node(tipAcross),
-    segments: sections.map(({ rise, across }) => ({
-      placement: { kind: 'rise', mm: rise },
-      to: node(across),
-    })),
-    lobes: 6,
-    end,
-  };
-  const formed = sections.reduce((next, { form }, i) => withForm(next, i, form), start);
-  return sections.reduce(
-    (next, { isSmooth }, i) => (isSmooth ? setJoint(next, i, 'smooth') : next),
-    formed,
-  );
-}
+const shape = (tipAcross: number, end: Shape['end'], parts: readonly Part[]): Shape => ({
+  tip: node(tipAcross),
+  segments: parts.map(({ name, rise, across, curve, isSmooth }) => ({
+    name,
+    placement: { kind: 'rise', mm: rise },
+    curve,
+    to: node(across, isSmooth ? 'smooth' : 'corner'),
+  })),
+  lobes: 6,
+  end,
+});
 
 const design = (name: string, made: Shape): Design => ({
-  version: 1,
+  version: 2,
   name,
   shape: made,
-  // As measured on a hat worked in half double crochet with a 4 mm hook.
-  gauge: { stitchWidth: 5.2, rowHeight: 6, thickness: 4 },
+  gauge: EARLIER_HAT.gauge,
   generation: {
-    stitch: { name: 'half double crochet (US)', abbreviation: 'HDC' },
+    stitch: EARLIER_HAT.stitch,
     ridgeAvoidance: 1,
   },
 });
 
-function example(): Design {
+const inEarlierYarn = (design: Design, startsAt: ProjectContent['startsAt']): ProjectContent => ({
+  design,
+  startsAt,
+  material: EARLIER_HAT.material,
+  setGauges: [],
+});
+
+function example(): ProjectContent {
   const parsed = parseDesign(mushroomHat);
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
-  return parsed.design;
+  const { design } = parsed;
+  return withSetGauge(inEarlierYarn(design, 'top'), design.gauge);
 }
 
 export const STARTING_SHAPES: readonly StartingShape[] = [
   {
     id: 'mushroom-hat',
     hint: 'A finished example: long antenna, round crown and wavy brim',
-    content: { design: example(), startsAt: 'top' },
+    content: example(),
   },
   {
     id: 'ball',
     hint: 'Closed at both ends, for toys and ornaments',
-    content: {
-      design: design(
+    content: inEarlierYarn(
+      design(
         'Ball',
         shape(0, 'closed', [
-          { rise: 50, across: 100, form: OVAL },
-          { rise: 50, across: 0, form: OVAL, isSmooth: true },
+          { name: 'Lower half', rise: 50, across: 100, curve: OVAL, isSmooth: true },
+          { name: 'Upper half', rise: 50, across: 0, curve: OVAL },
         ]),
       ),
-      startsAt: 'bottom',
-    },
+      'bottom',
+    ),
   },
   {
     id: 'round-hat',
     hint: 'A dome that runs into a straight wall',
-    content: {
-      design: design(
+    content: inEarlierYarn(
+      design(
         'Round hat',
         shape(0, 'open', [
-          { rise: 85, across: 170, form: OVAL },
-          { rise: 80, across: 170, form: STRAIGHT, isSmooth: true },
+          { name: 'Crown', rise: 85, across: 170, curve: OVAL, isSmooth: true },
+          { name: 'Wall', rise: 80, across: 170, curve: STRAIGHT },
         ]),
       ),
-      startsAt: 'top',
-    },
+      'top',
+    ),
   },
   {
     id: 'basket',
     hint: 'A flat bottom with an upright wall',
-    content: {
-      design: design(
+    content: inEarlierYarn(
+      design(
         'Basket',
         shape(0, 'open', [
-          { rise: 0, across: 160, form: STRAIGHT },
-          { rise: 90, across: 170, form: STRAIGHT },
+          { name: 'Bottom', rise: 0, across: 160, curve: STRAIGHT },
+          { name: 'Wall', rise: 90, across: 170, curve: STRAIGHT },
         ]),
       ),
-      startsAt: 'bottom',
-    },
+      'bottom',
+    ),
   },
   {
     id: 'vase',
     hint: 'A belly, a narrow neck and a flared rim',
-    content: {
-      design: design(
+    content: inEarlierYarn(
+      design(
         'Vase',
         shape(0, 'open', [
-          { rise: 0, across: 60, form: STRAIGHT },
-          { rise: 60, across: 120, form: OVAL },
-          { rise: 80, across: 50, form: { kind: 'free' }, isSmooth: true },
-          { rise: 35, across: 90, form: { kind: 'free' }, isSmooth: true },
+          { name: 'Bottom', rise: 0, across: 60, curve: STRAIGHT },
+          { name: 'Belly', rise: 60, across: 120, curve: BELLY, isSmooth: true },
+          { name: 'Neck', rise: 80, across: 50, curve: FREE, isSmooth: true },
+          { name: 'Rim', rise: 35, across: 90, curve: FREE },
         ]),
       ),
-      startsAt: 'bottom',
-    },
+      'bottom',
+    ),
   },
   {
     id: 'cone',
     hint: 'One straight side, the simplest shape to start from',
-    content: {
-      design: design('Cone', shape(8, 'open', [{ rise: 180, across: 100, form: STRAIGHT }])),
-      startsAt: 'top',
-    },
+    content: inEarlierYarn(
+      design('Cone', shape(8, 'open', [{ name: 'Side', rise: 180, across: 100, curve: STRAIGHT }])),
+      'top',
+    ),
   },
 ];

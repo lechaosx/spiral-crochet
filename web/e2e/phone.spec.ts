@@ -104,16 +104,18 @@ test('nothing sticks out of the cards on the start page', async ({ page }) => {
   expect(right(last)).toBeLessThanOrEqual(right(card) + 0.5);
 });
 
-test('the mark of a wide start is not hidden by the buttons', async ({ page }) => {
-  await startWith(page, 'Cone');
-  for (const point of [2, 1]) {
-    await choosePoint(page, point);
-    await type(page, 'Size', '20');
-  }
-  await expect(page.getByText('The start will close up')).toBeVisible();
-  const mark = await page.locator('.mark .weight').boundingBox();
+test('the mark of a wide rim is not hidden by the buttons', async ({ page }) => {
+  await startWith(page, 'Basket');
+  await choosePoint(page, 3);
+  await page.getByText('Extra fabric').click();
+  await type(page, 'More stitches than lie flat', '300');
+  await expect(page.getByText('The fabric will wave')).toBeVisible();
+  const marks = await page
+    .locator('.mark .weight')
+    .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
+  const [mark] = marks.sort((a, b) => a.y - b.y);
   const buttons = await page.locator('.drawing-tools').boundingBox();
-  expect(mark?.y).toBeGreaterThan((buttons?.y ?? 0) + (buttons?.height ?? 0));
+  expect(mark.y).toBeGreaterThan((buttons?.y ?? 0) + (buttons?.height ?? 0));
 });
 
 test('a stitch tapped on the object is found in the pattern and back', async ({ page }) => {

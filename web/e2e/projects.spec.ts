@@ -49,14 +49,23 @@ test('work is there again after a reload', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Size', exact: true })).toHaveValue('14.3');
 });
 
-test('an object saved before the stitch had a name opens with the same pattern', async ({
-  page,
-}) => {
-  await startWith(page, 'Vase');
+test('an object saved by the first version opens with the same pattern', async ({ page }) => {
+  await startWith(page, 'Cone');
   const pattern = await patternLines(page);
-  await changeStored(page, ([vase]) => {
-    vase.design.generation.stitch = 'hdc';
-    return [vase];
+  await changeStored(page, ([{ material, setGauges, design, ...cone }]) => {
+    const { tip, segments, ...shape } = design.shape;
+    const node = ({ join, ...rest }: Record<string, unknown>) => ({
+      ...rest,
+      tangent: { kind: 'corner', in: null, out: null },
+    });
+    const [{ placement, to }] = segments;
+    const before = {
+      ...design,
+      version: 1,
+      shape: { ...shape, tip: node(tip), segments: [{ placement, to: node(to) }] },
+      generation: { ...design.generation, stitch: 'hdc' },
+    };
+    return [{ ...cone, design: before }];
   });
   await page.reload();
   await settled(page);

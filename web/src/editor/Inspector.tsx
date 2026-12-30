@@ -1,37 +1,37 @@
-import { type DesignNode, type RowProfile, rowPoint } from '@spiral-crochet/core';
+import {
+  type DesignNode,
+  type Join,
+  type JoinObstacle,
+  joinObstacle,
+  LARGEST_BEND,
+  type RowProfile,
+  rowPoint,
+  type SideCurve,
+} from '@spiral-crochet/core';
 import { ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import {
   addNode,
+  arcOf,
+  bulgeOf,
+  canBeOval,
   canRemoveNode,
+  drawnHandle,
   measurePlacement,
   moveHandle,
   removeNode,
+  reshaped,
   resizeNode,
-  setForm,
+  riseOf,
+  setCurve,
   setFullness,
-  setJoint,
+  setJoin,
   setOffset,
   setSection,
   setSectionEverywhere,
   sizeOf,
   spaceNodes,
 } from '../shape/edits.ts';
-import {
-  handleOf,
-  nodesOf,
-  normalAngle,
-  type Placement,
-  type Shape,
-  type Side,
-  sketchOf,
-} from '../shape/nodes.ts';
-import {
-  canBeOval,
-  formOf,
-  LARGEST_BEND,
-  type SectionForm,
-  SMALLEST_BEND,
-} from '../shape/sections.ts';
+import { nodesOf, type Placement, type Shape, type Side, sketchOf } from '../shape/nodes.ts';
 import { extentOf, isRoundOutline } from '../shape/view.ts';
 import { Details } from '../ui/Details.tsx';
 import { Choice, LengthField, NumberField, RangeField, Select } from '../ui/fields.tsx';
@@ -116,7 +116,7 @@ function Overview({ shape, selection, onSelect, around }: InspectorProps) {
                 aria-pressed={isSelected(selection, 'section', index - 1)}
                 onClick={() => onSelect({ kind: 'section', index: index - 1 })}
               >
-                <span>{describeForm(formOf(shape, index - 1))}</span>
+                <span>{CURVES[shape.segments[index - 1].curve.kind]}</span>
                 <span>{formatLength(sketch[index - 1].fabricMm, unit)} of fabric</span>
               </button>
             )}
@@ -144,11 +144,37 @@ const stitchesAt = (around: InspectorProps['around'], index: number): string => 
   return count ? `${count} stitches` : '';
 };
 
-function describeForm(form: SectionForm): string {
-  if (form.kind === 'straight') return 'Straight';
-  if (form.kind === 'free') return 'Free curve';
-  return form.kind === 'round' || form.isCircle ? 'Arc' : 'Oval';
+const CURVES: Record<SideCurve['kind'], string> = {
+  straight: 'Straight',
+  round: 'Arc',
+  oval: 'Oval',
+  free: 'Free curve',
+};
+
+const JOINS: Record<Join, string> = {
+  corner: 'With a corner',
+  smooth: 'Smoothly',
+  'extra-smooth': 'Extra smoothly',
+};
+
+/** Why the lines beside a point cannot be joined in a way. */
+function explainObstacle(obstacle: JoinObstacle): string {
+  switch (obstacle.kind) {
+    case 'not-in-line':
+      return 'two straight lines meet at an angle here. Make one of them a curve.';
+    case 'no-free-side':
+      return 'only a free curve can take on the bend of the line next to it. Make one of them free.';
+    case 'arc-is-taken':
+      return `an arc has one bend, and here that already follows the line at point ${obstacle.node + 1}. Make that arc a free curve.`;
+    case 'too-far-to-turn':
+      return 'the arc or oval beside it would have to bend too far. Make that a free curve, or move the points.';
+    case 'length-is-fixed':
+      return `the fabric between points ${obstacle.segment + 1} and ${obstacle.segment + 2} is too short for that. Make it longer there, or fix the height instead.`;
+  }
 }
+
+/** Less of a bend than this would hardly show, in degrees. */
+const SMALLEST_BEND = 2;
 
 type FieldsProps = InspectorProps & { readonly index: number };
 
@@ -161,13 +187,17 @@ function PointFields({ shape, index, onCommit, onPreview, onSelect, around }: Fi
   const nodes = nodesOf(shape);
   const node = nodes[index];
   const last = nodes.length - 1;
-  const { section, offset, fullness, tangent } = node;
+  const { section, offset, fullness } = node;
   const commit = (next: Shape, joins?: string) => onCommit(next, joinsFor('point', index, joins));
   const isRound = isRoundOutline(section);
   const count = around?.[index];
   const size = sizeOf(shape, index);
+  const handles = (['in', 'out'] as const).flatMap((side) => {
+    const drawn = drawnHandle(shape, index, side);
+    return drawn === null ? [] : { side, angle: drawn.angle };
+  });
   const sizeHint = [
-    count && `Comes to ${count} stitches${index === 0 ? ' in the magic ring' : ' around'}.`,
+    count && `Comes to ${count} stitches${index === 0 ? ' in the first round' : ' around'}.`,
     !isRound &&
       measure !== 'around' &&
       `Taken as if it were round, ${formatLength(size, unit)} around.`,
@@ -201,33 +231,19 @@ function PointFields({ shape, index, onCommit, onPreview, onSelect, around }: Fi
           onCommit={commit}
         />
       )}
-      {index > 0 && index < last && (
-        <Choice
-          label="The line passes through"
-          value={tangent.kind === 'corner' ? 'corner' : 'smooth'}
-          options={[
-            { value: 'smooth', label: 'Smoothly' },
-            { value: 'corner', label: 'With a corner' },
-          ]}
-          onChange={(joint) => commit(setJoint(shape, index, joint))}
-        />
-      )}
+      {index > 0 && index < last && <JoinField {...{ shape, index, onCommit: commit }} />}
       <div className="details-group">
-        <Details
-          title="Direction of the curve"
-          summary={
-            tangent.kind === 'tangent' && index > 0 && index < last
-              ? `${Math.round(tangent.angle)}°`
-              : ''
-          }
-        >
-          <p className="hint">
-            What the small square handles do on the drawing. 0° runs along the centre line, 90°
-            straight outward and −90° straight inward.
-          </p>
-          {index > 0 && <HandleFields {...{ shape, index, onCommit: commit }} side="in" />}
-          {index < last && <HandleFields {...{ shape, index, onCommit: commit }} side="out" />}
-        </Details>
+        {handles.length > 0 && (
+          <Details title="Direction of the curve" summary={`${Math.round(handles[0].angle)}°`}>
+            <p className="hint">
+              What the small square handles do on the drawing. 0° runs along the centre line, 90°
+              straight outward and −90° straight inward.
+            </p>
+            {handles.map(({ side }) => (
+              <HandleFields key={side} {...{ shape, index, side, onCommit: commit }} />
+            ))}
+          </Details>
+        )}
         <Details title="Outline" summary={isRound ? 'Round' : 'Not round'}>
           <OutlineFields {...{ shape, index, onPreview }} onCommit={commit} />
         </Details>
@@ -287,41 +303,86 @@ function PointFields({ shape, index, onCommit, onPreview, onSelect, around }: Fi
   );
 }
 
+interface JoinFieldProps {
+  readonly shape: Shape;
+  readonly index: number;
+  readonly onCommit: (shape: Shape) => void;
+}
+
+function JoinField({ shape, index, onCommit }: JoinFieldProps) {
+  const { join } = nodesOf(shape)[index];
+  const obstacles = {
+    smooth: joinObstacle({ shape }, index, 'smooth'),
+    'extra-smooth': joinObstacle({ shape }, index, 'extra-smooth'),
+  };
+  const chosen = join === 'corner' ? null : obstacles[join];
+  const isClosed = (other: keyof typeof obstacles) => other !== join && obstacles[other] !== null;
+  const closed = Object.entries(obstacles).flatMap(([other, obstacle]) =>
+    obstacle === null || other === join ? [] : { label: JOINS[other as Join], obstacle },
+  );
+  const { join: drawn } = sketchOf(shape)[index - 1];
+  const hints = [
+    chosen &&
+      `Drawn ${JOINS[drawn].toLowerCase()} for now: ${explainObstacle(chosen)} It joins as chosen as soon as it can.`,
+    ...closed
+      // Both are often in the way for the same reason.
+      .filter(({ obstacle }, i) => obstacle.kind !== (closed[i - 1]?.obstacle ?? chosen)?.kind)
+      .map(({ label, obstacle }) => `“${label}” is not possible: ${explainObstacle(obstacle)}`),
+  ].filter(Boolean);
+  return (
+    <Choice
+      label="The line passes through"
+      value={join}
+      options={[
+        { value: 'corner', label: JOINS.corner },
+        { value: 'smooth', label: JOINS.smooth, isDisabled: isClosed('smooth') },
+        {
+          value: 'extra-smooth',
+          label: JOINS['extra-smooth'],
+          isDisabled: isClosed('extra-smooth'),
+        },
+      ]}
+      onChange={(value) => onCommit(setJoin(shape, index, value))}
+      hint={hints.join(' ')}
+    />
+  );
+}
+
 function SectionFields({ shape, index, onCommit, onPreview, onSelect }: FieldsProps) {
-  const form = formOf(shape, index);
+  const { curve } = shape.segments[index];
   const commit = (next: Shape, joins?: string) => onCommit(next, joinsFor('section', index, joins));
-  const shown = form.kind === 'oval' && form.isCircle ? 'round' : form.kind;
-  const bulges =
-    form.kind === 'round'
-      ? form.bend > 0
-        ? 'outward'
-        : 'inward'
-      : form.kind === 'oval' && form.bulges;
-  const isOvalPossible = canBeOval(shape, index);
-  const isInward = bulges === 'inward';
-  const forms = {
-    straight: { kind: 'straight' },
-    round: { kind: 'round', bend: isInward ? -30 : 30 },
-    oval: { kind: 'oval', bulges: isInward ? 'inward' : 'outward', isCircle: false },
-  } as const satisfies Record<string, SectionForm>;
+  const bulges = bulgeOf(shape, index);
+  const arc = arcOf(shape, index);
+  const bent = (degrees: number) =>
+    reshaped(shape, index, {
+      kind: 'round',
+      bend: bulges === 'inward' ? -degrees : degrees,
+    });
   return (
     <>
-      <Choice<keyof typeof forms>
+      <Choice
         label="Line"
-        value={shown === 'free' ? null : shown}
+        value={curve.kind}
         options={[
           { value: 'straight', label: 'Straight' },
           { value: 'round', label: 'Arc' },
-          { value: 'oval', label: 'Oval', isDisabled: !isOvalPossible },
+          {
+            value: 'oval',
+            label: 'Oval',
+            isDisabled: curve.kind !== 'oval' && !canBeOval(shape, index),
+          },
+          { value: 'free', label: 'Free' },
         ]}
-        onChange={(kind) => commit(setForm(shape, index, forms[kind]))}
+        onChange={(kind) => commit(setCurve(shape, index, kind))}
         hint={
-          form.kind === 'free'
-            ? 'It is a free curve now. Drag its two square handles to bend it.'
-            : 'Drag one of its two square handles to make it a free curve.'
+          curve.kind === 'free'
+            ? 'Drag its two square handles to bend it.'
+            : arc?.isOwn === false
+              ? 'Its bend follows from the line that it runs on from.'
+              : undefined
         }
       />
-      {bulges && (
+      {bulges && arc?.isOwn !== false && (
         <Choice
           label="Bulges"
           value={bulges}
@@ -329,28 +390,26 @@ function SectionFields({ shape, index, onCommit, onPreview, onSelect }: FieldsPr
             { value: 'outward', label: 'Outward' },
             { value: 'inward', label: 'Inward' },
           ]}
-          onChange={(value) => {
-            const next: SectionForm =
-              form.kind === 'round'
-                ? { kind: 'round', bend: Math.abs(form.bend) * (value === 'outward' ? 1 : -1) }
-                : { kind: 'oval', bulges: value, isCircle: false };
-            commit(setForm(shape, index, next));
-          }}
+          onChange={(value) =>
+            commit(
+              reshaped(
+                shape,
+                index,
+                arc ? { kind: 'round', bend: -arc.bend } : { kind: 'oval', bulges: value },
+              ),
+            )
+          }
         />
       )}
-      {form.kind === 'round' && (
+      {arc?.isOwn && (
         <RangeField
           label="Bend at each end"
-          value={Math.abs(form.bend)}
+          value={Math.abs(arc.bend)}
           suffix="°"
           min={SMALLEST_BEND}
           max={LARGEST_BEND}
-          onPreview={(degrees) =>
-            onPreview(setForm(shape, index, { ...form, bend: Math.sign(form.bend) * degrees }))
-          }
-          onCommit={(degrees, joins) =>
-            commit(setForm(shape, index, { ...form, bend: Math.sign(form.bend) * degrees }), joins)
-          }
+          onPreview={(degrees) => onPreview(bent(degrees))}
+          onCommit={(degrees, joins) => commit(bent(degrees), joins)}
         />
       )}
       <DistanceField shape={shape} segment={index} label="Distance" onCommit={commit} />
@@ -378,8 +437,8 @@ interface DistanceFieldProps {
 function DistanceField({ shape, segment, label, onCommit }: DistanceFieldProps) {
   const [{ unit }] = usePreferences();
   const { placement } = shape.segments[segment];
-  const { curve, fabricMm } = sketchOf(shape)[segment];
-  const rise = curve[3].z - curve[0].z;
+  const { fabricMm } = sketchOf(shape)[segment];
+  const rise = riseOf(shape, segment);
   const isFabric = placement.kind === 'fabricLength';
   return (
     <LengthField
@@ -416,13 +475,10 @@ interface HandleFieldsProps {
 
 function HandleFields({ shape, index, side, onCommit }: HandleFieldsProps) {
   const [{ unit }] = usePreferences();
-  const { curve } = sketchOf(shape)[side === 'in' ? index - 1 : index];
-  const [from, to, sign] = side === 'in' ? [curve[3], curve[2], -1] : [curve[0], curve[1], 1];
-  const [dr, dz] = [sign * (to.r - from.r), sign * (to.z - from.z)];
-  const angle = normalAngle(
-    handleOf(nodesOf(shape)[index], side)?.angle ?? (Math.atan2(dr, dz) * 180) / Math.PI,
-  );
-  const length = Math.hypot(dr, dz);
+  const drawn = drawnHandle(shape, index, side);
+  if (drawn === null) return null;
+  const { from, angle, length } = drawn;
+  const sign = side === 'in' ? -1 : 1;
   const set = (degrees: number, mm: number, joins?: string) => {
     const radians = (degrees * Math.PI) / 180;
     const end = {

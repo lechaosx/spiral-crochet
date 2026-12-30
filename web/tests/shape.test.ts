@@ -1,23 +1,25 @@
-import { type Design, generate } from '@spiral-crochet/core';
+import { type Design, directionsOf, generate, parseDesign, partNames } from '@spiral-crochet/core';
 import { describe, expect, it } from 'vitest';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import {
   addNode,
+  arcOf,
+  drawnHandle,
   measurePlacement,
   moveHandle,
   moveNode,
   moveSection,
   removeNode,
+  reshaped,
   resizeNode,
-  setForm,
-  setJoint,
+  setCurve,
+  setJoin,
   setOffset,
   setSection,
   setSectionEverywhere,
   spaceNodes,
 } from '../src/shape/edits.ts';
-import { nodesOf, positionsOf, type Shape, sketchOf } from '../src/shape/nodes.ts';
-import { formOf } from '../src/shape/sections.ts';
+import { nodesOf, positionsOf, type Shape, sketchOf, withSegment } from '../src/shape/nodes.ts';
 import { isMirrorSymmetric } from '../src/shape/view.ts';
 
 const designOf = (id: string): Design => {
@@ -30,6 +32,49 @@ const HAT = shapeOf('mushroom-hat');
 
 const close = (a: { r: number; z: number }, b: { r: number; z: number }) =>
   Math.hypot(a.r - b.r, a.z - b.z);
+
+/** The furthest that a place on one shape is from the other. */
+function largestMove(before: Shape, after: Shape): number {
+  const places = (shape: Shape) =>
+    sketchOf(shape).flatMap(({ rows }) => rows.map(({ radius, z }) => ({ r: radius, z })));
+  const others = places(after);
+  return Math.max(...places(before).map((at) => Math.min(...others.map((to) => close(at, to)))));
+}
+
+const kindsOf = (shape: Shape) => shape.segments.map(({ curve }) => curve.kind);
+const joinsOf = (shape: Shape) => sketchOf(shape).map(({ join }) => join);
+
+/** Direction in which a side arrives at a point, or leaves it. */
+const directionAt = (shape: Shape, index: number, side: 'in' | 'out') =>
+  directionsOf(sketchOf(shape)[side === 'in' ? index - 1 : index].curve)[side];
+
+/** Repeatable numbers, evenly spread between two limits. */
+function randomFrom(seed: number) {
+  let state = seed;
+  return (from: number, to: number) => {
+    state = (state * 48271 + 11) % 2147483647;
+    return from + ((to - from) * state) / 2147483647;
+  };
+}
+
+/** How far places on the arcs of a shape are off the circles through their ends and middles. */
+function offCircle(shape: Shape): number {
+  const errors = sketchOf(shape).flatMap(({ curve, rows }, segment) => {
+    if (shape.segments[segment].curve.kind !== 'round') return [];
+    const chord = close(curve[0], curve[curve.length - 1]);
+    const places = rows.map(({ radius, z }) => ({ x: radius, y: z }));
+    const [a, b, c] = [places[0], places[places.length >> 1], places[places.length - 1]];
+    const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
+    // Without any bend it is a straight line.
+    if (Math.abs(d) < 1e-3 * chord ** 2) return [];
+    const q = (p: typeof a) => p.x ** 2 + p.y ** 2;
+    const x = (q(a) * (b.y - c.y) + q(b) * (c.y - a.y) + q(c) * (a.y - b.y)) / d;
+    const y = (q(a) * (c.x - b.x) + q(b) * (a.x - c.x) + q(c) * (b.x - a.x)) / d;
+    const circle = Math.hypot(a.x - x, a.y - y);
+    return places.map((p) => Math.abs(Math.hypot(p.x - x, p.y - y) / circle - 1));
+  });
+  return Math.max(0, ...errors);
+}
 
 function expectSamePlaces(actual: Shape, expected: Shape, except: readonly number[] = []) {
   const wanted = positionsOf(expected);
@@ -74,26 +119,38 @@ describe('moving a point', () => {
     expect(positionsOf(moved)[0]).toEqual({ r: 10, z: 0 });
   });
 
-  it('keeps straight sides straight and smooth points smooth', () => {
-    const roundHat = shapeOf('round-hat');
-    const moved = moveNode(roundHat, 1, { r: 70, z: 110 });
-    expect(formOf(moved, 1).kind).toBe('straight');
+  it('keeps what the sides are and turns a dome with the wall that it runs into', () => {
+    const moved = moveNode(shapeOf('round-hat'), 1, { r: 70, z: 110 });
+    expect(kindsOf(moved)).toEqual(['oval', 'straight']);
     const slant = (Math.atan2(85 - 70, 165 - 110) * 180) / Math.PI;
-    expect(nodesOf(moved)[1].tangent).toMatchObject({
-      kind: 'tangent',
-      angle: expect.closeTo(slant, 6),
-    });
+    expect(directionAt(moved, 1, 'in')).toBeCloseTo(slant, 6);
+    expect(directionAt(moved, 1, 'out')).toBeCloseTo(slant, 6);
+  });
+
+  it('draws a corner where a smooth join is out of reach, and joins again once it is not', () => {
+    const roundHat = shapeOf('round-hat');
+    // The wall runs outward at a flatter angle than an oval could end in.
+    const spread = moveNode(roundHat, 2, { r: 300, z: 90 });
+    expect(joinsOf(spread)[0]).toBe('corner');
+    expect(kindsOf(spread)).toEqual(['oval', 'straight']);
+    const back = moveNode(spread, 2, { r: 85, z: 165 });
+    expect(joinsOf(back)[0]).toBe('smooth');
+    expectSamePlaces(back, roundHat);
+  });
+
+  it('bends both halves of a straight side', () => {
     const split = addNode(shapeOf('cone'), 0, 0.5);
     const bent = moveNode(split, 1, { r: 60, z: 90 });
-    expect([formOf(bent, 0).kind, formOf(bent, 1).kind]).toEqual(['straight', 'straight']);
-    expect(nodesOf(bent)[1].tangent.kind).toBe('corner');
+    expect(kindsOf(bent)).toEqual(['straight', 'straight']);
+    expect(joinsOf(bent)[0]).toBe('corner');
   });
 
   it('keeps a quarter oval at right angles', () => {
     const wider = moveNode(shapeOf('ball'), 1, { r: 70, z: 40 });
-    expect(formOf(wider, 0)).toMatchObject({ kind: 'oval', bulges: 'outward' });
-    expect(formOf(wider, 1)).toMatchObject({ kind: 'oval', bulges: 'outward' });
-    expect(nodesOf(wider)[1].tangent.kind).toBe('tangent');
+    expect(kindsOf(wider)).toEqual(['oval', 'oval']);
+    expect(directionAt(wider, 0, 'out')).toBeCloseTo(90, 6);
+    expect(directionAt(wider, 1, 'in')).toBeCloseTo(0, 6);
+    expect(directionAt(wider, 2, 'in')).toBeCloseTo(-90, 6);
   });
 
   it('widens a wall as a whole', () => {
@@ -101,8 +158,7 @@ describe('moving a point', () => {
     const wider = moveSection(roundHat, 1, { r: 10, z: -5 });
     expect(positionsOf(wider).map(({ r }) => Math.round(r))).toEqual([0, 95, 95]);
     expect(positionsOf(wider).map(({ z }) => Math.round(z))).toEqual([0, 80, 160]);
-    expect(formOf(wider, 0)).toMatchObject({ kind: 'oval', bulges: 'outward' });
-    expect(formOf(wider, 1).kind).toBe('straight');
+    expect(kindsOf(wider)).toEqual(['oval', 'straight']);
   });
 
   it('does not go past the centre line', () => {
@@ -124,7 +180,7 @@ describe('typing sizes', () => {
     const wider = resizeNode(shapeOf('ball'), 1, 400);
     expect(positionsOf(wider)[1].r * 2 * Math.PI).toBeCloseTo(400, 9);
     expect(positionsOf(wider)[2].z).toBeCloseTo(100, 9);
-    expect(formOf(wider, 0)).toMatchObject({ kind: 'oval' });
+    expect(kindsOf(wider)).toEqual(['oval', 'oval']);
   });
 
   it('states a distance as fabric length or height without moving anything', () => {
@@ -135,45 +191,80 @@ describe('typing sizes', () => {
   });
 });
 
-describe('forms of a section', () => {
-  const cone = shapeOf('cone');
+describe('the kind of a side', () => {
+  const round = reshaped(shapeOf('cone'), 0, { kind: 'round', bend: 40 });
 
-  it.each([
-    { kind: 'round', bend: 30 },
-    { kind: 'round', bend: -20 },
-    { kind: 'oval', bulges: 'outward', isCircle: false },
-    { kind: 'oval', bulges: 'inward', isCircle: false },
-  ] as const)('are recognised after being chosen: %o', (form) => {
-    const formed = setForm(cone, 0, form);
-    const found = formOf(formed, 0);
-    expect(found).toMatchObject(form.kind === 'round' ? { kind: 'round' } : form);
-    if (found.kind === 'round' && form.kind === 'round')
-      expect(found.bend).toBeCloseTo(form.bend, 6);
-    expect(formOf(setForm(formed, 0, { kind: 'straight' }), 0).kind).toBe('straight');
-  });
-
-  it('puts every row of an arc on one circle', () => {
-    const formed = setForm(cone, 0, { kind: 'round', bend: 40 });
-    const { rows } = sketchOf(formed)[0];
-    const at = (i: number) => ({ x: rows[i].radius, y: rows[i].z });
-    const [a, b, c] = [at(0), at(16), at(32)];
-    // Centre of the circle through three points.
-    const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
-    const q = (p: typeof a) => p.x ** 2 + p.y ** 2;
-    const x = (q(a) * (b.y - c.y) + q(b) * (c.y - a.y) + q(c) * (a.y - b.y)) / d;
-    const y = (q(a) * (c.x - b.x) + q(b) * (a.x - c.x) + q(c) * (b.x - a.x)) / d;
-    const radius = Math.hypot(a.x - x, a.y - y);
-    for (let i = 0; i <= 32; i++) {
-      expect(Math.hypot(at(i).x - x, at(i).y - y) / radius).toBeCloseTo(1, 3);
+  it.each(['straight', 'round', 'oval', 'free'] as const)('stays %s in any edit', (kind) => {
+    const pick = randomFrom(kind.length);
+    for (let run = 0; run < 40; run++) {
+      const { shape } = STARTING_SHAPES[run % STARTING_SHAPES.length].content.design;
+      const segment = Math.floor(pick(0, shape.segments.length));
+      let edited = setCurve(shape, segment, kind);
+      const kinds = kindsOf(edited);
+      const joins = nodesOf(edited).map(({ join }) => join);
+      for (let step = 0; step < 10; step++) {
+        const index = Math.floor(pick(0, shape.segments.length + 1));
+        const section = Math.floor(pick(0, shape.segments.length));
+        const at = positionsOf(edited)[index];
+        const edits = [
+          () => moveNode(edited, index, { r: at.r + pick(-60, 60), z: at.z + pick(-60, 60) }),
+          () => moveSection(edited, section, { r: pick(-40, 40), z: pick(-40, 40) }),
+          () => resizeNode(edited, index, pick(0, 900)),
+          () => spaceNodes(edited, section, pick(5, 200)),
+          () => measurePlacement(edited, section, step % 2 === 0 ? 'rise' : 'fabricLength'),
+        ];
+        edited = edits[Math.floor(pick(0, edits.length))]();
+      }
+      expect(kindsOf(edited)).toEqual(kinds);
+      expect(nodesOf(edited).map(({ join }) => join)).toEqual(joins);
+      expect(offCircle(edited)).toBeLessThan(4e-3);
     }
   });
 
+  it('changes nothing else when it is chosen', () => {
+    for (const kind of ['straight', 'round', 'oval', 'free'] as const) {
+      const vase = shapeOf('vase');
+      const chosen = setCurve(vase, 1, kind);
+      expect(kindsOf(chosen)).toEqual(kindsOf(vase).with(1, kind));
+      expectSamePlaces(chosen, vase);
+    }
+  });
+
+  it('keeps the curve of a side that is set free', () => {
+    for (const shape of [round, shapeOf('ball'), shapeOf('round-hat')]) {
+      const free = setCurve(shape, 0, 'free');
+      sketchOf(free)[0].rows.forEach(({ radius, z }, i) => {
+        const row = sketchOf(shape)[0].rows[i];
+        expect(close({ r: radius, z }, { r: row.radius, z: row.z })).toBeLessThan(1e-6);
+      });
+    }
+  });
+
+  it('says whether an arc has a bend of its own', () => {
+    expect(arcOf(round, 0)).toEqual({ bend: expect.closeTo(40, 6), isOwn: true });
+    const dome = setCurve(shapeOf('round-hat'), 0, 'round');
+    expect(arcOf(dome, 0)).toEqual({ bend: expect.closeTo(45, 6), isOwn: false });
+  });
+});
+
+describe('joining two sides', () => {
   it('continues a straight wall without a corner', () => {
-    const joined = setJoint(shapeOf('basket'), 1, 'smooth');
-    const hat = setForm(shapeOf('round-hat'), 0, { kind: 'round', bend: 10 });
-    expect(nodesOf(joined)[1].tangent.kind).toBe('tangent');
-    expect(formOf(hat, 1).kind).toBe('straight');
-    expect(nodesOf(hat)[1].tangent).toMatchObject({ kind: 'tangent', angle: 0 });
+    const free = setCurve(shapeOf('basket'), 0, 'free');
+    expect(joinsOf(free)[0]).toBe('corner');
+    const joined = setJoin(free, 1, 'smooth');
+    expect(joinsOf(joined)[0]).toBe('smooth');
+    expect(directionAt(joined, 1, 'in')).toBeCloseTo(directionAt(free, 1, 'out'), 6);
+  });
+
+  it('leaves the curves as they are when a point becomes a corner', () => {
+    const { shape } = designOf('vase');
+    const cornered = setJoin(shape, 3, 'corner');
+    expect(joinsOf(cornered)[2]).toBe('corner');
+    for (const side of ['in', 'out'] as const) {
+      expect(directionAt(cornered, 3, side)).toBeCloseTo(directionAt(shape, 3, side), 6);
+    }
+    const bent = moveHandle(cornered, 3, 'out', { r: 60, z: 150 });
+    expect(directionAt(bent, 3, 'in')).toBeCloseTo(directionAt(shape, 3, 'in'), 6);
   });
 });
 
@@ -182,26 +273,26 @@ describe('bending with a handle', () => {
     const vase = shapeOf('vase');
     const [, , , neck] = positionsOf(vase);
     const bent = moveHandle(vase, 3, 'out', { r: neck.r + 10, z: neck.z + 10 });
-    expect(nodesOf(bent)[3].tangent).toMatchObject({ kind: 'tangent', angle: 45 });
+    expect(directionAt(bent, 3, 'in')).toBeCloseTo(45, 6);
+    expect(directionAt(bent, 3, 'out')).toBeCloseTo(45, 6);
     expectSamePlaces(bent, vase);
   });
 
   it('stays in line with a straight wall next to it', () => {
-    const roundHat = shapeOf('round-hat');
-    const [, edge] = positionsOf(roundHat);
-    const bent = moveHandle(roundHat, 1, 'in', { r: edge.r + 30, z: edge.z - 30 });
-    expect(formOf(bent, 1).kind).toBe('straight');
-    expect(sketchOf(bent)[0].curve[2].r).toBeCloseTo(edge.r, 6);
-    expect(sketchOf(bent)[0].curve[2].z).toBeCloseTo(edge.z - 30, 6);
+    const free = setCurve(shapeOf('round-hat'), 0, 'free');
+    const [, edge] = positionsOf(free);
+    const bent = moveHandle(free, 1, 'in', { r: edge.r + 30, z: edge.z - 30 });
+    expect(kindsOf(bent)).toEqual(['free', 'straight']);
+    expect(drawnHandle(bent, 1, 'in')!.to).toEqual({
+      r: expect.closeTo(edge.r, 6),
+      z: expect.closeTo(edge.z - 30, 6),
+    });
   });
 
-  it('makes a corner of a point in the middle of a straight side', () => {
-    const split = addNode(shapeOf('cone'), 0, 0.5);
-    const [, middle] = positionsOf(split);
-    const bent = moveHandle(split, 1, 'out', { r: middle.r + 30, z: middle.z + 20 });
-    expect(nodesOf(bent)[1].tangent.kind).toBe('corner');
-    expect(formOf(bent, 0).kind).toBe('straight');
-    expect(formOf(bent, 1).kind).toBe('free');
+  it('is for free sides alone', () => {
+    const cone = shapeOf('cone');
+    expect(drawnHandle(cone, 0, 'out')).toBeNull();
+    expect(moveHandle(cone, 0, 'out', { r: 30, z: 20 })).toBe(cone);
   });
 });
 
@@ -225,11 +316,84 @@ describe('adding and removing points', () => {
     });
   });
 
+  it('adds no point beyond the centre line', () => {
+    const free = setCurve(shapeOf('cone'), 0, 'free');
+    const crossing = moveHandle(free, 0, 'out', { r: -200, z: 60 });
+    expect(Math.min(...sketchOf(crossing)[0].rows.map(({ radius }) => radius))).toBeLessThan(-10);
+    const design = { ...designOf('cone'), shape: addNode(crossing, 0, 0.3) };
+    expect(parseDesign(design)).toEqual({ ok: true, design });
+  });
+
+  /** A dome that cannot turn as far as the wall behind it leans in. */
+  const tooSteep = (kind: 'round' | 'oval') => {
+    const hat = setCurve(shapeOf('round-hat'), 0, kind);
+    const [, , end] = positionsOf(hat);
+    const leaning = moveNode(hat, 2, { r: 5, z: end.z - 78 });
+    expect(joinsOf(leaning)[0]).toBe('corner');
+    return leaning;
+  };
+
+  it.each(['round', 'oval'] as const)('keeps a %s side whose join is out of reach', (kind) => {
+    const leaning = tooSteep(kind);
+    expect(largestMove(leaning, addNode(leaning, 0, 0.5))).toBeLessThan(1);
+    if (kind === 'round') {
+      expect(largestMove(leaning, setJoin(leaning, 1, 'corner'))).toBeLessThan(1e-6);
+    }
+  });
+
+  it.each(['round', 'oval'] as const)(
+    'leaves a %s side at its limit when the wall that it cannot follow is split',
+    (kind) => {
+      const leaning = tooSteep(kind);
+      const split = addNode(leaning, 1, 0.5);
+      expect(largestMove(leaning, split)).toBeLessThan(1e-6);
+      expect(nodesOf(split)[1].join).toBe('smooth');
+    },
+  );
+
+  it('leaves the sides beyond as they are when a point is removed', () => {
+    // Free sides that meet halfway between their handles.
+    const bent = [0, 1, 2].reduce(
+      (shape, segment) =>
+        withSegment(shape, segment, {
+          curve: {
+            kind: 'free',
+            out: { angle: 20 + 30 * segment, reach: 0.4 },
+            in: { angle: -30 - 20 * segment, reach: 0.4 },
+          },
+        }),
+      shapeOf('vase'),
+    );
+    const shape = setJoin(bent, 1, 'smooth');
+    const removed = removeNode(shape, 2);
+    sketchOf(removed)[0].rows.forEach(({ radius, z }, i) => {
+      const row = sketchOf(shape)[0].rows[i];
+      expect(close({ r: radius, z }, { r: row.radius, z: row.z })).toBeLessThan(1e-6);
+    });
+  });
+
   it('puts a removed point back in line', () => {
     const cone = shapeOf('cone');
     const back = removeNode(addNode(cone, 0, 0.5), 1);
     expectSamePlaces(back, cone);
-    expect(formOf(back, 0).kind).toBe('straight');
+    expect(kindsOf(back)).toEqual(['straight']);
+  });
+
+  it('makes two arcs of one circle from an arc, and one from two', () => {
+    const arc = reshaped(shapeOf('cone'), 0, { kind: 'round', bend: 40 });
+    const split = addNode(arc, 0, 0.3);
+    expect(kindsOf(split)).toEqual(['round', 'round']);
+    expect(joinsOf(split)[0]).toBe('smooth');
+    const back = removeNode(split, 1);
+    expect(back.segments[0].curve).toEqual({ kind: 'round', bend: expect.closeTo(40, 6) });
+    expectSamePlaces(back, arc);
+  });
+
+  it('keeps the names of the parts', () => {
+    const vase = shapeOf('vase');
+    const split = addNode(vase, 1, 0.5);
+    expect(partNames(split)).toEqual(['Bottom', 'Belly', 'Part 3', 'Neck', 'Rim']);
+    expect(partNames(removeNode(split, 2))).toEqual(partNames(vase));
   });
 
   it('can remove the first and the last point', () => {

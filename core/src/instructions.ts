@@ -1,9 +1,12 @@
-import type { Pattern } from './pattern.ts';
+import type { Pattern, Start } from './pattern.ts';
 import { RECOUNT } from './progress.ts';
 import { PLAIN } from './stitches.ts';
 
 export type Instruction =
-  | { readonly kind: 'ring'; readonly count: number }
+  /** Chains to be joined into a ring. The first round is worked into them. */
+  | { readonly kind: 'chain'; readonly count: number }
+  /** The stitches of the first round. */
+  | { readonly kind: 'ring'; readonly count: number; readonly start: Start }
   /** The same operation repeated. */
   | {
       readonly kind: 'run';
@@ -19,8 +22,9 @@ export type Instruction =
   | { readonly kind: 'draw-closed'; readonly stitches: number };
 
 export function toInstructions(pattern: Pattern): Instruction[] {
-  const { operations, stitches, ringStitches, taperStitches, end } = pattern;
-  const instructions: Instruction[] = [{ kind: 'ring', count: ringStitches }];
+  const { start, operations, stitches, ringStitches, taperStitches, end } = pattern;
+  const instructions: Instruction[] = [{ kind: 'ring', count: ringStitches, start }];
+  if (start === 'chain') instructions.unshift({ kind: 'chain', count: ringStitches });
   // The taper starts with a whole operation, which an increase can put a stitch late.
   const untapered = stitches.length - taperStitches;
   const taper = operations.findIndex(({ firstChild }) => firstChild >= untapered);
@@ -41,8 +45,12 @@ export function toInstructions(pattern: Pattern): Instruction[] {
 /** `stitch` is the abbreviation of the stitch that the piece is worked in. */
 export function formatInstruction(instruction: Instruction, stitch: string): string {
   switch (instruction.kind) {
+    case 'chain':
+      return `Chain ${instruction.count} and join them into a ring without twisting`;
     case 'ring':
-      return `Magic ring: ${instruction.count} ${stitch}`;
+      return instruction.start === 'chain'
+        ? `${instruction.count} ${stitch}, one in each chain`
+        : `Magic ring: ${instruction.count} ${stitch}`;
     case 'run': {
       const name = instruction.code === PLAIN.code ? stitch : instruction.code;
       return instruction.count === 1 ? name : `${instruction.count} ${name}`;

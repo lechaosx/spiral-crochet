@@ -1,5 +1,5 @@
-import type { Design, Diagnostic } from '@spiral-crochet/core';
-import { sizeOf, spaceNodes } from '../shape/edits.ts';
+import { type Design, type Diagnostic, joinObstacle } from '@spiral-crochet/core';
+import { drawnHandle, isSmooth, spaceNodes } from '../shape/edits.ts';
 import { nodesOf, type Shape, sketchOf } from '../shape/nodes.ts';
 import { isRoundOutline } from '../shape/view.ts';
 import { formatLength, roundUp, type Unit } from '../units.ts';
@@ -67,12 +67,11 @@ function lookAt(stretch: Finding['stretch'], shape: Shape, reach = 0) {
     ),
     withExtraFabric: around.filter(({ node }) => node.fullness > 0).map(({ index }) => index),
     // Curvature is looked at from just beside a node.
-    smooth: near
+    withHandles: near
       .filter(
-        ({ node, index }) =>
-          index > 0 &&
-          index < nodes.length - 1 &&
-          node.tangent.kind === 'tangent' &&
+        ({ index }) =>
+          isSmooth(shape, index) &&
+          (['in', 'out'] as const).some((side) => drawnHandle(shape, index, side) !== null) &&
           index > from - 0.03 &&
           index < to + 0.03,
       )
@@ -118,16 +117,6 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
           },
         }),
       };
-    case 'open-start': {
-      const across = length(sizeOf(shape, 0) / Math.PI);
-      const closed = length((3 * gauge.stitchWidth) / Math.PI);
-      return {
-        weight: 'change',
-        title: 'The start will close up',
-        what: `Point 1 is drawn ${across} across, but the work starts with a magic ring, which pulls closed. ${count(diagnostic.stitches)} bunch up there instead of leaving an opening.`,
-        help: `Make point 1 about ${closed} across. For a wide, flat bottom, add a point after it. Only the last point can stay open.`,
-      };
-    }
     case 'shaping-too-fast': {
       const { direction, stitches, radiusMm } = diagnostic;
       const isWidening = direction === 'increase';
@@ -230,10 +219,10 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
       };
     }
     case 'tight-curvature': {
-      const { isRound, isShifted, isTwisted, smooth } = lookAt(stretch, shape);
+      const { isRound, isShifted, isTwisted, withHandles } = lookAt(stretch, shape);
       const alongColumn =
-        smooth.length > 0
-          ? `Pull the square handles at ${namePoints(smooth)} further out. If you want an edge there, choose “With a corner” and make the lines beside it straight.`
+        withHandles.length > 0
+          ? `Pull the square handles at ${namePoints(withHandles)} further out. If you want an edge there, choose “With a corner” and make the lines beside it straight.`
           : `Let it ${isShifted ? 'shift sideways' : isTwisted ? 'twist' : 'bend'} over a longer distance.`;
       return {
         weight: 'change',
@@ -250,7 +239,10 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
         weight: 'note',
         title: 'The edge will be soft',
         what: `The fabric turns by ${Math.round(diagnostic.degrees)}° at point ${diagnostic.node + 1}. Crochet rounds such an edge off a little.`,
-        help: 'If you want no edge at all, make the point smooth.',
+        help:
+          joinObstacle({ shape }, diagnostic.node, 'smooth') === null
+            ? 'If you want no edge at all, make the point smooth.'
+            : 'If you want no edge at all, make a line beside the point a free curve, and the point smooth.',
       };
     case 'layers-touch': {
       const { subject, remedies } = describeLayers(diagnostic.distances);

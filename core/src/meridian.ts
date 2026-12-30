@@ -1,71 +1,20 @@
-import type { Design, DesignNode } from './design.ts';
+import type { Design, DesignNode, Join } from './design.ts';
 import { integratePanel } from './numerics.ts';
 import { MINIMUM_LIVE } from './pattern.ts';
-
-/** A point of the meridian: `r` is the row's circumference over 2 pi, `z` its height on the axis. */
-export interface MeridianPoint {
-  readonly r: number;
-  readonly z: number;
-}
-
-/** Control points of a cubic Bezier segment. */
-export type Curve = readonly [MeridianPoint, MeridianPoint, MeridianPoint, MeridianPoint];
-
-export interface CurveSample extends MeridianPoint {
-  readonly dr: number;
-  readonly dz: number;
-}
-
-export function sampleCurve([a, b, c, d]: Curve, u: number): CurveSample {
-  const v = 1 - u;
-  const wa = v * v * v;
-  const wb = 3 * v * v * u;
-  const wc = 3 * v * u * u;
-  const wd = u * u * u;
-  return {
-    r: wa * a.r + wb * b.r + wc * c.r + wd * d.r,
-    z: wa * a.z + wb * b.z + wc * c.z + wd * d.z,
-    dr: 3 * (v * v * (b.r - a.r) + 2 * v * u * (c.r - b.r) + u * u * (d.r - c.r)),
-    dz: 3 * (v * v * (b.z - a.z) + 2 * v * u * (c.z - b.z) + u * u * (d.z - c.z)),
-  };
-}
-
-/** Length of the curve's derivative by its parameter. */
-export function curveSpeed([a, b, c, d]: Curve, u: number): number {
-  const v = 1 - u;
-  const wa = 3 * v * v;
-  const wb = 6 * v * u;
-  const wc = 3 * u * u;
-  const dr = wa * (b.r - a.r) + wb * (c.r - b.r) + wc * (d.r - c.r);
-  const dz = wa * (b.z - a.z) + wb * (c.z - b.z) + wc * (d.z - c.z);
-  return Math.sqrt(dr * dr + dz * dz);
-}
+import {
+  type Curve,
+  curvatureAt,
+  curveSpeed,
+  directionsOf,
+  drawSide,
+  type Ends,
+  halfway,
+  sampleCurve,
+  turn,
+} from './sides.ts';
 
 export const nodeRadius = ({ size }: DesignNode): number =>
   size.kind === 'radius' ? size.mm : size.mm / (2 * Math.PI);
-
-/** Direction of the curve as it leaves (`out`) or reaches (`in`) a node; null where it is straight. */
-function handleOf({ tangent }: DesignNode, side: 'in' | 'out') {
-  if (tangent.kind === 'corner') return tangent[side];
-  return { angle: tangent.angle, reach: side === 'in' ? tangent.inReach : tangent.outReach };
-}
-
-function connect(from: DesignNode, to: DesignNode, a: MeridianPoint, d: MeridianPoint): Curve {
-  const chord = Math.hypot(d.r - a.r, d.z - a.z);
-  const control = (
-    origin: MeridianPoint,
-    handle: { angle: number; reach: number } | null,
-    sign: 1 | -1,
-  ): MeridianPoint => {
-    if (handle === null) {
-      return { r: origin.r + (sign * (d.r - a.r)) / 3, z: origin.z + (sign * (d.z - a.z)) / 3 };
-    }
-    const angle = (handle.angle * Math.PI) / 180;
-    const extent = sign * handle.reach * chord;
-    return { r: origin.r + extent * Math.sin(angle), z: origin.z + extent * Math.cos(angle) };
-  };
-  return [a, control(a, handleOf(from, 'out'), 1), control(d, handleOf(to, 'in'), -1), d];
-}
 
 /** Integral of a density, by the curve's parameter, over its length. */
 function integrateCurve(curve: Curve, density: (u: number) => number): number {
@@ -152,6 +101,127 @@ export interface LaidCurve {
   readonly length: number;
   /** Whether the curve cannot be made as short as asked. It is then as short as it gets. */
   readonly isShortest: boolean;
+  /** How the side meets the next one. That is less than the design asks where the two cannot. */
+  readonly join: Join;
+}
+
+type LaidSide = Omit<LaidCurve, 'join'>;
+
+/** Directions that differ by less than this many degrees are one. */
+const SAME_DIRECTION = 0.01;
+
+const meetsSmoothly = (before: LaidSide, after: LaidSide): boolean =>
+  Math.abs(turn(directionsOf(before.curve).in, directionsOf(after.curve).out)) < SAME_DIRECTION;
+
+/** The gentler of two bends to the same side, and none between bends to opposite sides. */
+const gentler = (a: number, b: number): number =>
+  a * b <= 0 ? 0 : Math.sign(a) * Math.min(Math.abs(a), Math.abs(b));
+
+/**
+ * Draws the sides so that they meet the way the design asks. What a side leaves open gives way, in
+ * this order:
+ *
+ * - A straight side leaves nothing open. It runs from node to node.
+ * - An arc leaves its bend open, so it can follow one neighbour. Next to a straight side it follows
+ *   that, and arcs next to it follow in turn. Without one, it follows an oval, or keeps its own bend.
+ *   Of two such neighbours it follows the one before.
+ * - The ends of an oval turn towards straight sides, arcs and the oval before.
+ * - A free side follows all others. Two of them share the direction halfway between their handles, and
+ *   the gentler of their curvatures.
+ *
+ * Arcs and ovals only turn so far. A join that takes more is drawn as less, at a corner that opens
+ * from there. Who follows whom depends on kinds and joins alone, never on where the nodes are:
+ * otherwise sides would jump while a node is moved.
+ */
+function joinSides(
+  { tip, segments }: Design['shape'],
+  lay: (segment: number, ends: Ends) => LaidSide,
+): readonly LaidCurve[] {
+  const joins = [tip, ...segments.map(({ to }) => to)].map(({ join }) => join);
+  const kindOf = (segment: number) => segments[segment]?.curve.kind;
+  const own = segments.map((_, i) => lay(i, {}));
+  const sides = [...own];
+  const isSettled = segments.map((_, i) => kindOf(i) === 'straight');
+
+  /** Turns the ends of a side as asked. Returns whether anything was asked. */
+  const settle = (segment: number, asked: Ends): boolean => {
+    if (asked.out === undefined && asked.in === undefined) return false;
+    const now = directionsOf(own[segment].curve);
+    const isSame = (a: number | undefined, b: number) =>
+      a === undefined || Math.abs(turn(a, b)) < 1e-9;
+    const isAsIs = isSame(asked.out, now.out) && isSame(asked.in, now.in);
+    sides[segment] = isAsIs ? own[segment] : lay(segment, asked);
+    return true;
+  };
+  /** The directions in which the neighbours that count meet a side, where it is to be smooth. */
+  const askedOf = (segment: number, counts: (neighbour: number) => boolean): Ends => {
+    const isAsked = (neighbour: number, node: number) =>
+      sides[neighbour] !== undefined && joins[node] !== 'corner' && counts(neighbour);
+    const [before, after] = [segment - 1, segment + 1];
+    return {
+      out: isAsked(before, segment) ? directionsOf(sides[before].curve).in : undefined,
+      in: isAsked(after, after) ? directionsOf(sides[after].curve).out : undefined,
+    };
+  };
+
+  const settled = (segment: number) => isSettled[segment];
+  const all = segments.map((_, i) => i);
+  const arcs = all.filter((i) => kindOf(i) === 'round');
+  for (const i of [...arcs, ...arcs.toReversed()]) {
+    if (!isSettled[i]) isSettled[i] = settle(i, askedOf(i, settled));
+  }
+  for (const i of arcs) {
+    if (isSettled[i]) continue;
+    settle(
+      i,
+      askedOf(i, (side) => isSettled[side] || kindOf(side) === 'oval'),
+    );
+    isSettled[i] = true;
+  }
+  for (const i of all.filter((i) => kindOf(i) === 'oval')) {
+    settle(i, askedOf(i, settled));
+    isSettled[i] = true;
+  }
+
+  const isFree = (segment: number) => kindOf(segment) === 'free';
+  const free = all.filter(isFree);
+  /** The direction in which two free sides pass a node. */
+  const between = (node: number) =>
+    halfway(directionsOf(own[node - 1].curve).in, directionsOf(own[node].curve).out);
+  const askedOfFree = free.map((i) => {
+    const { out, in: arriving } = askedOf(i, () => true);
+    return {
+      out: out !== undefined && isFree(i - 1) ? between(i) : out,
+      in: arriving !== undefined && isFree(i + 1) ? between(i + 1) : arriving,
+    };
+  });
+  free.forEach((i, k) => {
+    settle(i, askedOfFree[k]);
+  });
+
+  const directed = [...sides];
+  const curvatureOf = (node: number): number | undefined => {
+    const [before, after] = [directed[node - 1], directed[node]];
+    if (joins[node] !== 'extra-smooth' || !before || !after) return undefined;
+    const [arriving, leaving] = [curvatureAt(before.curve, 'in'), curvatureAt(after.curve, 'out')];
+    if (isFree(node - 1) && isFree(node)) return gentler(arriving, leaving);
+    return isFree(node) ? arriving : leaving;
+  };
+  free.forEach((i, k) => {
+    const [outCurvature, inCurvature] = [curvatureOf(i), curvatureOf(i + 1)];
+    if (outCurvature === undefined && inCurvature === undefined) return;
+    sides[i] = lay(i, { ...askedOfFree[k], outCurvature, inCurvature });
+  });
+
+  return sides.map((side, i) => {
+    const [next, wanted] = [sides[i + 1], joins[i + 1]];
+    if (next === undefined || wanted === 'corner' || !meetsSmoothly(side, next)) {
+      return { ...side, join: 'corner' };
+    }
+    const difference = curvatureAt(side.curve, 'in') - curvatureAt(next.curve, 'out');
+    const isEven = Math.abs(difference) * Math.min(side.length, next.length) < 1e-3;
+    return { ...side, join: wanted === 'extra-smooth' && isEven ? 'extra-smooth' : 'smooth' };
+  });
 }
 
 /**
@@ -162,28 +232,29 @@ export function layOutMeridian(
   { shape }: Pick<Design, 'shape'>,
   meridianLengths: readonly number[],
 ): readonly LaidCurve[] {
-  let from = shape.tip;
-  let start: MeridianPoint = { r: nodeRadius(from), z: 0 };
+  const { tip, segments } = shape;
+  const radii = [tip, ...segments.map(({ to }) => to)].map(nodeRadius);
 
-  return shape.segments.map(({ placement, to }, segment) => {
-    const { r: startR, z: startZ } = start;
-    const r = nodeRadius(to);
-    const before = from;
-    const curveWithRise = (rise: number) => connect(before, to, start, { r, z: startZ + rise });
-    let rise = placement.mm;
-    let isShortest = false;
-    if (placement.kind === 'fabricLength') {
-      const wanted = meridianLengths[segment];
-      const sign = placement.direction === 'forward' ? 1 : -1;
-      const found = riseForLength((x) => curveLength(curveWithRise(sign * x)), wanted);
-      const isClose = Math.hypot(r - startR, found.rise) < CLOSEST;
-      rise = sign * (isClose ? CLOSEST : found.rise);
-      isShortest = found.isShortest || isClose;
+  const lay = (segment: number, ends: Ends): LaidSide => {
+    const { placement, curve: kind } = segments[segment];
+    const [from, r] = [radii[segment], radii[segment + 1]];
+    const drawn = (rise: number) => drawSide(kind, { r: from, z: 0 }, { r, z: rise }, ends);
+    if (placement.kind === 'rise') {
+      const curve = drawn(placement.mm);
+      return { curve, length: curveLength(curve), isShortest: false };
     }
-    const curve = curveWithRise(rise);
-    from = to;
-    start = curve[3];
-    return { curve, length: curveLength(curve), isShortest };
+    const sign = placement.direction === 'forward' ? 1 : -1;
+    const found = riseForLength((x) => curveLength(drawn(sign * x)), meridianLengths[segment]);
+    const isClose = Math.hypot(r - from, found.rise) < CLOSEST;
+    const curve = drawn(sign * (isClose ? CLOSEST : found.rise));
+    return { curve, length: curveLength(curve), isShortest: found.isShortest || isClose };
+  };
+
+  let start = 0;
+  return joinSides(shape, lay).map(({ curve, ...side }) => {
+    const z = start;
+    start += curve[curve.length - 1].z;
+    return { ...side, curve: curve.map((point) => ({ r: point.r, z: z + point.z })) };
   });
 }
 

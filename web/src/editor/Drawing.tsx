@@ -16,6 +16,7 @@ import {
   addNode,
   canRemoveNode,
   drawnHandle,
+  isSmooth,
   moveHandle,
   moveNode,
   moveSection,
@@ -210,8 +211,8 @@ export const Drawing = memo(function Drawing(props: DrawingProps) {
     if (grip.kind === 'point') {
       held = { x: centreAt(grip.index) + positions[grip.index].r, z: positions[grip.index].z };
     } else if (grip.kind === 'handle') {
-      const { to } = drawnHandle(shape, grip.index, grip.side);
-      held = { x: centreAt(grip.index) + to.r, z: to.z };
+      const end = drawnHandle(shape, grip.index, grip.side)?.to;
+      if (end) held = { x: centreAt(grip.index) + end.r, z: end.z };
     }
     const grab = { x: held.x - pressed.x, z: held.z - pressed.z };
     drag.current = { grip, pointer: event.pointerId, start, shape, view, grab, hasMoved: false };
@@ -428,13 +429,13 @@ export const Drawing = memo(function Drawing(props: DrawingProps) {
               { index: selection.index, side: 'out' as const },
               { index: selection.index + 1, side: 'in' as const },
             ]
-        )
-          .filter(({ index, side: s }) => (s === 'in' ? index > 0 : index < nodes.length - 1))
-          .map((handle) => {
-            const { from, to } = drawnHandle(shape, handle.index, handle.side);
-            const centre = centreAt(handle.index);
-            return { ...handle, from: at(centre + from.r, from.z), to: at(centre + to.r, to.z) };
-          });
+        ).flatMap((handle) => {
+          const drawn = drawnHandle(shape, handle.index, handle.side);
+          if (drawn === null) return [];
+          const { from, to } = drawn;
+          const centre = centreAt(handle.index);
+          return { ...handle, from: at(centre + from.r, from.z), to: at(centre + to.r, to.z) };
+        });
 
   const selected = selection?.kind === 'point' ? selection.index : null;
   const places = nodes.map((_, index) => placeOf(index));
@@ -559,7 +560,7 @@ export const Drawing = memo(function Drawing(props: DrawingProps) {
             // biome-ignore lint/a11y/useSemanticElements: buttons cannot be drawn in an SVG
             <g
               key={index}
-              className={`point ${selected === index ? 'selected' : ''} ${nodes[index].tangent.kind === 'corner' ? 'corner' : ''}`}
+              className={`point ${selected === index ? 'selected' : ''} ${isSmooth(shape, index) ? '' : 'corner'}`}
               role="button"
               tabIndex={0}
               aria-label={`Point ${index + 1}, ${text}`}

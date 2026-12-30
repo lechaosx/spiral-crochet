@@ -46,7 +46,15 @@ export function hermiteSlope(from: number, to: number, m0: number, m1: number, t
   return m0 + t * (2 * (3 * change - 2 * m0 - m1) + 3 * t * (m0 + m1 - 2 * change));
 }
 
-/** Slopes at the knots of the monotone (Fritsch-Butland) cubic interpolant. */
+/** Slope of the monotone (Fritsch-Butland) cubic interpolant between two intervals, by their secants. */
+export function monotoneSlope(w0: number, w1: number, s0: number, s1: number): number {
+  if (s0 * s1 <= 0) return 0;
+  const before = 2 * w1 + w0;
+  const after = w1 + 2 * w0;
+  return (before + after) / (before / s0 + after / s1);
+}
+
+/** Slopes at the knots of the monotone cubic interpolant. */
 export function monotoneSlopes(x: readonly number[], y: readonly number[]): number[] {
   const last = x.length - 1;
   const width = Array.from({ length: last }, (_, i) => x[i + 1] - x[i]);
@@ -63,10 +71,7 @@ export function monotoneSlopes(x: readonly number[], y: readonly number[]): numb
     if (i === last) {
       return endSlope(width[last - 1], width[last - 2], secant[last - 1], secant[last - 2]);
     }
-    if (secant[i - 1] * secant[i] <= 0) return 0;
-    const before = 2 * width[i] + width[i - 1];
-    const after = width[i] + 2 * width[i - 1];
-    return (before + after) / (before / secant[i - 1] + after / secant[i]);
+    return monotoneSlope(width[i - 1], width[i], secant[i - 1], secant[i]);
   });
 }
 

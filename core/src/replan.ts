@@ -164,7 +164,7 @@ function missedSizes(
  * it is, and is where on the shape it was when it was worked.
  */
 export function replan(design: Design, worked: Worked): Generation {
-  const { ringStitches, path: workedPath } = worked;
+  const { start: startedWith, ringStitches, path: workedPath } = worked;
   const { rowHeight } = design.gauge;
   const done = operationsOf(worked);
   const isPathSound =
@@ -181,6 +181,7 @@ export function replan(design: Design, worked: Worked): Generation {
   const fresh = generate(design);
   if (!fresh.ok) return fresh;
   const isSame =
+    startedWith === fresh.pattern.start &&
     ringStitches === fresh.pattern.ringStitches &&
     operations.length <= fresh.pattern.operations.length &&
     operations.every(({ code }, i) => fresh.pattern.operations[i].code === code);
@@ -198,7 +199,7 @@ export function replan(design: Design, worked: Worked): Generation {
   workOn(course, design, (turn) =>
     turn < start + blendTurns ? surplus * (1 - Math.max(0, turn - start) / blendTurns) : 0,
   );
-  const pattern = describePattern(course, design);
+  const pattern = describePattern(course, design, startedWith);
   const settled = pattern.operations.findIndex(
     ({ firstParent }, i) => i >= operations.length && turns[firstParent] >= start + blendTurns,
   );

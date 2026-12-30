@@ -1,7 +1,7 @@
 import type { Generation } from './generate.ts';
 import type { RoundCount } from './measuring.ts';
 import { interpolate } from './numerics.ts';
-import type { Pattern } from './pattern.ts';
+import type { Pattern, Start } from './pattern.ts';
 import type { Path } from './spiral.ts';
 
 /** Code of the entry that corrects the number of live stitches to what was counted. */
@@ -14,6 +14,7 @@ export type WorkedStep =
 
 /** What has been worked of a pattern. Plain data, to be saved with the design it was worked from. */
 export interface Worked {
+  readonly start: Start;
   readonly ringStitches: number;
   readonly steps: readonly WorkedStep[];
   /**
@@ -67,7 +68,8 @@ export function workedSoFar(
   const reached = boundaryTurn(pattern, produced);
   const turns = [...path.turns.filter((turn) => turn < reached - 1e-9), reached];
   const distances = turns.map((turn) => interpolate(path.turns, path.distances, turn));
-  return { ringStitches: pattern.ringStitches, steps, path: { turns, distances } };
+  const { start, ringStitches } = pattern;
+  return { start, ringStitches, steps, path: { turns, distances } };
 }
 
 /**

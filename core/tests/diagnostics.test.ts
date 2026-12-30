@@ -111,33 +111,10 @@ it('says where the count was given up for placement', () => {
   const shape = design('star into a circle', node(stitches(30), corner, { lobeDepth: 0.3 }), [
     [rise(40), node(stitches(80))],
   ]);
-  const [found] = find(shape, 'count-given-up');
+  const found = find(shape, 'count-given-up').at(-1)!;
   expect(found.fitting).toBeCloseTo(80, 0);
   expect(Math.abs(found.live - found.fitting)).toBeGreaterThan(1.5);
   expect(find(shape, 'shaping-too-fast')).toEqual([]);
-});
-
-describe('open-start', () => {
-  it('is reported for a ring with more stitches than pull closed', () => {
-    const [found, ...others] = find(cylinder(121, 60), 'open-start');
-    expect(others).toEqual([]);
-    expect(found).toMatchObject({ kind: 'open-start', node: 0 });
-    expect(found.stitches).toBeCloseTo(121, 9);
-    expect(found.flatStitches).toBeCloseTo(FLAT_GROWTH, 9);
-  });
-
-  it('is not reported for a small ring, nor where the shape starts closed', () => {
-    const star = { aspect: 4, lobeDepth: 0.4 };
-    const flat = design('star', node(radius(0), corner, star), [
-      [rise(0), node(radius(60), corner, star)],
-    ]);
-    const ruffled = design('ruffle', node(radius(0), corner, { fullness: 2 }), [
-      [rise(0), node(radius(60), corner, { fullness: 2 })],
-    ]);
-    for (const shape of [cylinder(5, 60), cone(90, 60), flat, ruffled]) {
-      expect(find(shape, 'open-start')).toEqual([]);
-    }
-  });
 });
 
 it('reports a tube with room for fewer than three stitches', () => {
@@ -355,7 +332,7 @@ it.each([
   const folded = design('folded', node(radius(5)), [
     [
       rise(height),
-      { ...end, tangent: { kind: 'corner', in: { angle: back, reach: 0.5 }, out: null } },
+      { ...end, tangent: { join: 'corner', in: { angle: back, reach: 0.5 }, out: null } },
     ],
     [rise(50), end],
   ]);

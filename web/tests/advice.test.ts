@@ -6,7 +6,9 @@ import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import {
   measurePlacement,
   resizeNode,
+  setCurve,
   setFullness,
+  setJoin,
   setOffset,
   setSection,
   spaceNodes,
@@ -91,14 +93,11 @@ describe('a named length', () => {
     expect(findings(blunt)).toEqual([]);
   });
 
-  it('is small enough for a start that has to close', () => {
+  it('is not asked of a tube, whose start stays open', () => {
     const tube = edited(designOf('cone'), (shape) =>
       resizeNode(resizeNode(shape, 0, 200 * Math.PI), 1, 200 * Math.PI),
     );
-    const { help, weight } = find(tube, 'open-start');
-    expect(weight).toBe('change');
-    const closed = edited(tube, (shape) => resizeNode(shape, 0, lengthIn(help, 'cm') * Math.PI));
-    expect(findings(closed)).toEqual([]);
+    expect(findings(tube)).toEqual([]);
   });
 });
 
@@ -161,67 +160,81 @@ describe('lowering the spread of increases', () => {
 
   it('is not suggested where extra fabric is the cause', () => {
     const points = [
-      [116, 1.3],
-      [172, 1.5],
-      [366, 0],
-      [384, 1.5],
-      [290, 0],
+      [48, 0.3],
+      [72, 1.8],
+      [38, 0.5],
+      [239, 1.6],
+      [164, 1.2],
     ] as const;
-    const help = helpFor('vase', () => turned(points, [33, 27, 24, 3]));
+    const help = helpFor('vase', () => turned(points, [9, 37, 30, 5]));
     expect(help).toContain('extra fabric');
     expect(help).not.toContain('spread');
   });
 
   it('is suggested where nothing else is to blame', () => {
-    const points = [325, 233, 11, 246, 18].map((mm) => [mm, 0] as const);
+    const points = [153, 14, 227, 279, 357].map((mm) => [mm, 0] as const);
     const design = designOf('vase');
     const spread = { ...design, generation: { ...design.generation, ridgeAvoidance: 4 } };
     const { help } = find(
-      edited(spread, () => turned(points, [12, 21, 27, 39])),
+      edited(spread, () => turned(points, [5, 23, 38, 14])),
       'count-given-up',
     );
     expect(help).toBe('Lower the spread of increases.');
   });
 });
 
-describe.each([0, 1])('a round start that changes within a row, spread %s', (ridgeAvoidance) => {
+describe('a round shape that changes within a row or two', () => {
   const cone = designOf('cone');
-  const start = (
-    { out, fullness = 0 }: { out?: { angle: number; reach: number }; fullness?: number },
-    sizes: number[],
-  ) => {
-    const [segment] = cone.shape.segments;
-    const [first, ...others] = sizes.map((mm) => ({
-      ...segment.to,
-      size: { kind: 'radius' as const, mm },
+  const [segment] = cone.shape.segments;
+  type Curve = typeof segment.curve;
+  const shaped = (
+    ridgeAvoidance: number,
+    { curve, fullness }: { curve: Curve; fullness: number },
+    [tip, ...points]: readonly number[],
+    rises: readonly number[],
+  ): Design => {
+    const node = (mm: number) => ({ ...segment.to, size: { kind: 'radius' as const, mm } });
+    const segments = points.map((mm, index) => ({
+      ...segment,
+      placement: { kind: 'rise' as const, mm: rises[index] },
+      curve: index === 0 ? curve : segment.curve,
+      to: node(mm),
     }));
-    const rises = out === undefined ? [-1.3, -8.1] : [9.76, 11.2];
-    const shape: Shape = {
-      ...cone.shape,
-      tip: { ...first, tangent: { kind: 'corner', in: null, out: out ?? null }, fullness },
-      segments: others.map((to, index) => ({
-        ...segment,
-        placement: { kind: 'rise', mm: rises[index] },
-        to: { ...to, tangent: { kind: 'corner', in: null, out: null } },
-      })),
-    };
-    const generation = { ...cone.generation, ridgeAvoidance };
-    return find({ ...cone, shape, generation }, 'count-given-up');
+    const shape: Shape = { ...cone.shape, tip: { ...node(tip), fullness }, segments };
+    return { ...cone, shape, generation: { ...cone.generation, ridgeAvoidance } };
   };
 
-  it('blames the change', () => {
-    const { what, help } = start({ out: { angle: 89.6, reach: 0.78 } }, [26, 1.2, 67]);
+  it('is told that the change is to blame', () => {
+    const curve: Curve = { kind: 'free', out: { angle: -59.2, reach: 0.46 }, in: null };
+    const design = shaped(0, { curve, fullness: 0 }, [6.43, 22.9, 28.8], [3.8, 5.4]);
+    const { what, help } = find(design, 'count-given-up');
     expect(what).toContain('changes too quickly');
     expect(what).not.toContain('apart');
     expect(help).toBe('Let the size change over a longer distance.');
   });
 
-  it('names the extra fabric', () => {
-    const { what, help } = start({ fullness: 2.64 }, [69.6, 66, 35]);
-    expect(what).not.toContain('apart');
-    expect(help).toContain('extra fabric at point 1');
-    expect(help).not.toContain('spread');
+  it.each([
+    ['chain', [69.6, 66, 35], [-1.3, -8.1], 2.64],
+    ['magic ring', [5.3, 9, 61], [-4.8, 11.7], 2.27],
+  ])('is told of the extra fabric at a %s', (_, sizes, rises, fullness) => {
+    for (const ridgeAvoidance of [0, 1]) {
+      const design = shaped(ridgeAvoidance, { curve: segment.curve, fullness }, sizes, rises);
+      const { what, help } = find(design, 'count-given-up');
+      expect(what).not.toContain('apart');
+      expect(help).toContain('extra fabric at point 1');
+      expect(help).not.toContain('spread');
+    }
   });
+});
+
+it('says how a point can lose its edge', () => {
+  const basket = designOf('basket');
+  expect(find(basket, 'crease').help).toContain('a free curve');
+  const free = edited(basket, (shape) => setCurve(shape, 0, 'free'));
+  expect(find(free, 'crease').help).toBe('If you want no edge at all, make the point smooth.');
+  expect(findings(edited(free, (shape) => setJoin(shape, 1, 'smooth')))).not.toContainEqual(
+    expect.objectContaining({ diagnostic: expect.objectContaining({ kind: 'crease' }) }),
+  );
 });
 
 it('asks for a rounder outline only where it is not round', () => {

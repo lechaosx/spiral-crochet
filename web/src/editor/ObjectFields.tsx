@@ -1,8 +1,9 @@
-import { type Design, isTakenAbbreviation, type StitchLabel } from '@spiral-crochet/core';
+import { type Design, type Gauge, isTakenAbbreviation } from '@spiral-crochet/core';
+import { type KnownSize, knownGauge, withMaterial, withSetGauge } from '../projects/material.ts';
 import type { ProjectContent } from '../projects/project.ts';
 import { sizeOf } from '../shape/edits.ts';
 import { Details } from '../ui/Details.tsx';
-import { Choice, LengthField, RangeField, TextField } from '../ui/fields.tsx';
+import { Choice, LengthField, NumberField, RangeField, TextField } from '../ui/fields.tsx';
 import { usePreferences } from '../ui/preferences.ts';
 import { formatLength } from '../units.ts';
 import { KNOWN_STITCHES, renameStitch } from './stitch-names.ts';
@@ -21,20 +22,29 @@ function refuseAbbreviation(text: string): string | null {
   return isTakenAbbreviation(text) ? `${text} already means something else in a pattern` : null;
 }
 
+/** Where a size of the gauge comes from, and how far to trust it. */
+function originText({ origin, uncertainty }: KnownSize): string {
+  if (origin === 'set')
+    return 'Belongs to this project: typed in here, or kept from when it was made.';
+  const percent = Math.round((uncertainty ?? 0) * 100);
+  return origin === 'earlier-hat'
+    ? `Measured on an earlier hat in this yarn, hook and stitch. Yours can easily differ by ${percent}\u00a0%.`
+    : `Estimated and not measured. Yours can easily differ by ${percent}\u00a0%.`;
+}
+
 /** What holds for the whole object. */
 export function ObjectFields({ content, onPreview, onCommit }: ObjectFieldsProps) {
   const [{ unit }] = usePreferences();
-  const { design, startsAt } = content;
+  const { design, startsAt, material } = content;
   const { shape, gauge, generation } = design;
   const change = (part: Partial<Design>): ProjectContent => ({
     ...content,
     design: { ...design, ...part },
   });
-  const setGauge = (part: Partial<Design['gauge']>, joins?: string) =>
-    onCommit(change({ gauge: { ...gauge, ...part } }), joins);
+  const setGauge = (part: Partial<Gauge>, joins?: string) =>
+    onCommit(withSetGauge(content, part), joins);
   const { stitch } = generation;
-  const setStitch = (next: StitchLabel) =>
-    onCommit(change({ generation: { ...generation, stitch: next } }));
+  const known = knownGauge(content);
   const setSpread = (ridgeAvoidance: number) =>
     change({ generation: { ...generation, ridgeAvoidance } });
 
@@ -46,25 +56,45 @@ export function ObjectFields({ content, onPreview, onCommit }: ObjectFieldsProps
       <h2 id="object-title">Whole object</h2>
       <Details
         title="Yarn and tension"
-        summary={`${inSwatch(gauge.stitchWidth)} stitches in ${swatch.name}`}
+        summary={`${inSwatch(gauge.stitchWidth)} stitches in ${swatch.name}${known.stitchWidth.origin === 'estimate' ? ', estimated' : ''}`}
       >
+        <TextField
+          label="Yarn"
+          text={material.yarn}
+          onCommit={(yarn) => onCommit(withMaterial(content, { yarn }))}
+          hint="Any name that you will know it by."
+        />
+        <NumberField
+          label="Hook"
+          value={material.hookMm}
+          suffix="mm"
+          min={0.5}
+          max={50}
+          step={0.5}
+          digits={2}
+          onCommit={(hookMm, joins) => onCommit(withMaterial(content, { hookMm }), joins)}
+        />
         <TextField
           label="Kind of stitch"
           text={stitch.name}
           suggestions={KNOWN_STITCHES.map(({ name }) => name)}
-          onCommit={(name) => setStitch(renameStitch(stitch, name))}
+          onCommit={(name) =>
+            onCommit(withMaterial(content, { stitch: renameStitch(stitch, name) }))
+          }
           hint="Any stitch, as long as you work the whole piece in it."
         />
         <TextField
           label="Short name in the pattern"
           text={stitch.abbreviation}
           refuse={refuseAbbreviation}
-          onCommit={(abbreviation) => setStitch({ ...stitch, abbreviation })}
+          onCommit={(abbreviation) =>
+            onCommit(withMaterial(content, { stitch: { ...stitch, abbreviation } }))
+          }
         />
         <p className="hint">
-          Crochet a small piece with your yarn, hook and stitch, and measure it. Measure again
-          whenever you change one of them. The size of your object stays as it is, and the number of
-          stitches follows.
+          These sizes belong to the yarn, the hook and the stitch together, and change when you
+          change one of them. Crochet a small piece and measure it. The size of your object stays as
+          it is, and the number of stitches follows.
         </p>
         <LengthField
           label="Width of 10 stitches"
@@ -74,6 +104,7 @@ export function ObjectFields({ content, onPreview, onCommit }: ObjectFieldsProps
           max={1000}
           extraDigits={1}
           onCommit={(mm, joins) => setGauge({ stitchWidth: mm / 10 }, joins)}
+          hint={originText(known.stitchWidth)}
         />
         <LengthField
           label="Height of 10 rows"
@@ -83,6 +114,7 @@ export function ObjectFields({ content, onPreview, onCommit }: ObjectFieldsProps
           max={1000}
           extraDigits={1}
           onCommit={(mm, joins) => setGauge({ rowHeight: mm / 10 }, joins)}
+          hint={originText(known.rowHeight)}
         />
         <p className="hint">
           That is {inSwatch(gauge.stitchWidth)} stitches and {inSwatch(gauge.rowHeight)} rows in{' '}
@@ -96,7 +128,7 @@ export function ObjectFields({ content, onPreview, onCommit }: ObjectFieldsProps
           max={100}
           extraDigits={1}
           onCommit={(thickness, joins) => setGauge({ thickness }, joins)}
-          hint="Only used to tell where a bend is too tight and where layers touch. It does not change the pattern."
+          hint={`${originText(known.thickness)} Only used to tell where a bend is too tight and where layers touch. It does not change the pattern.`}
         />
       </Details>
       <Details title="Start and end" summary={shape.end === 'open' ? 'Open end' : 'Closed end'}>

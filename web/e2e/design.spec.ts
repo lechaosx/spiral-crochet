@@ -73,17 +73,73 @@ test('the pattern calls the stitch what the user calls it', async ({ page }) => 
   await startWith(page, 'Cone');
   const before = await patternLines(page);
   await page.getByText('Yarn and tension').click();
-  const kind = page.getByLabel('Kind of stitch');
-  await kind.fill('treble crochet (US)');
-  await kind.press('Enter');
-  await settled(page);
-  expect(await patternLines(page)).toBe(before?.replaceAll('HDC', 'TR'));
   await type(page, 'Short name in the pattern', 'inc');
   await expect(page.getByRole('alert')).toContainText('already means something else');
   await type(page, 'Short name in the pattern', 'T');
   await settled(page);
   expect(await patternLines(page)).toBe(before?.replaceAll('HDC', 'T'));
   await expect(page.getByRole('list', { name: 'How the stitches are drawn' })).toContainText('T');
+});
+
+test('another stitch starts over from an estimated gauge, and says so', async ({ page }) => {
+  await startWith(page, 'Cone');
+  const before = await patternLines(page);
+  await page.getByText('Yarn and tension').click();
+  await expect(page.getByText(/^Measured on an earlier hat/).first()).toBeVisible();
+  const kind = page.getByLabel('Kind of stitch');
+  await kind.fill('treble crochet (US)');
+  await kind.press('Enter');
+  await expect(page.getByText(/^Estimated and not measured.* 50\s%/)).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Height of 10 rows' })).toHaveValue('8');
+  await type(page, 'Height of 10 rows', '15');
+  await expect(page.getByText('Belongs to this project')).toHaveCount(1);
+  await settled(page);
+  expect(await patternLines(page)).toMatch(/\d TR/);
+  await kind.fill('half double crochet (US)');
+  await kind.press('Enter');
+  await settled(page);
+  expect(await patternLines(page)).toBe(before);
+});
+
+test('a side keeps its line, and only joins that it can make are offered', async ({ page }) => {
+  await startWith(page, 'Round hat');
+  const chooseSide = async (number: number) => {
+    await page.getByRole('button', { name: 'Close, show all points' }).click();
+    await page
+      .locator('.overview .between')
+      .nth(number - 1)
+      .click();
+  };
+  await choosePoint(page, 2);
+  await expect(page.getByLabel('Smoothly', { exact: true })).toBeChecked();
+  await expect(page.getByLabel('Extra smoothly')).toBeDisabled();
+  await expect(page.getByText(/“Extra smoothly” is not possible: only a free curve/)).toBeVisible();
+  await expect(page.locator('.handle')).toHaveCount(0);
+
+  await chooseSide(1);
+  await page.getByLabel('Free', { exact: true }).check();
+  await expect(page.locator('.handle')).toHaveCount(2);
+  await choosePoint(page, 2);
+  await page.getByLabel('Extra smoothly').check();
+  await dragPoint(page, 2, { x: 30, y: 20 });
+  await expect(page.getByLabel('Extra smoothly')).toBeChecked();
+
+  await chooseSide(1);
+  await expect(page.getByLabel('Free', { exact: true })).toBeChecked();
+  await page.getByLabel('Straight').check();
+  await choosePoint(page, 2);
+  await expect(page.getByText(/^Drawn with a corner for now/)).toBeVisible();
+  await expect(page.getByLabel('Extra smoothly')).toBeChecked();
+});
+
+test('a tube starts with a chain', async ({ page }) => {
+  await startWith(page, 'Cone');
+  await choosePoint(page, 1);
+  await type(page, 'Size', '10');
+  await expect(page.locator('.lines')).toContainText(/Chain 60 and join them into a ring/);
+  await expect(page.locator('.lines')).toContainText('60 HDC, one in each chain');
+  await type(page, 'Stitch', '1');
+  await expect(page.locator('.facts')).toContainText('HDC into the chain');
 });
 
 test('undo and redo take back whole drags', async ({ page }) => {

@@ -1,4 +1,5 @@
 import type { Design } from '@spiral-crochet/core';
+import type { Material, SetGauge } from './material.ts';
 
 /** What the user makes. It is undone, saved and exported as one. */
 export interface ProjectContent {
@@ -9,6 +10,9 @@ export interface ProjectContent {
   readonly design: Design;
   /** Which end the work begins with, the way the finished object stands. */
   readonly startsAt: 'top' | 'bottom';
+  readonly material: Material;
+  /** The sizes that the user gave. The gauge of the design follows from them and the material. */
+  readonly setGauges: readonly SetGauge[];
 }
 
 export interface Project extends ProjectContent {
@@ -18,6 +22,13 @@ export interface Project extends ProjectContent {
   /** Null unless it is in the bin. */
   readonly deletedAt: number | null;
 }
+
+export const contentOf = ({ design, startsAt, material, setGauges }: ProjectContent) => ({
+  design,
+  startsAt,
+  material,
+  setGauges,
+});
 
 export function newProject(content: ProjectContent): Project {
   // `crypto.randomUUID` is missing where the page comes over plain HTTP.

@@ -206,7 +206,8 @@ export function LengthField(props: LengthFieldProps) {
 }
 
 interface NumberFieldProps extends FieldProps {
-  readonly value: number;
+  /** Null leaves it empty. */
+  readonly value: number | null;
   readonly suffix: string;
   readonly min: number;
   readonly max: number;
@@ -226,21 +227,22 @@ export function NumberField(props: NumberFieldProps) {
     <TextNumber
       {...rest}
       label={label}
-      text={String(Number(value.toFixed(digits)) + 0)}
+      text={value === null ? '' : String(Number(value.toFixed(digits)) + 0)}
       suffix={suffix}
       parse={parseNumber}
       refuse={refuse}
       example={String(Math.max(min, step))}
       onCommit={(typed) => onCommit(typed)}
       onStep={(steps) => {
-        const next = Math.round(value / step + steps) * step;
+        const next = Math.round((value ?? min) / step + steps) * step;
         onCommit(Math.min(max, Math.max(min, next)), `${label} by steps`);
       }}
     />
   );
 }
 
-interface RangeFieldProps extends Omit<NumberFieldProps, 'children'> {
+interface RangeFieldProps extends Omit<NumberFieldProps, 'children' | 'value'> {
+  readonly value: number;
   /** The part of the range that the slider covers, if not all of it. */
   readonly slider?: { readonly min: number; readonly max: number };
   readonly onPreview: (value: number) => void;

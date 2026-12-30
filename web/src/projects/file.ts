@@ -1,14 +1,18 @@
 import { type DesignIssue, parseDesign } from '@spiral-crochet/core';
-import type { ProjectContent } from './project.ts';
+import { readMaterial, withUnknownMaterial } from './material.ts';
+import { contentOf, type ProjectContent } from './project.ts';
 
 const FORMAT = 'spiral-crochet-project';
 /** Goes up when files gain content that older versions of the app would drop or misread. */
-const VERSION = 2;
-/** Versions that can be read. Version 1 has no name and abbreviation of the stitch. */
-const READABLE: readonly unknown[] = [1, VERSION];
+const VERSION = 3;
+/**
+ * Versions that can be read. Version 1 has no name and abbreviation of the stitch. Up to version 2
+ * the material is not noted.
+ */
+const READABLE: readonly unknown[] = [1, 2, VERSION];
 
-export function writeProjectFile({ design, startsAt }: ProjectContent): string {
-  const file = { format: FORMAT, version: VERSION, startsAt, design };
+export function writeProjectFile(content: ProjectContent): string {
+  const file = { format: FORMAT, version: VERSION, ...contentOf(content) };
   return `${JSON.stringify(file, null, 2)}\n`;
 }
 
@@ -23,6 +27,8 @@ const PLACES: Record<string, string> = {
   tip: 'point 1',
   size: 'size',
   placement: 'distance from the point before',
+  curve: 'line',
+  join: 'way through the point',
   tangent: 'direction of the curve',
   section: 'outline',
   aspect: 'width to depth',
@@ -68,7 +74,12 @@ export function readProjectFile(text: string): ParsedFile {
     return refuse('It was made by a newer version of this app. Reload the page to update.');
   }
   const { version, startsAt, design } = file;
-  if (!READABLE.includes(version) || (startsAt !== 'top' && startsAt !== 'bottom')) {
+  const noted = version === VERSION && readMaterial(file.material, file.setGauges);
+  if (
+    !READABLE.includes(version) ||
+    (startsAt !== 'top' && startsAt !== 'bottom') ||
+    noted === null
+  ) {
     return refuse('It is damaged: a part of it is missing or has been changed.');
   }
   const parsed = parseDesign(design);
@@ -79,7 +90,8 @@ export function readProjectFile(text: string): ParsedFile {
       `It is damaged. What it says about ${places[0]} is missing or makes no sense.${more}`,
     );
   }
-  return { ok: true, content: { design: parsed.design, startsAt } };
+  const read = { design: parsed.design, startsAt } as const;
+  return { ok: true, content: noted ? { ...read, ...noted } : withUnknownMaterial(read) };
 }
 
 export const fileNameOf = (name: string): string =>

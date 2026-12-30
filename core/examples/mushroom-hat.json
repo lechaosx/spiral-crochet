@@ -1,17 +1,13 @@
 {
-  "version": 1,
+  "version": 2,
   "name": "Mushroom hat",
   "shape": {
+    "lobes": 6,
+    "end": "open",
     "tip": {
       "size": {
         "kind": "circumference",
         "mm": 25.8
-      },
-      "tangent": {
-        "kind": "tangent",
-        "angle": 0.6,
-        "inReach": 0.33,
-        "outReach": 0.4
       },
       "section": {
         "aspect": 1,
@@ -23,26 +19,33 @@
         "x": 0,
         "y": 0
       },
-      "fullness": 0
+      "fullness": 0,
+      "join": "smooth"
     },
     "segments": [
       {
+        "name": "Antenna",
         "placement": {
           "kind": "fabricLength",
           "mm": 300,
           "direction": "forward"
+        },
+        "curve": {
+          "kind": "free",
+          "out": {
+            "angle": 0.6,
+            "reach": 0.4
+          },
+          "in": {
+            "angle": 3,
+            "reach": 0.35
+          }
         },
         "to": {
           "size": {
             "kind": "circumference",
             "mm": 62
           },
-          "tangent": {
-            "kind": "tangent",
-            "angle": 3,
-            "inReach": 0.35,
-            "outReach": 0.35
-          },
           "section": {
             "aspect": 1,
             "squareness": 0,
@@ -53,25 +56,32 @@
             "x": 0,
             "y": 0
           },
-          "fullness": 0
+          "fullness": 0,
+          "join": "smooth"
         }
       },
       {
+        "name": "Shoulder",
         "placement": {
           "kind": "rise",
           "mm": 34
+        },
+        "curve": {
+          "kind": "free",
+          "out": {
+            "angle": 3,
+            "reach": 0.35
+          },
+          "in": {
+            "angle": 62,
+            "reach": 0.35
+          }
         },
         "to": {
           "size": {
             "kind": "circumference",
             "mm": 227
           },
-          "tangent": {
-            "kind": "tangent",
-            "angle": 62,
-            "inReach": 0.35,
-            "outReach": 0.35
-          },
           "section": {
             "aspect": 1,
             "squareness": 0,
@@ -82,25 +92,32 @@
             "x": 0,
             "y": 0
           },
-          "fullness": 0
+          "fullness": 0,
+          "join": "smooth"
         }
       },
       {
+        "name": "Crown",
         "placement": {
           "kind": "rise",
           "mm": 62
+        },
+        "curve": {
+          "kind": "free",
+          "out": {
+            "angle": 62,
+            "reach": 0.35
+          },
+          "in": {
+            "angle": 0,
+            "reach": 0.5
+          }
         },
         "to": {
           "size": {
             "kind": "circumference",
             "mm": 516
           },
-          "tangent": {
-            "kind": "tangent",
-            "angle": 0,
-            "inReach": 0.5,
-            "outReach": 0.33
-          },
           "section": {
             "aspect": 1,
             "squareness": 0,
@@ -111,25 +128,24 @@
             "x": 0,
             "y": 0
           },
-          "fullness": 0
+          "fullness": 0,
+          "join": "smooth"
         }
       },
       {
+        "name": "Cylinder",
         "placement": {
           "kind": "fabricLength",
           "mm": 12,
           "direction": "forward"
         },
+        "curve": {
+          "kind": "straight"
+        },
         "to": {
           "size": {
             "kind": "circumference",
             "mm": 516
-          },
-          "tangent": {
-            "kind": "tangent",
-            "angle": 0,
-            "inReach": 0.33,
-            "outReach": 0.33
           },
           "section": {
             "aspect": 1,
@@ -141,26 +157,33 @@
             "x": 0,
             "y": 0
           },
-          "fullness": 0
+          "fullness": 0,
+          "join": "smooth"
         }
       },
       {
+        "name": "Brim",
         "placement": {
           "kind": "fabricLength",
           "mm": 36,
           "direction": "forward"
+        },
+        "curve": {
+          "kind": "free",
+          "out": {
+            "angle": 0,
+            "reach": 0.33
+          },
+          "in": {
+            "angle": 55,
+            "reach": 0.33
+          }
         },
         "to": {
           "size": {
             "kind": "circumference",
             "mm": 650
           },
-          "tangent": {
-            "kind": "tangent",
-            "angle": 55,
-            "inReach": 0.33,
-            "outReach": 0.33
-          },
           "section": {
             "aspect": 1,
             "squareness": 0,
@@ -171,26 +194,33 @@
             "x": 0,
             "y": 0
           },
-          "fullness": 0
+          "fullness": 0,
+          "join": "smooth"
         }
       },
       {
+        "name": "Edge",
         "placement": {
           "kind": "fabricLength",
           "mm": 24,
           "direction": "forward"
+        },
+        "curve": {
+          "kind": "free",
+          "out": {
+            "angle": 55,
+            "reach": 0.33
+          },
+          "in": {
+            "angle": 76,
+            "reach": 0.33
+          }
         },
         "to": {
           "size": {
             "kind": "circumference",
             "mm": 789
           },
-          "tangent": {
-            "kind": "tangent",
-            "angle": 76,
-            "inReach": 0.33,
-            "outReach": 0.33
-          },
           "section": {
             "aspect": 1,
             "squareness": 0,
@@ -201,12 +231,11 @@
             "x": 0,
             "y": 0
           },
-          "fullness": 0.06
+          "fullness": 0.06,
+          "join": "smooth"
         }
       }
-    ],
-    "lobes": 6,
-    "end": "open"
+    ]
   },
   "gauge": {
     "stitchWidth": 5.16,
@@ -214,7 +243,10 @@
     "thickness": 3.9
   },
   "generation": {
-    "stitch": { "name": "half double crochet (US)", "abbreviation": "HDC" },
+    "stitch": {
+      "name": "half double crochet (US)",
+      "abbreviation": "HDC"
+    },
     "ridgeAvoidance": 1
   }
 }

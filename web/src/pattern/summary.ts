@@ -8,6 +8,7 @@ import {
   type Pattern,
   PLAIN,
   roundMarkers,
+  type Start,
   type StitchLabel,
   type Surface,
   toInstructions,
@@ -29,7 +30,7 @@ export interface Line {
   readonly instruction: Instruction;
   /** Stitches around the edge after it, where it changes them. */
   readonly around: number | null;
-  /** The stitches it is about. */
+  /** The stitches it is about, or those worked into it for a chain. */
   readonly stitches: Stretch;
 }
 
@@ -56,6 +57,7 @@ export interface PatternSummary {
   /** What the instructions call the stitch. */
   readonly stitch: StitchLabel;
   readonly stitches: number;
+  readonly start: Start;
   /** Stitches in the row at each point of the design; null where no row is worked. */
   readonly around: readonly (number | null)[];
   readonly object: ObjectModel;
@@ -67,7 +69,10 @@ export interface Result {
   readonly findings: readonly Finding[];
 }
 
-export function workOut({ design: drawn, startsAt }: ProjectContent): Result {
+export function workOut({
+  design: drawn,
+  startsAt,
+}: Pick<ProjectContent, 'design' | 'startsAt'>): Result {
   const design = asWorked(drawn, startsAt);
   const generation = generate(design);
   const locate = generation.ok ? locateOn(generation.surface) : locateRefused;
@@ -125,6 +130,7 @@ function summarise(
     rounds: toRounds(pattern, lines),
     stitch: design.generation.stitch,
     stitches: pattern.stitches.length,
+    start: pattern.start,
     around: Array.from({ length: last + 1 }, (_, node) => {
       if (node === 0) return pattern.ringStitches;
       const around = liveStitchesAt(design, generation, node);
@@ -148,6 +154,7 @@ function stitchesOf(instruction: Instruction, { operations, stitches }: Pattern)
   const until = (first: number, end: number) => ({ first, count: end - first });
   const total = stitches.length;
   switch (instruction.kind) {
+    case 'chain':
     case 'ring':
       return until(0, instruction.count);
     case 'run': {

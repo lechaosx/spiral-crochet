@@ -4,7 +4,7 @@ import { cutThrough } from '../src/object/cut.ts';
 import { CORNERS, type ObjectModel, radiusOfStitch } from '../src/object/model.ts';
 import { type PatternSummary, workOut } from '../src/pattern/summary.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
-import { setFullness, setOffset, setSection, spaceNodes } from '../src/shape/edits.ts';
+import { resizeNode, setFullness, setOffset, setSection, spaceNodes } from '../src/shape/edits.ts';
 import { nodesOf } from '../src/shape/nodes.ts';
 import type { StartsAt } from '../src/shape/view.ts';
 
@@ -37,9 +37,16 @@ const twisted = (design: Design): Design => ({
   ),
 });
 
+/** Open at its start, which is oval. */
+const tube = ((design: Design): Design => ({
+  ...design,
+  shape: setSection(resizeNode(design.shape, 0, 400), 0, { aspect: 1.6 }),
+}))(contentOf('cone').design);
+
 describe.each([
   ...STARTING_SHAPES.map(({ id, content }) => [id, content.design] as const),
   ['twisted square vase', twisted(contentOf('vase').design)] as const,
+  ['tube', tube] as const,
 ])('the %s that is shown', (_, design) => {
   const { object, lines, rounds, stitches } = patternOf(design, 'top');
   const generation = generate(design);
@@ -159,6 +166,26 @@ describe('a cut', () => {
     expect(reach(cut.drawn, 1)).toBeCloseTo(100, 0);
     expect(Math.abs(reach(cut.fabric, 1) - 100)).toBeLessThan(7);
   });
+});
+
+it('stands the first round of a tube on the edge that is drawn', () => {
+  const { object, start, around } = patternOf(tube, 'top');
+  expect(start).toBe('chain');
+  const [edge] = object.drawn.points;
+  const drawn = Array.from({ length: edge.length / 3 }, (_, i): Place => {
+    const [x, y, z] = edge.subarray(3 * i);
+    return [x, y, z];
+  });
+  let length = 0;
+  for (let i = 0; i < around[0]!; i++) {
+    const { lower, upper } = edgesOf(object, i);
+    for (const place of lower) {
+      expect(Math.min(...drawn.map((one) => apart(one, place)))).toBeLessThan(3);
+    }
+    length += apart(lower[0], lower[1]) + apart(lower[1], lower[2]);
+    expect(apart(lower[1], upper[1])).toBeLessThan(2 * tube.gauge.rowHeight);
+  }
+  expect(length).toBeCloseTo(400, -1);
 });
 
 it('does not hide how far a shape that stitches cannot follow is off', () => {

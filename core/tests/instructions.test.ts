@@ -27,9 +27,10 @@ it('lists every operation once, in runs that alternate up to the taper', () => {
   });
 });
 
-it('writes out an open tube', () => {
+it('starts an open tube with a chain', () => {
   expect(textOf(cylinder(12, 30))).toEqual([
-    'Magic ring: 12 DC',
+    'Chain 12 and join them into a ring without twisting',
+    '12 DC, one in each chain',
     '42 DC',
     'Over the remaining 12 stitches, reduce the height gradually to a slip stitch',
     '12 DC',

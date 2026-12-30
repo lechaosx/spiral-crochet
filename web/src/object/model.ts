@@ -138,7 +138,16 @@ export function describeObject(
   const perStitch = radiusOfStitch(gauge.stitchWidth);
 
   const centreOf = ({ x, y, z }: RowProfile) => show({ x, y, z });
-  const start = centreOf(rowAt(surface, 0).value);
+  const startRow = rowAt(surface, 0).value;
+  const start = centreOf(startRow);
+  // The first round stands on a chain that lies along the edge of the shape.
+  const chain =
+    pattern.start === 'chain' &&
+    layEdges(
+      stitches
+        .slice(0, pattern.ringStitches)
+        .map(({ turn }) => show(rowPoint(startRow, surface.lobes, 2 * Math.PI * turn))),
+    );
   const end = centreOf(rowAt(surface, surface.length).value);
   const gathered = shape.end === 'closed' ? Math.min(pattern.taperStitches, count) : 0;
   const outward = new Float32Array(spiral.length);
@@ -154,7 +163,8 @@ export function describeObject(
   const layLower = (i: number): readonly [number, number, number] => {
     const { operation, parents } = stitches[i];
     if (operation === null) {
-      for (let k = 0; k < 3; k++) lower.set([start.x, start.y, start.z], 3 * k);
+      if (chain) lower.set(chain.subarray(6 * i, 6 * i + 9));
+      else for (let k = 0; k < 3; k++) lower.set([start.x, start.y, start.z], 3 * k);
       return [0.5, 0.5, KINDS.plain];
     }
     const { consumes, produces, firstParent, firstChild } = pattern.operations[operation];

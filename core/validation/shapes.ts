@@ -1,7 +1,19 @@
-import type { Design, DesignNode, Gauge, Section } from '../src/design.ts';
+import type { Design, DesignNode, Gauge, Section, SideCurve } from '../src/design.ts';
 
 type Size = DesignNode['size'];
-type Tangent = DesignNode['tangent'];
+type Handle = Extract<SideCurve, { kind: 'free' }>['out'];
+
+/** How a node is drawn: the handles on both sides and how they meet. */
+interface Tangent {
+  readonly join: DesignNode['join'];
+  readonly in: Handle;
+  readonly out: Handle;
+}
+
+interface DrawnNode extends Omit<DesignNode, 'join'> {
+  readonly tangent: Tangent;
+}
+
 type Placement = Design['shape']['segments'][number]['placement'];
 
 export const radius = (mm: number): Size => ({ kind: 'radius', mm });
@@ -11,12 +23,11 @@ export const fabric = (mm: number): Placement => ({
   mm,
   direction: 'forward',
 });
-export const corner: Tangent = { kind: 'corner', in: null, out: null };
+export const corner: Tangent = { join: 'corner', in: null, out: null };
 export const smooth = (angle: number, inReach = 1 / 3, outReach = inReach): Tangent => ({
-  kind: 'tangent',
-  angle,
-  inReach,
-  outReach,
+  join: 'smooth',
+  in: { angle, reach: inReach },
+  out: { angle, reach: outReach },
 });
 
 const PLAIN: Section = { aspect: 1, squareness: 0, lobeDepth: 0, twist: 0 };
@@ -26,7 +37,7 @@ interface NodeOptions extends Partial<Section> {
   readonly fullness?: number;
 }
 
-export function node(size: Size, tangent: Tangent = corner, options: NodeOptions = {}): DesignNode {
+export function node(size: Size, tangent: Tangent = corner, options: NodeOptions = {}): DrawnNode {
   const { x = 0, fullness = 0, ...section } = options;
   return { size, tangent, section: { ...PLAIN, ...section }, offset: { x, y: 0 }, fullness };
 }
@@ -45,18 +56,34 @@ export interface DesignOptions {
   readonly ridgeAvoidance?: number;
 }
 
+const joined = ({ tangent, ...drawn }: DrawnNode): DesignNode => ({
+  ...drawn,
+  join: tangent.join,
+});
+
+/** Sides are straight between nodes without handles, and free otherwise. */
 export function design(
   name: string,
-  tip: DesignNode,
-  segments: readonly (readonly [Placement, DesignNode])[],
+  tip: DrawnNode,
+  segments: readonly (readonly [Placement, DrawnNode])[],
   { end = 'open', gauge = GAUGE, ridgeAvoidance = 0 }: DesignOptions = {},
 ): Design {
+  const nodes = [tip, ...segments.map(([, to]) => to)];
   return {
-    version: 1,
+    version: 2,
     name,
     shape: {
-      tip,
-      segments: segments.map(([placement, to]) => ({ placement, to })),
+      tip: joined(tip),
+      segments: segments.map(([placement, to], i) => {
+        const [out, arriving] = [nodes[i].tangent.out, to.tangent.in];
+        const isStraight = out === null && arriving === null;
+        return {
+          name: null,
+          placement,
+          curve: isStraight ? { kind: 'straight' } : { kind: 'free', out, in: arriving },
+          to: joined(to),
+        };
+      }),
       lobes: 6,
       end,
     },
@@ -74,6 +101,16 @@ export const peaked = (tube: number, shift: number, behind: number): Design =>
     [rise(60), node(radius(tube))],
     [rise(0), node(radius(tube + shift + behind), corner, { x: shift })],
   ]);
+
+/** The same with a hem that hangs down from the rim, which the brim turns into at `angle`. */
+export function hemmed(tube: number, shift: number, behind: number, hem: number, angle: number) {
+  const size = radius(tube + shift + behind);
+  return design(`peak shifted by ${shift}, ${behind} wide behind, with a hem`, node(radius(tube)), [
+    [rise(60), node(radius(tube))],
+    [rise(0), node(size, smooth(angle), { x: shift })],
+    [rise(hem), node(size, corner, { x: shift })],
+  ]);
+}
 
 /** An ellipsoid from pole to pole: `r` is its radius at the equator, `z` half its height. */
 export function ellipsoid(r: number, z: number, options: DesignOptions = {}): Design {

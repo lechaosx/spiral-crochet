@@ -6,7 +6,7 @@ import { type Chosen, chosenIn } from '../pattern/chosen.ts';
 import type { Finding } from '../pattern/summary.ts';
 import { useResult } from '../pattern/use-result.ts';
 import { explain } from '../pattern/wording.ts';
-import { type Project, type ProjectContent, renamed } from '../projects/project.ts';
+import { contentOf, type Project, type ProjectContent, renamed } from '../projects/project.ts';
 import type { ProjectStorage } from '../projects/storage.ts';
 import { nodesOf, type Shape } from '../shape/nodes.ts';
 import { KeepDetailsOpen } from '../ui/Details.tsx';
@@ -24,8 +24,6 @@ interface EditorProps {
   readonly project: Project;
   readonly storage: ProjectStorage;
 }
-
-const contentOf = ({ design, startsAt }: Project): ProjectContent => ({ design, startsAt });
 
 export function Editor({ project, storage }: EditorProps) {
   const [history, setHistory] = useState<History<ProjectContent>>(() =>

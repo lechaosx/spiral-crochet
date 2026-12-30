@@ -1,5 +1,6 @@
-import { readStitch } from '@spiral-crochet/core';
+import { parseDesign } from '@spiral-crochet/core';
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
+import { withUnknownMaterial } from './material.ts';
 import type { Project } from './project.ts';
 
 interface Schema extends DBSchema {
@@ -8,11 +9,12 @@ interface Schema extends DBSchema {
 
 /** Projects are stored as they were saved, by whichever version of the app that was. */
 function upToDate(project: Project): Project {
-  const { design } = project;
+  const parsed = parseDesign(project.design);
   // A damaged object is still listed, to be exported or deleted.
-  if (!design.generation) return project;
-  const generation = { ...design.generation, stitch: readStitch(design.generation.stitch) };
-  return { ...project, design: { ...design, generation } };
+  if (!parsed.ok) return project;
+  const { design } = parsed;
+  if (project.material) return { ...project, design };
+  return { ...project, ...withUnknownMaterial({ design, startsAt: project.startsAt }) };
 }
 
 /**

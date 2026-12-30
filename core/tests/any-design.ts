@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
-import type { Design, DesignNode } from '../src/design.ts';
-import { design } from '../validation/shapes.ts';
+import { type Design, type DesignNode, LARGEST_BEND, type SideCurve } from '../src/design.ts';
+import { cylinder } from '../validation/shapes.ts';
 
 const between = (min: number, max: number) => fc.double({ min, max, noNaN: true });
 const orPlain = (plain: number, arbitrary: fc.Arbitrary<number>) =>
@@ -25,10 +25,6 @@ export function anyDesign({ isExtreme }: { readonly isExtreme: boolean }): fc.Ar
       kind: fc.constantFrom('radius', 'circumference'),
       mm: fc.oneof(fc.constantFrom(0, 50, 120), often(0, 300, 0, 1e9)),
     }),
-    tangent: fc.oneof(
-      fc.record({ kind: fc.constant('corner'), in: handle, out: handle }),
-      fc.record({ kind: fc.constant('tangent'), angle, inReach: reach, outReach: reach }),
-    ),
     section: fc.record({
       aspect: orPlain(1, between(0.1, 10)),
       squareness: orPlain(0, between(0, 0.99)),
@@ -37,7 +33,14 @@ export function anyDesign({ isExtreme }: { readonly isExtreme: boolean }): fc.Ar
     }),
     offset: fc.record({ x: shift, y: shift }),
     fullness: orPlain(0, between(0, 3)),
+    join: fc.constantFrom('corner', 'smooth', 'extra-smooth'),
   });
+  const curve: fc.Arbitrary<SideCurve> = fc.oneof(
+    fc.record({ kind: fc.constant('straight') }),
+    fc.record({ kind: fc.constant('round'), bend: between(-LARGEST_BEND, LARGEST_BEND) }),
+    fc.record({ kind: fc.constant('oval'), bulges: fc.constantFrom('outward', 'inward') }),
+    fc.record({ kind: fc.constant('free'), out: handle, in: handle }),
+  );
   const placement = fc.oneof(
     fc.record({ kind: fc.constant('rise'), mm: orPlain(0, often(-150, 150, -1e9, 1e9)) }),
     fc.record({
@@ -46,9 +49,12 @@ export function anyDesign({ isExtreme }: { readonly isExtreme: boolean }): fc.Ar
       direction: fc.constantFrom('forward', 'backward'),
     }),
   );
-  const segments = fc.array(fc.tuple(placement, node), { minLength: 1, maxLength: 5 });
-  return fc.tuple(node, segments, fc.integer({ min: 2, max: 24 })).map(([tip, others, lobes]) => {
-    const { shape, ...rest } = design('any', tip, others);
-    return { ...rest, shape: { ...shape, lobes } };
+  const segment = fc.record({ name: fc.constant(null), placement, curve, to: node });
+  const shape = fc.record({
+    tip: node,
+    segments: fc.array(segment, { minLength: 1, maxLength: 5 }),
+    lobes: fc.integer({ min: 2, max: 24 }),
+    end: fc.constant('open'),
   });
+  return shape.map((made) => ({ ...cylinder(12, 100), name: 'any', shape: made }));
 }

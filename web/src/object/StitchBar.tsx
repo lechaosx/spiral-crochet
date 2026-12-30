@@ -117,10 +117,13 @@ function summaryOf(pattern: PatternSummary, stitch: number): string {
 
 /** What the instruction of a stitch calls it, and which part of that it is. */
 function operationOf(pattern: PatternSummary, stitch: number) {
-  const { lines, object, stitch: label } = pattern;
+  const { lines, object, stitch: label, start } = pattern;
   const { instruction } = lines[lineOf(lines, { stitch })];
   const { operation } = object.stitches;
-  if (instruction.kind !== 'run') return { code: label.abbreviation, part: 'in the magic ring' };
+  if (instruction.kind !== 'run') {
+    const part = start === 'chain' ? 'into the chain' : 'in the magic ring';
+    return { code: label.abbreviation, part };
+  }
   const own = operation[stitch];
   const code = instruction.code === PLAIN.code ? label.abbreviation : instruction.code;
   if (operation[stitch + 1] === own) return { code, part: 'first of the two' };

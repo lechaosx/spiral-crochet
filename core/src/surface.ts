@@ -1,10 +1,11 @@
-import type { Design, DesignNode } from './design.ts';
-import { type Curve, curveSpeed, layOutMeridian, nodeRadius, sampleCurve } from './meridian.ts';
+import type { Design, DesignNode, Join } from './design.ts';
+import { layOutMeridian, nodeRadius } from './meridian.ts';
 import {
   cumulativeIntegral,
   hermite,
   hermiteSlope,
   lastIndexAtOrBelow,
+  monotoneSlope,
   monotoneSlopes,
 } from './numerics.ts';
 import {
@@ -15,6 +16,7 @@ import {
   sampleOutline,
   samplesFor,
 } from './section.ts';
+import { type Curve, curveSpeed, sampleCurve } from './sides.ts';
 
 export interface Vec3 {
   readonly x: number;
@@ -49,6 +51,8 @@ export interface TabulatedRow extends Row {
 
 interface SurfaceSegment {
   readonly curve: Curve;
+  /** How it meets the next one, see `LaidCurve`. */
+  readonly join: Join;
   readonly rows: readonly TabulatedRow[];
   /** Fabric distance of each of `rows`. */
   readonly distance: Float64Array;
@@ -109,15 +113,15 @@ const attributesOf = ({ section, offset, fullness }: DesignNode): Attributes => 
   fullness,
 });
 
-const ATTRIBUTE_KEYS = [
+const EASED = [
   'aspect',
   'squareness',
   'lobeDepth',
   'twist',
-  'x',
-  'y',
   'fullness',
 ] as const satisfies readonly (keyof Attributes)[];
+
+const SHIFTS = ['x', 'y'] as const satisfies readonly (keyof Attributes)[];
 
 function perimeterWithRate(outline: Outline, rates: Outline, lobes: number, samples: number) {
   const perimeter = outlinePerimeter(outline, lobes, samples);
@@ -187,16 +191,23 @@ const NO_CHANGE: Readonly<Profile> = {
 const emptyProfile = (): Profile => ({ ...NO_CHANGE });
 
 interface KnotAttribute {
-  readonly key: keyof Attributes;
+  readonly key: (typeof EASED)[number];
   readonly from: number;
   readonly to: number;
   readonly fromSlope: number;
   readonly toSlope: number;
 }
 
+interface Shift {
+  readonly key: (typeof SHIFTS)[number];
+  /** Control values of a cubic by the parameter of the curve. */
+  readonly controls: readonly [number, number, number, number];
+}
+
 function buildSegment(
-  curve: Curve,
+  { curve, join }: Pick<SurfaceSegment, 'curve' | 'join'>,
   attributes: readonly KnotAttribute[],
+  shifts: readonly Shift[],
   start: number,
   lobes: number,
   intervals: number,
@@ -219,7 +230,8 @@ function buildSegment(
   // Turning a circle about its centre changes nothing.
   const isRoundThroughout = isRound(constant) && !outlineVaries;
   const constantPerimeter = outlineVaries ? null : outlinePerimeter(constant, lobes, rowSamples);
-  const isStraight = !varying.some(({ key }) => key === 'x' || key === 'y');
+  for (const { key, controls } of shifts) constant[key] = controls[0];
+  const shifting = shifts.filter(({ controls: [from, ...rest] }) => rest.some((at) => at !== from));
 
   const spacing = new Float64Array(count);
   const rows = Array.from({ length: count }, (_, i): TabulatedRow => {
@@ -232,6 +244,12 @@ function buildSegment(
       const m1 = toSlope * arcLength;
       value[key] = hermite(from, to, m0, m1, t);
       rate[key] = (hermiteSlope(from, to, m0, m1, t) * speed[i]) / arcLength;
+    }
+    for (const { key, controls } of shifting) {
+      const [from, , , to] = controls;
+      const [m0, m1] = [3 * (controls[1] - from), 3 * (to - controls[2])];
+      value[key] = hermite(from, to, m0, m1, i * step);
+      rate[key] = hermiteSlope(from, to, m0, m1, i * step);
     }
 
     if (isRoundThroughout) {
@@ -246,7 +264,7 @@ function buildSegment(
       rate.scale = (2 * Math.PI * dr - value.scale * outline.rate) / outline.perimeter;
     }
     const { mean, closest, widest } =
-      isRoundThroughout && isStraight
+      isRoundThroughout && shifting.length === 0
         ? { mean: speed[i], closest: speed[i], widest: speed[i] }
         : rowSpacing(value, rate, lobes, rowSamples);
     spacing[i] = mean;
@@ -268,13 +286,67 @@ function buildSegment(
       widestSpacing: widest / mean,
     };
   });
-  return { curve, rows, distance: cumulativeIntegral(spacing, step).map((s) => start + s) };
+  return { curve, join, rows, distance: cumulativeIntegral(spacing, step).map((s) => start + s) };
 }
 
 const ends = ({ distance }: SurfaceSegment) => ({
   from: distance[0],
   to: distance[distance.length - 1],
 });
+
+/** The steeper of two slopes to the same side, and their sum if they lead to opposite sides. */
+const steeper = (a: number, b: number): number =>
+  a * b <= 0 ? a + b : Math.sign(a) * Math.max(Math.abs(a), Math.abs(b));
+
+/**
+ * Control values of a sideways shift along every side, from its values at the nodes.
+ *
+ * Along a side by itself the shift keeps pace with the way from node to node, so the side is leaned
+ * over as a whole. Where sides are to meet smoothly they share one rate of shift per mm outward and one per
+ * mm along the axis:
+ *
+ * - Outward, that of the side which shifts more. Rows of a flat brim lie inside one another only as
+ *   long as none shifts by more than it grows. If a brim that nearly reaches that limit shifted less
+ *   at its rim, it would have to exceed it before.
+ * - Along the axis, a monotone one, so that an upright wall does not swing out before it shifts.
+ */
+function shiftsAlong(
+  curves: readonly Curve[],
+  joins: readonly Join[],
+  lengths: readonly number[],
+  values: readonly number[],
+): readonly Shift['controls'][] {
+  const rates = curves.map((curve, i) => {
+    const [from, to] = [curve[0], curve[curve.length - 1]];
+    const [r, z] = [to.r - from.r, to.z - from.z];
+    const perMm = (values[i + 1] - values[i]) / (r * r + z * z);
+    return { outward: perMm * r, along: perMm * z };
+  });
+  const rateAfter = (i: number) => {
+    const [before, after] = [rates[i], rates[i + 1]];
+    return {
+      outward: steeper(before.outward, after.outward),
+      along: monotoneSlope(lengths[i], lengths[i + 1], before.along, after.along),
+    };
+  };
+  return curves.map((curve, i) => {
+    // What a cubic with the same ends has for handles.
+    const longer = (curve.length - 1) / 3;
+    const over = (from: Curve[number], to: Curve[number], rate: (typeof rates)[number]) =>
+      longer * (rate.outward * (to.r - from.r) + rate.along * (to.z - from.z));
+    const start = i > 0 && joins[i] !== 'corner' ? rateAfter(i - 1) : rates[i];
+    const isJoined = i + 1 < curves.length && joins[i + 1] !== 'corner';
+    const end = isJoined ? rateAfter(i) : rates[i];
+    const [from, to] = [values[i], values[i + 1]];
+    const last = curve.length - 1;
+    return [
+      from,
+      from + over(curve[0], curve[1], start),
+      to - over(curve[last - 1], curve[last], end),
+      to,
+    ];
+  });
+}
 
 interface Sampling {
   /** Parts that a curve is divided into, at least five. */
@@ -294,12 +366,7 @@ function evaluateShape(
 ): { readonly problems: readonly SurfaceProblem[]; readonly segments: readonly SurfaceSegment[] } {
   const nodes = [shape.tip, ...shape.segments.map(({ to }) => to)];
   const nodeAttributes = nodes.map(attributesOf);
-  // A smooth node eases what changes there. Easing at a corner would shift the rows out of step with
-  // their size, which changes at full rate right up to it, and fold a flat brim over itself.
-  const breaks = nodes.flatMap(({ tangent }, i) =>
-    i === 0 || i === nodes.length - 1 || tangent.kind === 'corner' ? [i] : [],
-  );
-
+  const joins = nodes.map(({ join }) => join);
   const build = (meridianLengths: readonly number[]) => {
     const laid = layOutMeridian({ shape }, meridianLengths);
     const intervals = laid.map(({ curve }) => intervalsOf(curve));
@@ -309,6 +376,12 @@ function evaluateShape(
       );
       return cumulativeIntegral(speed, 1 / intervals[i])[intervals[i]];
     });
+    // Smooth joins ease what changes there, and corners do not. That goes by the join in the design:
+    // nothing may jump where a drawn one is lost.
+    const last = nodes.length - 1;
+    const breaks = joins.flatMap((join, i) =>
+      i === 0 || i === last || join === 'corner' ? [i] : [],
+    );
     const knots = [0];
     for (const arcLength of arcLengths) knots.push(knots[knots.length - 1] + arcLength);
     /** Slopes of an attribute at both ends of every segment. */
@@ -321,11 +394,19 @@ function evaluateShape(
         );
         return slopes.slice(1).map((slope, i) => [slopes[i], slope] as const);
       });
-    const segmentSlopes = ATTRIBUTE_KEYS.map(slopesOf);
+    const segmentSlopes = EASED.map(slopesOf);
+    const shifts = SHIFTS.map((key) =>
+      shiftsAlong(
+        laid.map(({ curve }) => curve),
+        joins,
+        arcLengths,
+        nodeAttributes.map((attributes) => attributes[key]),
+      ),
+    );
 
     const segments: SurfaceSegment[] = [];
-    laid.forEach(({ curve }, i) => {
-      const attributes = ATTRIBUTE_KEYS.map((key, k) => ({
+    laid.forEach((side, i) => {
+      const attributes = EASED.map((key, k) => ({
         key,
         from: nodeAttributes[i][key],
         to: nodeAttributes[i + 1][key],
@@ -333,17 +414,22 @@ function evaluateShape(
         toSlope: segmentSlopes[k][i][1],
       }));
       const start = i === 0 ? 0 : ends(segments[i - 1]).to;
-      segments.push(buildSegment(curve, attributes, start, shape.lobes, intervals[i], rowSamples));
+      const shifted = SHIFTS.map((key, k) => ({ key, controls: shifts[k][i] }));
+      segments.push(
+        buildSegment(side, attributes, shifted, start, shape.lobes, intervals[i], rowSamples),
+      );
     });
     return { segments, laid };
   };
 
   const wanted = shape.segments.map(({ placement }) => placement.mm);
   const coincident = layOutMeridian({ shape }, wanted).flatMap(
-    ({ curve: [from, , , to] }, segment): SurfaceProblem[] =>
-      Math.hypot(to.r - from.r, to.z - from.z) < 1e-6
+    ({ curve }, segment): SurfaceProblem[] => {
+      const [from, to] = [curve[0], curve[curve.length - 1]];
+      return Math.hypot(to.r - from.r, to.z - from.z) < 1e-6
         ? [{ problem: 'coincident-nodes', segment }]
-        : [],
+        : [];
+    },
   );
   if (coincident.length > 0) return { problems: coincident, segments: [] };
 
@@ -387,13 +473,39 @@ function evaluateShape(
 }
 
 /**
+ * The least fabric length that a side can have. Near the one at which it is shortest, a little more
+ * moves its nodes far apart, which can turn it where it meets a free side smoothly. It then takes
+ * more again, so longer ones are tried until one is enough.
+ */
+function leastLength(
+  shape: Design['shape'],
+  sampling: Sampling,
+  segment: number,
+  shortestMm: number,
+): number {
+  let least = shortestMm;
+  for (let round = 0; round < 20; round++) {
+    const mm = least * 1.0005;
+    const segments = shape.segments.map((one, i) =>
+      i === segment ? { ...one, placement: { ...one.placement, mm } } : one,
+    );
+    const left = evaluateShape({ ...shape, segments }, sampling).problems.find(
+      (one) => one.problem === 'fabric-length-too-short' && one.segment === segment,
+    );
+    if (left?.problem !== 'fabric-length-too-short') return round === 0 ? shortestMm : mm;
+    least = left.shortestMm;
+  }
+  return least;
+}
+
+/**
  * Evaluates the shape of a design. `resolution` multiplies the density of all sampling.
  */
 export function buildSurface({ shape, gauge }: Design, resolution = 1): SurfaceResult {
   const nodes = [shape.tip, ...shape.segments.map(({ to }) => to)];
   const rowSamples =
     resolution * Math.max(...nodes.map(({ section }) => samplesFor(section, shape.lobes)));
-  const { problems: misplaced, segments } = evaluateShape(shape, {
+  const sampling: Sampling = {
     rowSamples,
     lengthTolerance: 1e-7,
     intervals: (curve) => {
@@ -402,8 +514,18 @@ export function buildSurface({ shape, gauge }: Design, resolution = 1): SurfaceR
       }, 0);
       return Math.ceil(resolution * Math.max(32, (4 * size) / gauge.rowHeight));
     },
-  });
-  if (misplaced.length > 0) return { ok: false, problems: misplaced };
+  };
+  const { problems: misplaced, segments } = evaluateShape(shape, sampling);
+  if (misplaced.length > 0) {
+    return {
+      ok: false,
+      problems: misplaced.map((one) => {
+        if (one.problem !== 'fabric-length-too-short') return one;
+        const { segment, shortestMm } = one;
+        return { ...one, shortestMm: leastLength(shape, sampling, segment, shortestMm) };
+      }),
+    };
+  }
 
   const problems: SurfaceProblem[] = [];
   segments.forEach(({ rows, distance }, segment) => {
@@ -439,6 +561,8 @@ export function buildSurface({ shape, gauge }: Design, resolution = 1): SurfaceR
 /** A section of the shape between two nodes, for drawing. */
 export interface SketchedSegment {
   readonly curve: Curve;
+  /** How it meets the next one, which is less than the design asks where the two cannot. */
+  readonly join: Join;
   /** Rows spaced evenly by the parameter of the curve, from one node to the other. */
   readonly rows: readonly RowProfile[];
   readonly fabricMm: number;
@@ -463,6 +587,7 @@ export function sketchShape({ shape }: Pick<Design, 'shape'>): readonly Sketched
   );
   return evaluated.segments.map((segment) => ({
     curve: segment.curve,
+    join: segment.join,
     rows: segment.rows.map(({ value }) => value),
     fabricMm: ends(segment).to - ends(segment).from,
   }));
