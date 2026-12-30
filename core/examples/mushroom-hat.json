@@ -214,7 +214,7 @@
     "thickness": 3.9
   },
   "generation": {
-    "stitch": "hdc",
+    "stitch": { "name": "half double crochet (US)", "abbreviation": "HDC" },
     "ridgeAvoidance": 1
   }
 }

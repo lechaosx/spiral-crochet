@@ -53,9 +53,12 @@ const design = (name: string, made: Shape): Design => ({
   version: 1,
   name,
   shape: made,
-  // As measured on a hat worked with a 4 mm hook.
+  // As measured on a hat worked in half double crochet with a 4 mm hook.
   gauge: { stitchWidth: 5.2, rowHeight: 6, thickness: 4 },
-  generation: { stitch: 'hdc', ridgeAvoidance: 1 },
+  generation: {
+    stitch: { name: 'half double crochet (US)', abbreviation: 'HDC' },
+    ridgeAvoidance: 1,
+  },
 });
 
 function example(): Design {

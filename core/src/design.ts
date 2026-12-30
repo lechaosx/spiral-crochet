@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { STITCHES, type StitchId } from './stitches.ts';
+import { stitchSchema } from './stitches.ts';
 
 /** Far beyond what can be crocheted, and small enough to calculate with. */
 const finite = z.number().min(-1e9).max(1e9);
@@ -69,7 +69,7 @@ const designSchema = z.strictObject({
   /** Dimensions of the worked fabric, in mm. */
   gauge: z.strictObject({ stitchWidth: length, rowHeight: length, thickness: length }),
   generation: z.strictObject({
-    stitch: z.enum(Object.keys(STITCHES) as [StitchId, ...StitchId[]]),
+    stitch: stitchSchema,
     /**
      * What it costs to shape right above shaping of the turn before, in squared stitches of misfit.
      * More of it staggers shaping between turns; 0 places all shaping for the best fit.

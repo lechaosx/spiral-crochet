@@ -1,5 +1,5 @@
 import type { Design } from './design.ts';
-import type { Operation, StitchType } from './stitches.ts';
+import type { Operation } from './stitches.ts';
 import type { Vec3 } from './surface.ts';
 
 /** Fewer live stitches than this cannot be worked in a spiral. */
@@ -39,7 +39,6 @@ export interface Stitch {
 }
 
 export interface Pattern {
-  readonly stitchType: StitchType;
   readonly end: Design['shape']['end'];
   /** The first stitches, worked into the magic ring. */
   readonly ringStitches: number;

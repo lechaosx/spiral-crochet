@@ -1,8 +1,18 @@
+import { readStitch } from '@spiral-crochet/core';
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 import type { Project } from './project.ts';
 
 interface Schema extends DBSchema {
   projects: { key: string; value: Project };
+}
+
+/** Projects are stored as they were saved, by whichever version of the app that was. */
+function upToDate(project: Project): Project {
+  const { design } = project;
+  // A damaged object is still listed, to be exported or deleted.
+  if (!design.generation) return project;
+  const generation = { ...design.generation, stitch: readStitch(design.generation.stitch) };
+  return { ...project, design: { ...design, generation } };
 }
 
 /**
@@ -39,9 +49,14 @@ export async function openStorage(): Promise<ProjectStorage> {
   return {
     list: async () => {
       const saved = await database.getAll('projects');
-      return [...saved.filter(({ id }) => !unsaved.has(id)), ...unsaved.values()];
+      // Without a design there is nothing to show.
+      const shown = saved.filter(({ id, design }) => design && !unsaved.has(id));
+      return [...shown.map(upToDate), ...unsaved.values()];
     },
-    load: async (id) => unsaved.get(id) ?? (await database.get('projects', id)),
+    load: async (id) => {
+      const saved = unsaved.get(id) ?? (await database.get('projects', id));
+      return saved?.design && upToDate(saved);
+    },
     save: async (project) => {
       try {
         await database.put('projects', project);

@@ -21,7 +21,7 @@ import {
   rowStitches,
   type Spiral,
 } from './spiral.ts';
-import { STITCHES, type StitchType } from './stitches.ts';
+import { PLAIN } from './stitches.ts';
 import { buildSurface, pointAt, type Row, type Surface } from './surface.ts';
 
 export type Generation =
@@ -60,10 +60,9 @@ function crowdingAt(shapedTurns: readonly number[], turn: number, perTurn: numbe
  */
 export function workOn(
   course: Course,
-  { generation: { ridgeAvoidance, stitch: stitchId } }: Design,
+  { generation: { ridgeAvoidance } }: Design,
   surplus: (turn: number) => number = () => 0,
 ): void {
-  const stitch: StitchType = STITCHES[stitchId];
   const { spiral, turns, targets, leans } = course;
   const { surface, stitchWidth } = spiral;
   // A single row is only a ring.
@@ -76,7 +75,6 @@ export function workOn(
     .filter(({ consumes, produces }) => consumes !== produces)
     .map(({ firstParent, consumes }) => middleTurn(firstParent, consumes));
   const rules = {
-    stitch,
     // Every stitch of lean calls for one stitch less, but no more than the row can spare. The same
     // holds for adding stitches, or a narrow row would be pushed to one side only.
     goal: (consumed: number) => {
@@ -104,7 +102,7 @@ export function workOn(
     const live = course.produced - course.consumed;
     for (const operation of planShaping(course.consumed, live, horizon, rules)) {
       if (course.consumed >= until) break;
-      if (operation !== stitch.plain) {
+      if (operation !== PLAIN) {
         shapedTurns.push(middleTurn(course.consumed, operation.consumes));
       }
       workOperation(course, operation);
@@ -215,14 +213,13 @@ export function generateWith(design: Design, resolution: number): Generation {
   };
 }
 
-export function describePattern(course: Course, { shape, generation }: Design): Pattern {
+export function describePattern(course: Course, { shape }: Design): Pattern {
   const ringStitches = course.ringStitches;
   const operations = course.operations.map((operation) => ({
     ...operation,
     target: course.targets[operation.firstParent + operation.consumes],
   }));
   return {
-    stitchType: STITCHES[generation.stitch],
     end: shape.end,
     ringStitches,
     operations,

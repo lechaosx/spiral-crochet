@@ -61,7 +61,7 @@ export function design(
       end,
     },
     gauge,
-    generation: { stitch: 'hdc', ridgeAvoidance },
+    generation: { stitch: { name: 'any stitch', abbreviation: 'ST' }, ridgeAvoidance },
   };
 }
 

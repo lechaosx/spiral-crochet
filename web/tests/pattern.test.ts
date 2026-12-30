@@ -1,4 +1,4 @@
-import { type Design, generate, roundMarkers, STITCHES } from '@spiral-crochet/core';
+import { type Design, generate, OPERATIONS, roundMarkers } from '@spiral-crochet/core';
 import { describe, expect, it } from 'vitest';
 import { type RoundGroup, workOut } from '../src/pattern/summary.ts';
 import { patternSheet } from '../src/pattern/text.ts';
@@ -13,8 +13,6 @@ function patternOf(design: Design) {
   if (pattern === null) throw new Error('refused');
   return pattern;
 }
-
-const OPERATIONS = [STITCHES.hdc.plain, ...STITCHES.hdc.shaping];
 
 /** Works a group of rounds from its lines alone: stitches used up and stitches made. */
 function work({ lines }: RoundGroup) {
@@ -70,6 +68,20 @@ it('writes the pattern with and without rounds', () => {
   expect(marked).toMatch(/^\[Round 1: (\d) stitches\]\nMagic ring: \1 HDC$/m);
   expect(marked).toMatch(/^\d+ HDC, INC, \d+ HDC/m);
   expect(marked).toMatch(/^\[Round \d+, up to the end: \d+ stitches\]$/m);
+});
+
+it('calls the stitch what the user calls it', () => {
+  const design = designOf('cone');
+  const stitch = { name: 'moss stitch', abbreviation: 'MS' };
+  const named = { ...design, generation: { ...design.generation, stitch } };
+  const pattern = patternOf(named);
+  for (const hasRounds of [true, false]) {
+    const sheet = patternSheet(named, pattern, { hasRounds, unit: 'cm' });
+    expect(sheet).toContain('MS = moss stitch');
+    expect(sheet).toMatch(/^Magic ring: \d MS$/m);
+    expect(sheet).toMatch(/\d+ MS\b/);
+    expect(sheet).not.toMatch(/HDC|PLAIN|double/);
+  }
 });
 
 it('says which hand works it where the other one makes a mirror image', () => {

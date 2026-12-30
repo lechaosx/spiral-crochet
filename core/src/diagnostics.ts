@@ -1,8 +1,9 @@
 import type { Course } from './course.ts';
 import type { Design } from './design.ts';
+import { BEND_ALONG_COLUMN, findContacts } from './layers.ts';
 import { MINIMUM_LIVE, type Pattern } from './pattern.ts';
 import { distanceAt } from './spiral.ts';
-import type { Operation } from './stitches.ts';
+import { OPERATIONS, type Operation } from './stitches.ts';
 import { rowAt, type Surface, type SurfaceProblem, tangentsAt, type Vec3 } from './surface.ts';
 
 /** Part of the fabric, by fabric distance from the tip in mm, and where the effect is strongest. */
@@ -134,6 +135,15 @@ export type Diagnostic =
       readonly node: number;
       readonly distance: number;
       readonly degrees: number;
+    }
+  /** Two layers of fabric are drawn with less room between them than they take. */
+  | {
+      readonly kind: 'layers-touch';
+      /** Where each of them is closest to the other. */
+      readonly distances: readonly [number, number];
+      /** Between the middles of the two layers there. */
+      readonly gapMm: number;
+      readonly thicknessMm: number;
     }
   | { readonly kind: 'self-intersection'; readonly distances: readonly [number, number] };
 
@@ -298,8 +308,10 @@ function diagnoseCreases({ segments, nodeDistances }: Surface): Diagnostic[] {
   });
 }
 
+type Crossing = Extract<Diagnostic, { kind: 'self-intersection' }>;
+
 /** Crossings of the meridian with itself, on a polyline through at most a few hundred points. */
-function diagnoseCrossings({ segments }: Surface): Diagnostic[] {
+function meridianCrossings({ segments }: Surface): Crossing[] {
   const rows = segments.flatMap(({ rows, distance }, segment) =>
     rows
       .map(({ value }, i) => ({ distance: distance[i], r: value.radius, z: value.z }))
@@ -317,7 +329,7 @@ function diagnoseCrossings({ segments }: Surface): Diagnostic[] {
     if (from > 0 === to > 0) return null;
     return a.distance + ((b.distance - a.distance) * from) / (from - to);
   };
-  const found: Diagnostic[] = [];
+  const found: Crossing[] = [];
   const folds: (readonly [Point, Point])[] = [];
   /** Whether all points are on the line through `a` and `b`, but for rounding. */
   const areAlong = ([a, b]: readonly [Point, Point], others: readonly Point[]) => {
@@ -345,6 +357,34 @@ function diagnoseCrossings({ segments }: Surface): Diagnostic[] {
     }
   }
   return found;
+}
+
+/**
+ * Layers that touch or cross. The meridian shows exactly where a surface of revolution crosses
+ * itself. On other shapes it ignores the outline and sideways shifts, and only counts for loops too
+ * small to be told from a bend.
+ */
+function diagnoseLayers(surface: Surface, { gauge: { thickness } }: Design): Diagnostic[] {
+  const contacts = findContacts(surface, thickness);
+  const crossings = meridianCrossings(surface).filter(
+    ({ distances: [from, to] }) =>
+      surface.isRevolution || to - from <= BEND_ALONG_COLUMN * thickness,
+  );
+  const isAt = (distance: number, { from, to }: { from: number; to: number }) =>
+    distance >= from - 2 * thickness && distance <= to + 2 * thickness;
+  const others = contacts.filter(
+    ({ ranges }) =>
+      !crossings.some(({ distances }) => distances.every((at, side) => isAt(at, ranges[side]))),
+  );
+  return [
+    ...crossings,
+    ...others.map(
+      ({ distances, gapMm }): Diagnostic =>
+        gapMm === 0
+          ? { kind: 'self-intersection', distances }
+          : { kind: 'layers-touch', distances, gapMm, thicknessMm: thickness },
+    ),
+  ];
 }
 
 /**
@@ -404,7 +444,7 @@ export function diagnoseSurface(surface: Surface, design: Design, last: number):
     ),
     ...diagnoseCurvature(surface, design, rowHeight, last),
     ...diagnoseCreases(surface),
-    ...diagnoseCrossings(surface),
+    ...diagnoseLayers(surface, design),
   ];
 }
 
@@ -432,7 +472,7 @@ function diagnosePlacement({ spiral, turns, leans, offsets }: Course): Diagnosti
 
 /** Checks how well the operations from the given one on follow the surface. */
 export function diagnoseShaping(
-  { operations, stitchType }: Pattern,
+  { operations }: Pattern,
   course: Course,
   design: Design,
   first = 0,
@@ -460,7 +500,7 @@ export function diagnoseShaping(
       ),
     };
   });
-  const possible = [stitchType.plain, ...stitchType.shaping].map((o) => o.produces / o.consumes);
+  const possible = OPERATIONS.map((o) => o.produces / o.consumes);
   const [strongestDecrease, strongestIncrease] = [Math.min(...possible), Math.max(...possible)];
   // The same corner comes up again a row later.
   const regions = findRegions(

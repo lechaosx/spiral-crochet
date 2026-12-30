@@ -1,4 +1,4 @@
-import { STITCHES } from '@spiral-crochet/core';
+import { PLAIN } from '@spiral-crochet/core';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { type Chosen, lineOf, nextShaping } from '../pattern/chosen.ts';
@@ -18,7 +18,6 @@ interface StitchBarProps {
   readonly children?: ReactNode;
 }
 
-const plain = STITCHES.hdc.plain.code;
 const whole = (count: number) => count.toLocaleString('en');
 
 /** Goes along the spiral, stitch by stitch, and says what is known about the one it is at. */
@@ -60,7 +59,7 @@ export function StitchBar({ pattern, chosen, onChoose, unit, isOld, children }: 
         {step(
           'Previous increase or decrease',
           <ChevronsLeft aria-hidden="true" />,
-          stitch === null ? null : (nextShaping(lines, at, -1, plain)?.first ?? null),
+          stitch === null ? null : (nextShaping(lines, at, -1, PLAIN.code)?.first ?? null),
         )}
         {step(
           'Previous stitch',
@@ -80,7 +79,7 @@ export function StitchBar({ pattern, chosen, onChoose, unit, isOld, children }: 
         {step(
           'Next increase or decrease',
           <ChevronsRight aria-hidden="true" />,
-          nextShaping(lines, at, 1, plain)?.first ?? null,
+          nextShaping(lines, at, 1, PLAIN.code)?.first ?? null,
         )}
       </div>
       {stitch === null ? (
@@ -117,14 +116,16 @@ function summaryOf(pattern: PatternSummary, stitch: number): string {
 }
 
 /** What the instruction of a stitch calls it, and which part of that it is. */
-function operationOf({ lines, object: { stitches } }: PatternSummary, stitch: number) {
+function operationOf(pattern: PatternSummary, stitch: number) {
+  const { lines, object, stitch: label } = pattern;
   const { instruction } = lines[lineOf(lines, { stitch })];
-  const { operation } = stitches;
-  if (instruction.kind !== 'run') return { code: plain, part: 'in the magic ring' };
+  const { operation } = object.stitches;
+  if (instruction.kind !== 'run') return { code: label.abbreviation, part: 'in the magic ring' };
   const own = operation[stitch];
-  if (operation[stitch + 1] === own) return { code: instruction.code, part: 'first of the two' };
-  if (operation[stitch - 1] === own) return { code: instruction.code, part: 'second of the two' };
-  return { code: instruction.code, part: '' };
+  const code = instruction.code === PLAIN.code ? label.abbreviation : instruction.code;
+  if (operation[stitch + 1] === own) return { code, part: 'first of the two' };
+  if (operation[stitch - 1] === own) return { code, part: 'second of the two' };
+  return { code, part: '' };
 }
 
 function Facts(props: Pick<StitchBarProps, 'pattern' | 'unit'> & { readonly stitch: number }) {

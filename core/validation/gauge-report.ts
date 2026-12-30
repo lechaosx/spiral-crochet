@@ -11,6 +11,7 @@ import { startingProfile } from '../src/material.ts';
 import { flatDeviation, type Place, weigh } from '../src/measuring.ts';
 import { EARLIER_HAT } from './examples.ts';
 import { noise, print, show } from './print.ts';
+import { learnSwatches, overRows, overStitches, withSwatch } from './swatches.ts';
 
 const { start } = EARLIER_HAT;
 const HAT = EARLIER_HAT.pieces[0].id;
@@ -126,6 +127,7 @@ const spread = (from: number, to: number) => `${show(from, 0)} to ${show(to, 0)}
 /** An edge with a constant count below it. */
 const edgeOf = (piece: string | null, stitches: number, round: number): Place => ({
   piece,
+  isFlat: false,
   edge: null,
   round,
   counts: [{ round, stitches }],
@@ -226,7 +228,7 @@ better. Intervals are those of the prediction by group, for readings that other 
     },
   );
 
-  const nothing = learnGauge(startingProfile({ name: '', yarn: '', hookMm: 4, tension: '' }));
+  const nothing = learnGauge(startingProfile({ ...EARLIER_HAT, name: '' }));
   print(
     'Outer circumference of 100 stitches of a new piece, in mm, and what each deviation comes from',
     [
@@ -247,6 +249,7 @@ better. Intervals are those of the prediction by group, for readings that other 
   );
 
   reportFurtherWork();
+  reportSwatches();
   reportCoverage();
 }
 
@@ -258,7 +261,7 @@ function reportFurtherWork(): void {
       const place = { ...edgeOf(piece, 100, 70 + i), edge: `${piece}/${i}` };
       const { mm, readingSd: sd } = predictReading(model, 'outer-circumference', place);
       const weights = weigh('outer-circumference', place, start);
-      return { weights, piece, edge: place.edge, varies: true, mm, sd };
+      return { weights, piece, isFlat: false, edge: place.edge, varies: true, mm, sd };
     });
   print(
     'What further measurements would do for a new piece: ± in mm',
@@ -277,6 +280,45 @@ function reportFurtherWork(): void {
       const outer = predictReading(learned, 'outer-circumference', edgeOf('next', 100, 90));
       return {
         'circumference of 100 stitches': show(Math.hypot(outer.gaugeSd, outer.fabricSd), 1),
+      };
+    },
+  );
+}
+
+/** What the first measurements of a new material are worth, all of them with a ruler. */
+function reportSwatches(): void {
+  const stitches = overStitches(5, 20, 104);
+  const rows = overRows(5, 10, 60);
+  print(
+    'A new material: ± of the gauge of the next piece, in % of it',
+    [
+      ['nothing measured', []],
+      ['a ruler over 20 stitches', [stitches]],
+      ['and one over 10 rows', [stitches, rows]],
+      ['the same on a swatch worked flat', [stitches, rows], true],
+    ] as const,
+    ([name]) => name,
+    ([, readings, isFlat = false]) => {
+      const { stitchWidth, rowHeight } = gaugeOf(learnGauge(withSwatch(isFlat, readings)), null);
+      const share = ({ mm, sd }: typeof stitchWidth) => show((100 * sd) / mm, 0);
+      return { 'stitch width': share(stitchWidth), 'row height': share(rowHeight) };
+    },
+  );
+  const DRAWS = 1000;
+  print(
+    `Made-up materials learned from two rulers over stitches and two over rows of a swatch: how often the
+90 % interval holds the gauge, in % of ${2 * DRAWS}`,
+    [
+      ['swatch worked in a spiral', false],
+      ['swatch worked flat', true],
+    ] as const,
+    ([name]) => name,
+    ([, isFlat]) => {
+      const { held, bias } = learnSwatches(isFlat, DRAWS);
+      return {
+        'of the swatch': show(100 * held.swatch, 0),
+        'of the next piece': show(100 * held.next, 0),
+        'mean error of the swatch': show(100 * bias, 1),
       };
     },
   );
@@ -321,6 +363,7 @@ ${DRAWS}`,
               start,
             ),
             piece: measured.id,
+            isFlat: false,
             edge: `${round}`,
             varies: true,
             mm: measured.sizeAt(round) + 3 * random(),

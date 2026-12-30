@@ -6,7 +6,9 @@ import {
   type Instruction,
   liveStitchesAt,
   type Pattern,
+  PLAIN,
   roundMarkers,
+  type StitchLabel,
   type Surface,
   toInstructions,
 } from '@spiral-crochet/core';
@@ -51,6 +53,8 @@ export interface RoundGroup {
 export interface PatternSummary {
   readonly lines: readonly Line[];
   readonly rounds: readonly RoundGroup[];
+  /** What the instructions call the stitch. */
+  readonly stitch: StitchLabel;
   readonly stitches: number;
   /** Stitches in the row at each point of the design; null where no row is worked. */
   readonly around: readonly (number | null)[];
@@ -119,6 +123,7 @@ function summarise(
   return {
     lines,
     rounds: toRounds(pattern, lines),
+    stitch: design.generation.stitch,
     stitches: pattern.stitches.length,
     around: Array.from({ length: last + 1 }, (_, node) => {
       if (node === 0) return pattern.ringStitches;
@@ -133,7 +138,7 @@ const toLines = (pattern: Pattern): Line[] =>
   toInstructions(pattern).map((instruction) => ({
     instruction,
     around:
-      instruction.kind === 'run' && instruction.code !== pattern.stitchType.plain.code
+      instruction.kind === 'run' && instruction.code !== PLAIN.code
         ? pattern.operations[instruction.firstOperation + instruction.count - 1].live
         : null,
     stitches: stitchesOf(instruction, pattern),
@@ -163,7 +168,7 @@ function stitchesOf(instruction: Instruction, { operations, stitches }: Pattern)
 }
 
 function toRounds(pattern: Pattern, lines: readonly Line[]): RoundGroup[] {
-  const { operations, stitches, stitchType } = pattern;
+  const { operations, stitches } = pattern;
   const markers = roundMarkers(pattern);
   /** The operation that each round starts with. That of the ring comes before all others. */
   const starts = markers.map(({ stitch }) => stitches[stitch].operation ?? -1);
@@ -186,7 +191,7 @@ function toRounds(pattern: Pattern, lines: readonly Line[]): RoundGroup[] {
     for (let first = instruction.firstOperation; first < end; ) {
       while (starts[round + 1] <= first) round++;
       const next = Math.min(end, starts[round + 1] ?? end);
-      const around = instruction.code === stitchType.plain.code ? null : operations[next - 1].live;
+      const around = instruction.code === PLAIN.code ? null : operations[next - 1].live;
       const part = { ...instruction, firstOperation: first, count: next - first };
       contents[round].push({ instruction: part, around, stitches: stitchesOf(part, pattern) });
       first = next;
@@ -196,7 +201,7 @@ function toRounds(pattern: Pattern, lines: readonly Line[]): RoundGroup[] {
   const isPlain = (part: readonly Line[]) =>
     part.length === 1 &&
     part[0].instruction.kind === 'run' &&
-    part[0].instruction.code === stitchType.plain.code;
+    part[0].instruction.code === PLAIN.code;
   const groups: RoundGroup[] = [];
   markers.forEach(({ round: number, stitch }, i) => {
     const isLast = i === markers.length - 1;

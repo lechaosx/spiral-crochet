@@ -238,7 +238,7 @@ describe('a wrong number of live stitches', () => {
   it.each([6, -6])('goes gradually: %d', (miscounted) => {
     const { resumed, done } = resume(tube, 0.4, { miscounted });
     const { operations } = resumed.pattern;
-    const shaped = operations.slice(done + 1).filter(({ code }) => code !== 'HDC');
+    const shaped = operations.slice(done + 1).filter(({ code }) => code !== 'PLAIN');
     expect(shaped.map(({ code }) => code)).toEqual(Array(6).fill(miscounted > 0 ? 'DEC' : 'INC'));
     const apart = shaped.slice(1).map((s, i) => s.firstParent - shaped[i].firstParent);
     expect(Math.min(...apart)).toBeGreaterThan(20);
@@ -321,7 +321,7 @@ describe('a wrong number of live stitches', () => {
 
   it('is part of the instructions', () => {
     const { resumed } = resume(tube, 0.5, { miscounted: -2 });
-    expect(toInstructions(resumed.pattern).map(formatInstruction)).toContain(
+    expect(toInstructions(resumed.pattern).map((one) => formatInstruction(one, 'ST'))).toContain(
       'Counted: 58 live stitches',
     );
   });
@@ -338,7 +338,7 @@ it.each([
     'no stitches left',
     {
       steps: [
-        { code: 'HDC', times: 3 },
+        { code: 'PLAIN', times: 3 },
         { code: 'DEC', times: 40 },
       ],
     },

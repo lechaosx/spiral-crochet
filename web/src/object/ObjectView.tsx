@@ -187,8 +187,8 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
                 scene.showAll(),
               )}
             </div>
-            {picture !== 'drawn' && picture !== 'difference' && !isOld && (
-              <StitchLegend startsAt={startsAt} />
+            {pattern && picture !== 'drawn' && picture !== 'difference' && !isOld && (
+              <StitchLegend startsAt={startsAt} abbreviation={pattern.stitch.abbreviation} />
             )}
           </>
         )}

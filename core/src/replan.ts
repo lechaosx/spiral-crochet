@@ -14,7 +14,7 @@ import {
   type Path,
   type Spiral,
 } from './spiral.ts';
-import { type Operation, STITCHES, type StitchType } from './stitches.ts';
+import { OPERATIONS, type Operation } from './stitches.ts';
 import { rowAt, type Surface } from './surface.ts';
 
 type Generated = Extract<Generation, { ok: true }>;
@@ -32,8 +32,7 @@ const LONGEST_WAIT = 10;
 const MOST_STRETCH = 0.25;
 
 /** The operations that were worked, or the index of the first step that is impossible. */
-function operationsOf({ ringStitches, steps }: Worked, stitch: StitchType) {
-  const known: readonly Operation[] = [stitch.plain, ...stitch.shaping];
+function operationsOf({ ringStitches, steps }: Worked) {
   const operations: Operation[] = [];
   let live = ringStitches;
   for (const [index, step] of steps.entries()) {
@@ -43,7 +42,7 @@ function operationsOf({ ringStitches, steps }: Worked, stitch: StitchType) {
       operations.push({ code: RECOUNT, consumes, produces });
       live = step.liveStitches;
     } else {
-      const operation = known.find(({ code }) => code === step.code);
+      const operation = OPERATIONS.find(({ code }) => code === step.code);
       if (operation === undefined) return { ok: false, step: index } as const;
       for (let i = 0; i < step.times; i++) {
         operations.push(operation);
@@ -167,7 +166,7 @@ function missedSizes(
 export function replan(design: Design, worked: Worked): Generation {
   const { ringStitches, path: workedPath } = worked;
   const { rowHeight } = design.gauge;
-  const done = operationsOf(worked, STITCHES[design.generation.stitch]);
+  const done = operationsOf(worked);
   const isPathSound =
     workedPath.turns.length > 0 &&
     workedPath.turns.length === workedPath.distances.length &&

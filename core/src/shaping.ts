@@ -1,7 +1,6 @@
-import type { Operation, StitchType } from './stitches.ts';
+import { OPERATIONS, type Operation } from './stitches.ts';
 
 export interface ShapingRules {
-  readonly stitch: StitchType;
   /** Live stitches to aim for once a given number has been consumed. */
   readonly goal: (consumed: number) => number;
   /** Whether the shape itself takes more stitches one row on (1), fewer (-1) or as many (0). */
@@ -32,10 +31,9 @@ export function planShaping(
   consumed: number,
   live: number,
   until: number,
-  { stitch, goal, growth, minimumLive, shapingCost }: ShapingRules,
+  { goal, growth, minimumLive, shapingCost }: ShapingRules,
 ): Operation[] {
   const steps = until - consumed;
-  const operations = [stitch.plain, ...stitch.shaping];
   const goals = Array.from({ length: steps + 1 }, (_, i) => goal(consumed + i));
 
   // Lowest count considered at each step. It follows the goal no faster than operations can, so
@@ -57,7 +55,7 @@ export function planShaping(
   const square = (value: number) => value * value;
   for (let step = 0; step < steps; step++) {
     const growing = growth(consumed + step);
-    const placing = operations.map(({ consumes, produces }) => {
+    const placing = OPERATIONS.map(({ consumes, produces }) => {
       const change = Math.sign(produces - consumes);
       if (change === 0) return 0;
       const unasked = (1 - change * growing) / 2;
@@ -67,8 +65,8 @@ export function planShaping(
       const cost = costs[step * COUNTS + state];
       if (cost === Number.POSITIVE_INFINITY) continue;
       const before = lowest[step] + state;
-      for (let k = 0; k < operations.length; k++) {
-        const { consumes, produces } = operations[k];
+      for (let k = 0; k < OPERATIONS.length; k++) {
+        const { consumes, produces } = OPERATIONS[k];
         const next = step + consumes;
         const after = before + produces - consumes;
         if (next > steps || after < minimumLive) continue;
@@ -90,7 +88,7 @@ export function planShaping(
   let count = lowest[steps] + atEnd.indexOf(Math.min(...atEnd));
   const plan: Operation[] = [];
   for (let step = steps; step > 0; ) {
-    const operation = operations[cameBy[step * COUNTS + count - lowest[step]]];
+    const operation = OPERATIONS[cameBy[step * COUNTS + count - lowest[step]]];
     plan.push(operation);
     step -= operation.consumes;
     count -= operation.produces - operation.consumes;

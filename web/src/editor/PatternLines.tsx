@@ -74,6 +74,7 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
       chosen={index === current ? chosen : null}
       hasAround={!hasRounds}
       stitches={pattern.object.stitches.operation}
+      abbreviation={pattern.stitch.abbreviation}
       onChoose={onChoose}
     />
   );
@@ -125,11 +126,13 @@ interface OptionProps {
   readonly hasAround: boolean;
   /** The operation that makes each stitch. */
   readonly stitches: Int32Array;
+  /** What the plain stitch is called. */
+  readonly abbreviation: string;
   readonly onChoose: ((chosen: Chosen | null) => void) | null;
 }
 
 const Option = memo(function Option(props: OptionProps) {
-  const { id, line, chosen, hasAround, stitches, onChoose } = props;
+  const { id, line, chosen, hasAround, stitches, abbreviation, onChoose } = props;
   const { instruction, around } = line;
   const isRun = instruction.kind === 'run';
   /** Which of its repeats the chosen stitch is in. */
@@ -151,7 +154,7 @@ const Option = memo(function Option(props: OptionProps) {
       onClick={() => onChoose?.(chosen === null ? choose(line) : null)}
     >
       <span>
-        {formatInstruction(instruction)}
+        {formatInstruction(instruction, abbreviation)}
         {nth !== null && hasMany && <small> number {nth.toLocaleString('en')}</small>}
       </span>
       {hasAround && around !== null && <small>{around} around</small>}

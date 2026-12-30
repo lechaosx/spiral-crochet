@@ -11,6 +11,8 @@ export interface RoundCount {
 export interface Place {
   /** Null for a piece that nothing has been measured on. */
   readonly piece: string | null;
+  /** Whether the piece is worked flat in rows, and not in a spiral. */
+  readonly isFlat: boolean;
   /** The same for two measurements of the same, unchanged edge; null for an edge never measured. */
   readonly edge: string | null;
   /** Completed rounds. A fraction counts a round by the part of it that is worked. */
@@ -21,10 +23,19 @@ export interface Place {
 
 /** Whether a quantity depends on how many stitches the working edge has. */
 export const isOfEdge = (quantity: Quantity): boolean =>
-  quantity !== 'flattened-length' && quantity !== 'standing-height' && quantity !== 'thickness';
+  quantity === 'outer-circumference' ||
+  quantity === 'inner-circumference' ||
+  quantity === 'flattened-width' ||
+  quantity === 'flattened-half-edge';
 
-/** Rounds over which the growth at an edge is averaged, so that single increases do not count. */
-const GROWTH_ROUNDS = 5;
+/** Rounds that make up the cone that an edge is laid flat with. */
+const FLATTENED_ROUNDS = 5;
+
+/**
+ * Rounds that tell the slope of the fabric right at its edge. More of them lag behind where the slope
+ * changes, and a single one follows how increases happen to fall.
+ */
+const EDGE_ROUNDS = 2;
 
 export const stitchesAt = (counts: readonly RoundCount[], round: number): number =>
   interpolate(
@@ -46,13 +57,19 @@ export function stitchesDeviation(counts: readonly RoundCount[], round: number):
 }
 
 /**
- * How fast an edge grows against the fastest that fabric can without waving: 0 on a straight tube, 1
- * on a flat disc.
+ * How fast an edge grows or shrinks over its last rounds, against the fastest that fabric can without
+ * waving: 0 on a straight tube, 1 on a flat disc. It is the sine of the angle between the fabric and
+ * the axis.
  */
-export function flareAt({ counts, round }: Place, { stitchWidth, rowHeight }: Gauge): number {
-  const since = Math.min(GROWTH_ROUNDS, round);
-  const growth = Math.abs(stitchesAt(counts, round) - stitchesAt(counts, round - since)) / since;
-  return Math.min(1, (growth * stitchWidth) / (2 * Math.PI * rowHeight));
+export function flareAt(
+  { counts, round }: Place,
+  { stitchWidth, rowHeight }: Gauge,
+  rounds: number,
+): number {
+  const since = Math.min(rounds, round - counts[0].round);
+  if (since <= 0) return 0;
+  const growth = (stitchesAt(counts, round) - stitchesAt(counts, round - since)) / since;
+  return Math.min(1, Math.abs((growth * stitchWidth) / (2 * Math.PI * rowHeight)));
 }
 
 /** Rows that rise by less than this part of their height are taken to add in proportion to it. */
@@ -61,26 +78,36 @@ const LEAST_RISE = 0.2;
 /**
  * A perfect reading as a sum over the gauge: what each mm of stitch width, row height and thickness
  * adds to it. It is exact for the gauge given, and for any other wherever that gauge is not used.
+ * `counted` is how many stitches or rows a ruler is laid over.
  */
-export function weigh(quantity: Quantity, place: Place, gauge: Gauge): Gauge {
+export function weigh(quantity: Quantity, place: Place, gauge: Gauge, counted = 1): Gauge {
   const { counts, round } = place;
   const stitches = stitchesAt(counts, round);
   switch (quantity) {
     case 'thickness':
       return { stitchWidth: 0, rowHeight: 0, thickness: 1 };
+    case 'counted-stitches':
+      return { stitchWidth: counted, rowHeight: 0, thickness: 0 };
+    case 'counted-rows':
+      return { stitchWidth: 0, rowHeight: counted, thickness: 0 };
     case 'flattened-length':
       return { stitchWidth: 0, rowHeight: round, thickness: 0 };
     case 'outer-circumference':
-      return { stitchWidth: stitches, rowHeight: 0, thickness: Math.PI };
-    case 'inner-circumference':
-      return { stitchWidth: stitches, rowHeight: 0, thickness: -Math.PI };
+    case 'inner-circumference': {
+      // Half of the thickness lies on either side of the fabric. Only as far as that is outwards or
+      // inwards, and not up or down, does it make the way around longer or shorter.
+      const around = Math.PI * Math.sqrt(1 - flareAt(place, gauge, EDGE_ROUNDS) ** 2);
+      const thickness = quantity === 'outer-circumference' ? around : -around;
+      return { stitchWidth: stitches, rowHeight: 0, thickness };
+    }
     case 'flattened-half-edge':
       return { stitchWidth: stitches / 2, rowHeight: 0, thickness: 1 };
     case 'flattened-width': {
-      // A cone lies flat as a sector, whose edge is an arc. The width is the chord across it.
-      const bend = (flareAt(place, gauge) * Math.PI) / 2;
+      // A cone lies flat as a sector, whose edge is an arc. The width is the chord across it, which
+      // meets the folds at an angle.
+      const bend = (flareAt(place, gauge, FLATTENED_ROUNDS) * Math.PI) / 2;
       const chord = bend < 1e-6 ? 1 : Math.sin(bend) / bend;
-      return { stitchWidth: (chord * stitches) / 2, rowHeight: 0, thickness: 1 };
+      return { stitchWidth: (chord * stitches) / 2, rowHeight: 0, thickness: Math.cos(bend) };
     }
     case 'standing-height': {
       // Rows that grow lean outwards and add less to the height: the root of the difference of two
@@ -118,6 +145,8 @@ const USUAL_DEVIATION: Readonly<Record<Quantity, number>> = {
   'flattened-length': 5,
   'standing-height': 15,
   thickness: 0.5,
+  'counted-stitches': 2,
+  'counted-rows': 2,
 };
 
 export const usualDeviation = (quantity: Quantity): number => USUAL_DEVIATION[quantity];
@@ -132,7 +161,9 @@ const FLARED_DEVIATION = 0.2;
 export function flatDeviation(quantity: Quantity, place: Place, gauge: Gauge): number {
   if (quantity !== 'flattened-width' && quantity !== 'flattened-half-edge') return 0;
   const { stitchWidth } = weigh(quantity, place, gauge);
-  return FLARED_DEVIATION * flareAt(place, gauge) * stitchWidth * gauge.stitchWidth;
+  return (
+    FLARED_DEVIATION * flareAt(place, gauge, FLATTENED_ROUNDS) * stitchWidth * gauge.stitchWidth
+  );
 }
 
 /** A reading as a value with a standard deviation; null if there is none. */
@@ -163,7 +194,7 @@ export function readValue(
 }
 
 /** The edge of a piece after a round of one of its workings. */
-export function placeIn({ id, workings }: Piece, working: Working, round: number): Place {
+export function placeIn({ id, isFlat, workings }: Piece, working: Working, round: number): Place {
   // The working and those it continues, latest first, each with its last round that was kept.
   const kept = [{ working, last: Number.POSITIVE_INFINITY }];
   for (let from = working.continues; from !== null; ) {
@@ -177,6 +208,7 @@ export function placeIn({ id, workings }: Piece, working: Working, round: number
   const owner = kept.find(({ working: { continues } }) => round > (continues?.round ?? 0));
   return {
     piece: id,
+    isFlat,
     edge: `${id}/${(owner ?? kept[0]).working.id}/${round}`,
     round,
     counts: kept

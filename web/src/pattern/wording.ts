@@ -90,6 +90,20 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
   const thin = (mm: number) => formatLength(mm, unit === 'in' ? 'in' : 'mm', 1);
   // Whether whole stitches can follow the shape also depends on the rows before and after.
   const nearby = 1.5 * gauge.rowHeight;
+  /** Two places that are in each other's way: what to call them and what moves them apart. */
+  const describeLayers = ([low, high]: readonly [number, number]) => {
+    const { isRound, isShifted } = lookAt(null, shape);
+    if (!isRound && high - low < nearby) {
+      return {
+        subject: 'Two sides of the outline',
+        remedies: ['make the outline rounder', 'make it wider here'],
+      };
+    }
+    const remedies = ['move the points beside the two marked places apart'];
+    if (isShifted) remedies.push('change the sideways shift');
+    if (!isRound) remedies.push('make the outlines more alike');
+    return { subject: 'The two marked places', remedies };
+  };
   const between = (segment: number) => `between points ${segment + 1} and ${segment + 2}`;
 
   switch (diagnostic.kind) {
@@ -238,13 +252,24 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
         what: `The fabric turns by ${Math.round(diagnostic.degrees)}° at point ${diagnostic.node + 1}. Crochet rounds such an edge off a little.`,
         help: 'If you want no edge at all, make the point smooth.',
       };
-    case 'self-intersection':
+    case 'layers-touch': {
+      const { subject, remedies } = describeLayers(diagnostic.distances);
       return {
         weight: 'change',
-        title: 'The side runs through itself',
-        what: 'The two marked places are in the same spot. The pattern can be worked, but the fabric will push itself apart there.',
-        help: 'Move the points until the line no longer crosses itself.',
+        title: 'Layers touch',
+        what: `${subject} are drawn ${thin(diagnostic.gapMm)} apart, and the fabric is ${thin(diagnostic.thicknessMm)} thick. They will push each other apart, so it comes out a little different from the drawing there.`,
+        help: `${sentence(remedies)}, until there is room for the thickness. If they are meant to lie on each other, as in a folded brim, leave it as it is.`,
       };
+    }
+    case 'self-intersection': {
+      const { subject, remedies } = describeLayers(diagnostic.distances);
+      return {
+        weight: 'change',
+        title: 'The fabric runs through itself',
+        what: `${subject} are in the same spot. The pattern can be worked, but the fabric will push itself apart there.`,
+        help: `${sentence(remedies)}, until they no longer meet.`,
+      };
+    }
     case 'invalid-work':
     case 'size-missed':
     case 'left-over':

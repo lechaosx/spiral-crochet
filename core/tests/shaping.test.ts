@@ -1,9 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { planShaping } from '../src/shaping.ts';
-import { type Operation, STITCHES } from '../src/stitches.ts';
-
-const OPERATIONS: readonly Operation[] = [STITCHES.hdc.plain, ...STITCHES.hdc.shaping];
+import { OPERATIONS, type Operation } from '../src/stitches.ts';
 
 /** `ideal[c]` is the ideal number of produced stitches once `c` are consumed. */
 function run(ideal: readonly number[], growth = 0, minimumLive = Number.NEGATIVE_INFINITY) {
@@ -11,7 +9,6 @@ function run(ideal: readonly number[], growth = 0, minimumLive = Number.NEGATIVE
   let consumed = 0;
   let produced = Math.round(ideal[0]);
   const plan = planShaping(consumed, produced, until, {
-    stitch: STITCHES.hdc,
     goal: (at) => ideal[at] - at,
     growth: () => growth,
     minimumLive,
@@ -151,7 +148,6 @@ it('finds the cheapest of all sequences', async () => {
               ),
             );
       const plan = planShaping(0, ring, steps.length, {
-        stitch: STITCHES.hdc,
         goal: (at) => goals[at],
         growth: (at) => steps[at].growth,
         minimumLive: 3,
@@ -165,13 +161,12 @@ it('finds the cheapest of all sequences', async () => {
 
 it('puts off shaping past a crowded place, even if two stitches are due there', () => {
   const plan = planShaping(0, 10, 6, {
-    stitch: STITCHES.hdc,
     goal: (consumed) => Math.min(12, 10 + consumed),
     growth: () => 1,
     minimumLive: 3,
     shapingCost: (consumed) => (consumed < 2 ? 8 : 0),
   });
-  expect(plan.map(({ code }) => code)).toEqual(['HDC', 'HDC', 'INC', 'INC', 'HDC', 'HDC']);
+  expect(plan.map(({ code }) => code)).toEqual(['PLAIN', 'PLAIN', 'INC', 'INC', 'PLAIN', 'PLAIN']);
 });
 
 it('halves the edge with decreases alone', () => {
@@ -189,12 +184,12 @@ describe('a stitch that is needed only for a while', () => {
     Array.from({ length: 60 }, (_, i) => 20 + i + (i >= 20 && i < 20 + length ? 0.7 : 0));
 
   it('is left out if that is short', () => {
-    expect(new Set(run(bump(3)).codes)).toEqual(new Set(['HDC']));
+    expect(new Set(run(bump(3)).codes)).toEqual(new Set(['PLAIN']));
   });
 
   it('is added and taken back if that is long', () => {
     const { codes } = run(bump(30));
-    expect(codes.filter((code) => code !== 'HDC')).toEqual(['INC', 'DEC']);
+    expect(codes.filter((code) => code !== 'PLAIN')).toEqual(['INC', 'DEC']);
   });
 });
 

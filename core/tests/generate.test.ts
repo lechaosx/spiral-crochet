@@ -189,7 +189,7 @@ describe('stitch count', () => {
         for (const whole of [12, 40]) {
           const size = node(stitches(whole + fraction), corner, section);
           const codes = codesOf(design('tube', size, [[rise(120), size]], { ridgeAvoidance }));
-          expect(new Set(codes)).toEqual(new Set(['HDC']));
+          expect(new Set(codes)).toEqual(new Set(['PLAIN']));
         }
       }
     });
@@ -348,7 +348,7 @@ describe('placement around a row', () => {
   it('shows a tube as straight as its stitches make it', () => {
     // Three stitches cannot spare any for shaping.
     const { codes, pattern, diagnostics } = made(shiftedTube(3, 20, 400));
-    expect(new Set(codes)).toEqual(new Set(['HDC']));
+    expect(new Set(codes)).toEqual(new Set(['PLAIN']));
     expect(Math.abs(pattern.stitches.at(-1)!.intended.x - 20)).toBeLessThan(5);
     expect(Math.abs(pattern.stitches.at(-1)!.approximated.x)).toBeLessThan(GAUGE.stitchWidth * 1.5);
     const [found] = diagnostics.filter((diagnostic) => diagnostic.kind === 'misplaced-shaping');

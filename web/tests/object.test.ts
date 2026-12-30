@@ -1,4 +1,4 @@
-import { type Design, generate, STITCHES } from '@spiral-crochet/core';
+import { type Design, generate, OPERATIONS } from '@spiral-crochet/core';
 import { describe, expect, it } from 'vitest';
 import { cutThrough } from '../src/object/cut.ts';
 import { CORNERS, type ObjectModel, radiusOfStitch } from '../src/object/model.ts';
@@ -55,12 +55,11 @@ describe.each([
 
   it('joins every stitch to those that the instructions work it into', () => {
     // Works the lines one after another, knowing nothing else.
-    const operations = [STITCHES.hdc.plain, ...STITCHES.hdc.shaping];
     let [used, made] = [0, 0];
     for (const { instruction } of lines) {
       if (instruction.kind === 'ring') made += instruction.count;
       if (instruction.kind !== 'run') continue;
-      const { consumes, produces } = operations.find(({ code }) => code === instruction.code)!;
+      const { consumes, produces } = OPERATIONS.find(({ code }) => code === instruction.code)!;
       for (let n = 0; n < instruction.count; n++) {
         const below = Array.from({ length: consumes }, (_, k) => edgesOf(object, used + k).upper);
         const above = Array.from({ length: produces }, (_, k) => edgesOf(object, made + k).lower);

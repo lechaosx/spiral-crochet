@@ -3,7 +3,9 @@ import type { ProjectContent } from './project.ts';
 
 const FORMAT = 'spiral-crochet-project';
 /** Goes up when files gain content that older versions of the app would drop or misread. */
-const VERSION = 1;
+const VERSION = 2;
+/** Versions that can be read. Version 1 has no name and abbreviation of the stitch. */
+const READABLE: readonly unknown[] = [1, VERSION];
 
 export function writeProjectFile({ design, startsAt }: ProjectContent): string {
   const file = { format: FORMAT, version: VERSION, startsAt, design };
@@ -36,6 +38,7 @@ const PLACES: Record<string, string> = {
   rowHeight: 'row height',
   thickness: 'thickness',
   stitch: 'stitch',
+  abbreviation: 'abbreviation',
   ridgeAvoidance: 'spread of increases',
 };
 
@@ -65,7 +68,7 @@ export function readProjectFile(text: string): ParsedFile {
     return refuse('It was made by a newer version of this app. Reload the page to update.');
   }
   const { version, startsAt, design } = file;
-  if (version !== VERSION || (startsAt !== 'top' && startsAt !== 'bottom')) {
+  if (!READABLE.includes(version) || (startsAt !== 'top' && startsAt !== 'bottom')) {
     return refuse('It is damaged: a part of it is missing or has been changed.');
   }
   const parsed = parseDesign(design);

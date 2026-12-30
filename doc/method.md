@@ -4,7 +4,7 @@
 
 ## Problem
 
-Given an intended surface, a stitch width *w* and a row height *h*, find a sequence of operations, worked without a break from a ring, whose fabric has the size of the surface everywhere. An operation works into the next one or two stitches of the live edge and adds one or two: HDC 1→1, INC 1→2, DEC 2→1.
+Given an intended surface, a stitch width *w* and a row height *h*, find a sequence of operations, worked without a break from a ring, whose fabric has the size of the surface everywhere. An operation works into the next one or two stitches of the live edge and adds one or two: a plain stitch 1→1, INC 1→2, DEC 2→1. Which stitch that is does not matter. It has a name and an abbreviation for the instructions, and its size is all that is calculated with.
 
 ## Surface
 
@@ -16,7 +16,7 @@ The shape is a tube around an axis. Its **meridian** is a piecewise cubic Bezier
 
 **Fabric columns** cross every row at a right angle, because a stitch stands upright on the one below. On a square pyramid they run parallel on the faces and spread at the corners, which is where increases belong; lines of constant angle would spread them over the faces.
 
-**Gauge.** The stitch width *w* applies at the finished top edge of a stitch, in the middle of the fabric. A tape around the outside of the working edge also goes around the thickness and [reads more](material.md). A stitch whose top is at distance *S* therefore needs the circumference of the surface at *S*, and the ring that of the row at *h*.
+**Gauge.** The stitch width *w* applies at the finished top edge of a stitch, in the middle of the fabric. A tape around the outside of a steep edge also goes around the thickness and [reads more](material.md). A stitch whose top is at distance *S* therefore needs the circumference of the surface at *S*, and the ring that of the row at *h*.
 
 ## Where a stitch sits
 
@@ -65,7 +65,7 @@ On a surface of revolution the live count to aim for only rises where rows grow 
 1. every *d(c)* is 0, 1 or 2, and
 2. every 0 can be paired with a neighbouring 1, using each 1 once.
 
-*Proof.* After every operation *P* must be *R(c)*. HDC and INC therefore cover one step with *d* = 1 and *d* = 2. DEC covers two steps whose sum is 1, a 0 and a 1 in either order. A sequence is thus a tiling of the steps by {1}, {2}, {0,1} and {1,0}, which is the condition. ∎
+*Proof.* After every operation *P* must be *R(c)*. A plain stitch and INC therefore cover one step with *d* = 1 and *d* = 2. DEC covers two steps whose sum is 1, a 0 and a 1 in either order. A sequence is thus a tiling of the steps by {1}, {2}, {0,1} and {1,0}, which is the condition. ∎
 
 **In terms of growth.** Let *g(c)* = *G(c+1)* − *G(c)*.
 
@@ -115,7 +115,7 @@ If the pattern would have started with the same operations under the new gauge, 
 - **Narrow tips.** Fabric is never narrower than three live stitches. Where the shape is, it is worked as if three fitted, and reported.
 - **Misplaced shaping.** A tube of a few stitches cannot spare any to shift sideways. Lean above five stitches, or a centre off by more than two stitch widths by the generator's own estimate, is reported. On tubes under eight stitches the estimate can miss an excess. Both limits are assumptions, set above what whole stitches leave on shapes that can be made.
 - **Count given up.** On shapes that are not round the count gives way to lean, and with ridge avoidance also to the shaping below. Where it is more than one and a half stitches off although operations could have met it, this is reported.
-- **Self-intersection** is checked on the meridian, which ignores the outline and sideways shifts.
+- **Layers.** Two places closer than the fabric is thick are reported as layers that touch, and as a crossing where nothing is left between them. The room they need is counted across the fabric, so edges that only meet end to end are none. Places joined by a short way through the fabric belong to one bend and are left out: up to four thicknesses along a column, or six along a row, whose two sides are joined at both ends. A tight bend or a sharp corner is reported as such instead. Both numbers are assumptions. A fold is therefore reported from a little below its edge on, with the smallest gap found there. Places are looked at one thickness apart. Only on fabric of more than about 50,000 such patches are they further apart, and thin gaps can then be missed. The check is of the drawn surface, not of how the fabric gives way.
 
 ## Findings
 
@@ -127,5 +127,5 @@ If the pattern would have started with the same operations under the new gauge, 
 - **Shifting sideways** costs about the least possible number of increases and decreases on tubes of 12 stitches and above, up to about 60 % more in the cases tried. It is highest where the size is about half a stitch from a whole count. Narrower tubes need more. A tube that does not shift needs none, whatever its size and outline.
 - The count error in stitches does not depend on stitch size, so the error in millimetres shrinks with it.
 - A ridge avoidance of 1 removes about two thirds of the shaping that sits above shaping of the turn before, for a worst count error of about 0.8 stitches on round shapes. On angular shapes much of it stays, at the corners.
-- **Planning again half way** was tried on made-up spheres, baskets and hats, measured at three rounds and varying the way the material model assumes. Pieces 6 % off the gauge gain: errors in length fall by a fifth to a half, and errors in radius from 2 to 4 mm to less than 2 mm. Pieces that are as designed lose if they are planned again anyway, by 5 to 7 mm in length. The rule above leaves nearly all of those alone and changes nearly all of the others.
-- **Stitches that are narrower only where the piece widens** make planning again harmful, because the gauge measured there is not that of the rest. With stitches 8 % narrower there, the rule leaves most pieces alone half way. On a sphere stopped after 30 % of its stitches, where all measured edges widen fast, it plans about half of them again. A new plan is typically 10 mm off in length there, where the old one would have been right, and its error in radius is twice as large, about 2 mm.
+- **Planning again half way** was tried on made-up spheres, baskets and hats, measured at three rounds and varying the way the material model assumes. Pieces 6 % off the gauge gain: errors in length fall by a fifth to a half, and errors in radius from 2 to 4 mm to about 2 mm or less. Pieces that are as designed lose if they are planned again anyway, by 5 to 8 mm in length. The rule above leaves nearly all of those alone and changes nearly all of the others.
+- **Stitches that are narrower only where the piece widens** make planning again harmful, because the gauge measured there is not that of the rest. With stitches 8 % narrower there, the rule leaves most pieces alone half way. On a sphere stopped after 30 % of its stitches, where all measured edges widen fast, it plans about half of them again. A new plan is typically 10 mm off in length there, where the old one would have been right, and its error in radius is nearly twice as large, about 2 mm.

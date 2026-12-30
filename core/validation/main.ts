@@ -117,7 +117,7 @@ print(
 
 print(
   'Percentage of shaping within a stitch of shaping one, two and three turns before',
-  runs.filter(({ codes }) => codes.some((code) => code !== 'HDC')),
+  runs.filter(({ codes }) => codes.some((code) => code !== 'PLAIN')),
   nameOf,
   ({ design }) =>
     Object.fromEntries(

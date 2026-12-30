@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Design } from '../src/design.ts';
+import type { Design, DesignNode } from '../src/design.ts';
 import type { Diagnostic } from '../src/diagnostics.ts';
 import { generate } from '../src/generate.ts';
+import { rowAt } from '../src/surface.ts';
+import { MUSHROOM_HAT } from '../validation/examples.ts';
 import {
   cone,
   corner,
@@ -12,9 +14,16 @@ import {
   node,
   radius,
   rise,
+  SHAPES,
   smooth,
   stitches,
 } from '../validation/shapes.ts';
+
+function made(shape: Design) {
+  const generation = generate(shape);
+  if (!generation.ok) throw new Error(JSON.stringify(generation.diagnostics));
+  return generation;
+}
 
 function find<K extends Diagnostic['kind']>(shape: Design, kind: K) {
   return generate(shape).diagnostics.filter(
@@ -210,6 +219,125 @@ it('locates where the meridian crosses itself', () => {
   expect(others).toEqual([]);
   expect(found.distances[0]).toBeCloseTo(30, 6);
   expect(found.distances[1]).toBeCloseTo(60 + 40 + 30 + 40, 6);
+});
+
+describe('layers of fabric', () => {
+  /** A tube whose upper 40 mm of fabric hang down again on its outside, at a distance. */
+  const cuff = (gap: number, change: Partial<DesignNode> = {}) =>
+    design('cuff', node(radius(40)), [
+      [rise(60), node(radius(40))],
+      [rise(0), { ...node(radius(40 + gap)), ...change }],
+      [rise(-40), { ...node(radius(40 + gap)), ...change }],
+    ]);
+  /** The same outline as a circle for all that can be measured, but not taken for one. */
+  const nearlyRound = { section: { aspect: 1 + 1e-9, squareness: 0, lobeDepth: 0, twist: 0 } };
+
+  it.each([
+    [2, {}],
+    [3.5, {}],
+    [2, nearlyRound],
+    [3.5, nearlyRound],
+  ])('touch where they are drawn %d mm apart', (gap, change) => {
+    const [found, ...others] = find(cuff(gap, change), 'layers-touch');
+    expect(others).toEqual([]);
+    expect(found.gapMm).toBeCloseTo(gap, 3);
+    expect(found.thicknessMm).toBe(GAUGE.thickness);
+    // The two places are as far below the fold as each other.
+    const [wall, hanging] = found.distances;
+    expect(60 - wall).toBeCloseTo(hanging - 60 - gap, 3);
+    expect(find(cuff(gap, change), 'self-intersection')).toEqual([]);
+  });
+
+  it.each([
+    [5, {}],
+    [30, {}],
+    [5, nearlyRound],
+    [30, nearlyRound],
+  ])('do not touch at %d mm', (gap, change) => {
+    expect(find(cuff(gap, change), 'layers-touch')).toEqual([]);
+  });
+
+  it('touch where a flat brim is folded back over itself', () => {
+    const brim = design('brim', node(radius(0)), [
+      [rise(0), node(radius(80))],
+      [rise(3), node(radius(80))],
+      [rise(0), node(radius(50))],
+    ]);
+    const [found, ...others] = find(brim, 'layers-touch');
+    expect(others).toEqual([]);
+    expect(found.gapMm).toBeCloseTo(3, 3);
+  });
+
+  it('touch where a tube is drawn flat', () => {
+    const flat = { aspect: 12 };
+    const [found, ...others] = find(
+      design('pouch', node(radius(12), corner, flat), [[rise(60), node(radius(12), corner, flat)]]),
+      'layers-touch',
+    );
+    expect(others).toEqual([]);
+    expect(found.gapMm).toBeLessThan(GAUGE.thickness);
+    // Both sides are in the same row.
+    expect(found.distances[0]).toBeCloseTo(found.distances[1], 1);
+  });
+
+  it('cross where a sideways shift pushes one through the other', () => {
+    const shape = cuff(8);
+    const [wall, step, skirt] = shape.shape.segments;
+    const shifted = {
+      ...shape,
+      shape: {
+        ...shape.shape,
+        segments: [wall, step, { ...skirt, to: { ...skirt.to, offset: { x: 12, y: 0 } } }],
+      },
+    };
+    const [found, ...others] = find(shifted, 'self-intersection');
+    expect(others).toEqual([]);
+    expect(find(shifted, 'layers-touch')).toEqual([]);
+    // The skirt leans in by 12 mm over its height, and meets the wall after 8 of them.
+    const [below, above] = found.distances.map((distance) => {
+      const { surface } = made(shifted);
+      return rowAt(surface, distance).value;
+    });
+    expect(below.z).toBeCloseTo(above.z, 1);
+    expect(below.z).toBeLessThan(60 - (40 * 8) / 12 + 0.5);
+  });
+
+  const THICK = { stitchWidth: 4, rowHeight: 3, thickness: 6 };
+  const star = { lobeDepth: 0.6 };
+  it.each([
+    ...SHAPES,
+    MUSHROOM_HAT,
+    cylinder(5, 200),
+    cylinder(40, 100, { gauge: THICK }),
+    ellipsoid(60, 60, { gauge: THICK }),
+    ellipsoid(8, 40),
+    cone(5, 200),
+    design('flat star', node(radius(0), corner, star), [[rise(0), node(radius(80), corner, star)]]),
+    design('flat cone', node(radius(0), corner, { aspect: 5 }), [
+      [rise(100), node(radius(60), corner, { aspect: 5 })],
+    ]),
+    design('twisted square', node(radius(30), corner, { squareness: 0.95 }), [
+      [rise(80), node(radius(30), corner, { squareness: 0.95, twist: 180 })],
+    ]),
+    design('zigzag', node(radius(40)), [
+      [rise(10), node(radius(50))],
+      [rise(10), node(radius(40))],
+      [rise(10), node(radius(50))],
+      [rise(10), node(radius(40))],
+    ]),
+    // Behind the tube all rows of the peak lie within 2 mm, and in front they spread over 72.
+    design('cap with a peak', node(radius(80)), [
+      [rise(60), node(radius(80))],
+      [rise(0), node(radius(117), corner, { x: 35 })],
+    ]),
+    design('sharp rim', node(radius(40)), [
+      [rise(60), node(radius(40))],
+      [rise(-30), node(radius(60))],
+    ]),
+  ])('are not reported for $name', (shape) => {
+    expect(find(shape, 'layers-touch')).toEqual([]);
+    expect(find(shape, 'self-intersection')).toEqual([]);
+  });
 });
 
 it.each([

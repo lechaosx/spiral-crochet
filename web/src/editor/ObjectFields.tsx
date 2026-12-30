@@ -1,10 +1,11 @@
-import type { Design } from '@spiral-crochet/core';
+import { type Design, isTakenAbbreviation, type StitchLabel } from '@spiral-crochet/core';
 import type { ProjectContent } from '../projects/project.ts';
 import { sizeOf } from '../shape/edits.ts';
 import { Details } from '../ui/Details.tsx';
-import { Choice, LengthField, RangeField } from '../ui/fields.tsx';
+import { Choice, LengthField, RangeField, TextField } from '../ui/fields.tsx';
 import { usePreferences } from '../ui/preferences.ts';
 import { formatLength } from '../units.ts';
+import { KNOWN_STITCHES, renameStitch } from './stitch-names.ts';
 
 interface ObjectFieldsProps {
   readonly content: ProjectContent;
@@ -14,6 +15,11 @@ interface ObjectFieldsProps {
 
 /** Wider openings than this are not drawn closed without gathering, in mm across. */
 const CLOSABLE = 30;
+
+function refuseAbbreviation(text: string): string | null {
+  if (text === '') return 'Type a short name, such as DC';
+  return isTakenAbbreviation(text) ? `${text} already means something else in a pattern` : null;
+}
 
 /** What holds for the whole object. */
 export function ObjectFields({ content, onPreview, onCommit }: ObjectFieldsProps) {
@@ -26,6 +32,9 @@ export function ObjectFields({ content, onPreview, onCommit }: ObjectFieldsProps
   });
   const setGauge = (part: Partial<Design['gauge']>, joins?: string) =>
     onCommit(change({ gauge: { ...gauge, ...part } }), joins);
+  const { stitch } = generation;
+  const setStitch = (next: StitchLabel) =>
+    onCommit(change({ generation: { ...generation, stitch: next } }));
   const setSpread = (ridgeAvoidance: number) =>
     change({ generation: { ...generation, ridgeAvoidance } });
 
@@ -39,9 +48,23 @@ export function ObjectFields({ content, onPreview, onCommit }: ObjectFieldsProps
         title="Yarn and tension"
         summary={`${inSwatch(gauge.stitchWidth)} stitches in ${swatch.name}`}
       >
+        <TextField
+          label="Kind of stitch"
+          text={stitch.name}
+          suggestions={KNOWN_STITCHES.map(({ name }) => name)}
+          onCommit={(name) => setStitch(renameStitch(stitch, name))}
+          hint="Any stitch, as long as you work the whole piece in it."
+        />
+        <TextField
+          label="Short name in the pattern"
+          text={stitch.abbreviation}
+          refuse={refuseAbbreviation}
+          onCommit={(abbreviation) => setStitch({ ...stitch, abbreviation })}
+        />
         <p className="hint">
-          Crochet a small flat piece with your yarn and hook, and measure it. Your sizes stay as
-          they are, and the number of stitches follows.
+          Crochet a small piece with your yarn, hook and stitch, and measure it. Measure again
+          whenever you change one of them. The size of your object stays as it is, and the number of
+          stitches follows.
         </p>
         <LengthField
           label="Width of 10 stitches"
@@ -73,7 +96,7 @@ export function ObjectFields({ content, onPreview, onCommit }: ObjectFieldsProps
           max={100}
           extraDigits={1}
           onCommit={(thickness, joins) => setGauge({ thickness }, joins)}
-          hint="Only used to tell where a bend is too tight. It does not change the pattern."
+          hint="Only used to tell where a bend is too tight and where layers touch. It does not change the pattern."
         />
       </Details>
       <Details title="Start and end" summary={shape.end === 'open' ? 'Open end' : 'Closed end'}>

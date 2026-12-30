@@ -74,6 +74,7 @@ export function predictDimension(
 
   const at = (counts: readonly RoundCount[], rounds: number): Place => ({
     piece,
+    isFlat: false,
     edge: null,
     round: rounds,
     counts,

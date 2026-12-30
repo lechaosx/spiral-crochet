@@ -220,7 +220,7 @@ export function ridgeShare(
   const worked = replay(ringStitches, codes);
   const rowsAt = byMarker(worked, ringStitches, 0);
   const shaped = codes.flatMap((code, i) =>
-    code === 'HDC' ? [] : [{ turn: rowsAt(worked.consumed[i])!, width: 1 / worked.live[i] }],
+    code === 'PLAIN' ? [] : [{ turn: rowsAt(worked.consumed[i])!, width: 1 / worked.live[i] }],
   );
   const stacked = shaped.filter(({ turn, width }) =>
     shaped.some((other) => Math.abs(turn - turnsBefore - other.turn) <= width),

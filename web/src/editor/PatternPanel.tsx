@@ -4,7 +4,7 @@ import { useDeferredValue, useEffect, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import type { Chosen } from '../pattern/chosen.ts';
 import type { PatternSummary } from '../pattern/summary.ts';
-import { handednessOf, LEGEND, patternSheet } from '../pattern/text.ts';
+import { handednessOf, legendOf, patternSheet } from '../pattern/text.ts';
 import { fileNameOf } from '../projects/file.ts';
 import { download } from '../ui/download.ts';
 import { usePreferences } from '../ui/preferences.ts';
@@ -124,7 +124,7 @@ export function PatternPanel(props: PatternPanelProps) {
         <details>
           <summary>What the letters mean</summary>
           <dl>
-            {LEGEND.map(([code, meaning]) => (
+            {legendOf(design.generation.stitch).map(([code, meaning]) => (
               <div key={code}>
                 <dt>{code}</dt>
                 <dd>{meaning}</dd>

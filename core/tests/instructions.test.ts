@@ -10,7 +10,8 @@ function patternOf(shape: Design) {
   return generation.pattern;
 }
 
-const textOf = (shape: Design) => toInstructions(patternOf(shape)).map(formatInstruction);
+const textOf = (shape: Design) =>
+  toInstructions(patternOf(shape)).map((instruction) => formatInstruction(instruction, 'DC'));
 
 it('lists every operation once, in runs that alternate up to the taper', () => {
   const pattern = patternOf(ellipsoid(60, 60));
@@ -28,21 +29,21 @@ it('lists every operation once, in runs that alternate up to the taper', () => {
 
 it('writes out an open tube', () => {
   expect(textOf(cylinder(12, 30))).toEqual([
-    'Magic ring: 12 HDC',
-    '42 HDC',
+    'Magic ring: 12 DC',
+    '42 DC',
     'Over the remaining 12 stitches, reduce the height gradually to a slip stitch',
-    '12 HDC',
+    '12 DC',
     'Fasten off',
   ]);
 });
 
 it('starts a disc by doubling the ring, and tapers from between two operations', () => {
   expect(textOf(cone(90, 12))).toEqual([
-    'Magic ring: 7 HDC',
+    'Magic ring: 7 DC',
     '4 INC',
     'Over the remaining 13 stitches, reduce the height gradually to a slip stitch',
     '3 INC',
-    '7 HDC',
+    '7 DC',
     'Fasten off',
   ]);
 });

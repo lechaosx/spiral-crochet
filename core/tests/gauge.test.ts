@@ -14,8 +14,10 @@ import {
   type Working,
 } from '../src/index.ts';
 import { EARLIER_HAT } from '../validation/examples.ts';
+import { learnSwatches } from '../validation/swatches.ts';
 
-const NOTHING = startingProfile({ name: '', yarn: '', hookMm: 4, tension: '' });
+const STITCH = { name: 'any stitch', abbreviation: 'ST' };
+const NOTHING = startingProfile({ name: '', yarn: '', hookMm: 4, stitch: STITCH, tension: '' });
 const HAT = 'earlier-hat';
 
 const take = (quantity: Quantity, round: number | null, mm: number): Measurement => ({
@@ -34,6 +36,7 @@ const withPieces = (
   ...NOTHING,
   pieces: pieces.map(([id, measurements]) => ({
     id,
+    isFlat: false,
     remarks: [],
     workings: [
       {
@@ -49,6 +52,7 @@ const withPieces = (
 
 const edge = (piece: string | null, stitches: number, round = 40): Place => ({
   piece,
+  isFlat: false,
   edge: null,
   round,
   counts: [{ round, stitches }],
@@ -64,8 +68,8 @@ describe('the learned gauge', () => {
       learnGauge(withPieces([['a', [take('thickness', null, 5)]]])),
       null,
     );
-    // Assumed 4 mm give or take 0.8, read as 5 mm give or take 0.5.
-    const [assumed, read] = [1 / 0.8 ** 2, 1 / 0.5 ** 2];
+    // Assumed 4 mm give or take 1.2, read as 5 mm give or take 0.5.
+    const [assumed, read] = [1 / 1.2 ** 2, 1 / 0.5 ** 2];
     expect(thickness.mm).toBeCloseTo((4 * assumed + 5 * read) / (assumed + read), 6);
     expect(thickness.sd).toBeCloseTo(1 / Math.sqrt(assumed + read), 6);
   });
@@ -155,6 +159,124 @@ describe('the learned gauge', () => {
     expect(different.betweenPieces).toBeGreaterThan(3 * alike.betweenPieces);
     expect(different.stitchWidth.sd / different.stitchWidth.mm).toBeGreaterThan(0.08);
     expect(alike.stitchWidth.sd / alike.stitchWidth.mm).toBeLessThan(0.03);
+  });
+});
+
+/** Rounds that each widen by a number of stitches, up to one of 100. */
+const widening = (piece: string | null, growth: number): Place => ({
+  ...edge(piece, 100),
+  counts: Array.from({ length: 11 }, (_, i) => ({
+    round: 30 + i,
+    stitches: 100 - growth * (10 - i),
+  })),
+});
+
+describe('a tape around an edge', () => {
+  const { stitchWidth, rowHeight, thickness } = NOTHING.start;
+  const flat = (2 * Math.PI * rowHeight) / stitchWidth;
+
+  it.each([
+    ['an upright wall', 0, 1],
+    ['a side that leans out by 30 degrees', 0.5, Math.sqrt(3) / 2],
+    ['a side that leans in by 30 degrees', -0.5, Math.sqrt(3) / 2],
+    ['a flat brim', 1, 0],
+  ])('goes around as much of the thickness as lies across it: %s', (_, slope, part) => {
+    const model = learnGauge(NOTHING);
+    const place = widening(null, slope * flat);
+    const around = (quantity: Quantity) => predictReading(model, quantity, place).mm;
+    const middle = 100 * stitchWidth;
+    expect(around('outer-circumference')).toBeCloseTo(middle + part * Math.PI * thickness, 6);
+    expect(around('inner-circumference')).toBeCloseTo(middle - part * Math.PI * thickness, 6);
+  });
+
+  it('finds the stitches of a tall fabric that widens', () => {
+    const [width, height, thick] = [5, 11, 3];
+    const place = widening('a', 9);
+    const upright = Math.sqrt(1 - ((9 * width) / (2 * Math.PI * height)) ** 2);
+    const exact = { kind: 'value', plusMinusMm: 0.1 } as const;
+    const measurements: Measurement[] = [
+      { ...take('thickness', 40, 1), reading: { ...exact, mm: thick } },
+      { ...take('counted-rows', 40, 1), counted: 10, reading: { ...exact, mm: 10 * height } },
+      ...[38, 39, 40].map((round) => ({
+        ...take('outer-circumference', round, 1),
+        reading: {
+          ...exact,
+          mm: (100 - 9 * (40 - round)) * width + Math.PI * thick * upright,
+        },
+      })),
+    ];
+    const profile = withPieces([['a', measurements]]);
+    const [piece] = profile.pieces;
+    const workings = [{ ...piece.workings[0], counts: [...place.counts] }];
+    const learned = gaugeOf(learnGauge({ ...profile, pieces: [{ ...piece, workings }] }), 'a');
+    expect(Math.abs(learned.stitchWidth.mm / width - 1)).toBeLessThan(0.002);
+  });
+});
+
+describe('a ruler over counted stitches or rows', () => {
+  const ruler = (quantity: Quantity, counted: number, mm: number, round: number | null = null) => ({
+    ...take(quantity, round, mm),
+    counted,
+  });
+
+  it('is enough for a first idea of a new material', () => {
+    const swatch = [ruler('counted-stitches', 20, 90), ruler('counted-rows', 10, 118)];
+    const before = gaugeOf(learnGauge(NOTHING), null);
+    const { stitchWidth, rowHeight } = gaugeOf(learnGauge(withPieces([['swatch', swatch]])), null);
+    // Next to nothing is taken for granted about the height of rows.
+    expect(before.rowHeight.sd / before.rowHeight.mm).toBeGreaterThan(0.5);
+    expect(Math.abs(stitchWidth.mm - 4.5)).toBeLessThan(0.1);
+    expect(Math.abs(rowHeight.mm - 11.8)).toBeLessThan(0.15);
+    for (const { mm, sd } of [stitchWidth, rowHeight]) {
+      expect(sd / mm).toBeGreaterThan(0.04);
+      expect(sd / mm).toBeLessThan(0.1);
+    }
+  });
+
+  it('is one reading beside the others of a piece', () => {
+    const widthWith = (more: readonly Measurement[]) =>
+      gaugeOf(learnGauge(withPieces([['a', [10, 15, 20].map(around).concat(more)]])), 'a')
+        .stitchWidth;
+    const [without, withIt] = [
+      widthWith([]),
+      widthWith([ruler('counted-stitches', 20, 20 * 6.6, 12)]),
+    ];
+    expect(withIt.mm).toBeGreaterThan(without.mm);
+    expect(withIt.mm).toBeLessThan(6.3);
+  });
+
+  it('does not take repeated readings of rounds that were not noted for many rounds', () => {
+    const sdOf = (rounds: readonly (number | null)[]) => {
+      const readings = rounds.map((round) => ruler('counted-stitches', 20, 120, round));
+      return gaugeOf(learnGauge(withPieces([['a', readings]])), 'a').stitchWidth.sd;
+    };
+    expect(sdOf([null, null, null, null])).toBeCloseTo(sdOf([7, 7, 7, 7]), 9);
+    expect(sdOf([null, null, null, null])).toBeGreaterThan(sdOf([5, 6, 7, 8]));
+  });
+
+  it('says less about a spiral if the swatch was worked flat', () => {
+    const swatch = [ruler('counted-stitches', 20, 104), ruler('counted-rows', 20, 120)];
+    const sdOf = (isFlat: boolean, piece: string | null) => {
+      const profile = withPieces([['swatch', swatch]]);
+      const pieces = profile.pieces.map((one) => ({ ...one, isFlat }));
+      return gaugeOf(learnGauge({ ...profile, pieces }), piece).rowHeight.sd;
+    };
+    expect(sdOf(true, null)).toBeGreaterThan(1.15 * sdOf(false, null));
+    // Of the swatch itself it says as much.
+    expect(sdOf(true, 'swatch')).toBeCloseTo(sdOf(false, 'swatch'), 1);
+  });
+
+  it.each([
+    ['in a spiral', false],
+    ['flat', true],
+  ])('states how sure it is of made-up materials, from a swatch worked %s', (_, isFlat) => {
+    const { held, bias } = learnSwatches(isFlat, 200);
+    // Nine in ten are meant to be held, give or take what 200 draws leave to chance.
+    for (const share of [held.swatch, held.next]) {
+      expect(share).toBeGreaterThan(0.85);
+      expect(share).toBeLessThan(0.95);
+    }
+    expect(Math.abs(bias)).toBeLessThan(0.01);
   });
 });
 
@@ -295,7 +417,7 @@ describe('a prediction', () => {
     const { stitchWidth, rowHeight } = NOTHING.start;
     const growth = (0.6 * rowHeight * 2 * Math.PI) / stitchWidth;
     const counts = Array.from({ length: 21 }, (_, round) => ({ round, stitches: round * growth }));
-    const place = { piece: null, edge: null, round: 20, counts };
+    const place = { piece: null, isFlat: false, edge: null, round: 20, counts };
     expect(predictReading(model, 'standing-height', place).mm).toBeCloseTo(0.8 * 20 * rowHeight, 6);
   });
 
@@ -303,11 +425,13 @@ describe('a prediction', () => {
     const model = learnGauge(NOTHING);
     const { stitchWidth, rowHeight, thickness } = NOTHING.start;
     const counts = Array.from({ length: 21 }, (_, round) => ({ round, stitches: 3 * round }));
-    const place = { piece: null, edge: null, round: 20, counts };
+    const place = { piece: null, isFlat: false, edge: null, round: 20, counts };
     // Laid flat, a cone is half of its developed sector: an arc of half the circumference.
     const [side, arc] = [20 * rowHeight, (60 * stitchWidth) / 2];
     const chord = 2 * side * Math.sin(arc / side / 2);
-    expect(predictReading(model, 'flattened-width', place).mm).toBeCloseTo(chord + thickness, 6);
+    // The folds lean by half the angle of the sector, and with them their half thickness each.
+    const folds = thickness * Math.cos(arc / side / 2);
+    expect(predictReading(model, 'flattened-width', place).mm).toBeCloseTo(chord + folds, 6);
     expect(predictReading(model, 'flattened-half-edge', place).mm).toBeCloseTo(arc + thickness, 6);
   });
 });
@@ -326,11 +450,14 @@ describe('the suggested measurement', () => {
     const [working] = piece.workings;
     // What may be read, in standard deviations: nine equally likely cases of a normal distribution.
     const cases = [-1.59, -0.97, -0.59, -0.28, 0, 0.28, 0.59, 0.97, 1.59];
-    for (const { quantity, afterMm } of all) {
-      const expected = predictReading(model, quantity, now);
+    for (const { quantity, counted, afterMm } of all) {
+      const expected = predictReading(model, quantity, now, counted ?? undefined);
       const sd = Math.hypot(expected.gaugeSd, expected.fabricSd, expected.readingSd);
       const variances = cases.map((deviation) => {
-        const reading = take(quantity, 20, expected.mm + deviation * sd);
+        const reading = {
+          ...take(quantity, 20, expected.mm + deviation * sd),
+          ...(counted !== null && { counted }),
+        };
         const measurements = [...working.measurements, reading];
         const more = {
           ...profile,
@@ -373,6 +500,20 @@ describe('the suggested measurement', () => {
     expect(suggest([]).best?.quantity).toBe('outer-circumference');
     expect(suggest(readings.slice(0, 1)).best).toBeNull();
     expect(suggest(readings).best).toBeNull();
+  });
+
+  it('is a ruler over rows for a new stitch, whose height is not known', () => {
+    const now = { ...edge('swatch', 20, 12), isFlat: true };
+    const { best, all } = suggestMeasurements(learnGauge(NOTHING), now, {
+      quantity: 'flattened-length',
+      place: edge(null, 100, 80),
+    });
+    expect(best).toMatchObject({ quantity: 'counted-rows', counted: 12 });
+    expect(all.map(({ quantity }) => quantity).toSorted()).toEqual([
+      'counted-rows',
+      'counted-stitches',
+      'thickness',
+    ]);
   });
 
   it('is not a tape around a thin tube', () => {

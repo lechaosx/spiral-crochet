@@ -1,8 +1,9 @@
 import type { Pattern } from './pattern.ts';
 import { RECOUNT } from './progress.ts';
+import { PLAIN } from './stitches.ts';
 
 export type Instruction =
-  | { readonly kind: 'ring'; readonly code: string; readonly count: number }
+  | { readonly kind: 'ring'; readonly count: number }
   /** The same operation repeated. */
   | {
       readonly kind: 'run';
@@ -18,10 +19,8 @@ export type Instruction =
   | { readonly kind: 'draw-closed'; readonly stitches: number };
 
 export function toInstructions(pattern: Pattern): Instruction[] {
-  const { operations, stitches, stitchType, ringStitches, taperStitches, end } = pattern;
-  const instructions: Instruction[] = [
-    { kind: 'ring', code: stitchType.plain.code, count: ringStitches },
-  ];
+  const { operations, stitches, ringStitches, taperStitches, end } = pattern;
+  const instructions: Instruction[] = [{ kind: 'ring', count: ringStitches }];
   // The taper starts with a whole operation, which an increase can put a stitch late.
   const untapered = stitches.length - taperStitches;
   const taper = operations.findIndex(({ firstChild }) => firstChild >= untapered);
@@ -39,14 +38,15 @@ export function toInstructions(pattern: Pattern): Instruction[] {
   return instructions;
 }
 
-export function formatInstruction(instruction: Instruction): string {
+/** `stitch` is the abbreviation of the stitch that the piece is worked in. */
+export function formatInstruction(instruction: Instruction, stitch: string): string {
   switch (instruction.kind) {
     case 'ring':
-      return `Magic ring: ${instruction.count} ${instruction.code}`;
-    case 'run':
-      return instruction.count === 1
-        ? instruction.code
-        : `${instruction.count} ${instruction.code}`;
+      return `Magic ring: ${instruction.count} ${stitch}`;
+    case 'run': {
+      const name = instruction.code === PLAIN.code ? stitch : instruction.code;
+      return instruction.count === 1 ? name : `${instruction.count} ${name}`;
+    }
     case 'recount':
       return `Counted: ${instruction.liveStitches} live stitches`;
     case 'taper':

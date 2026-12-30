@@ -29,18 +29,16 @@ const under = ({ angle }: ChartStitch): number =>
 const at = (angle: number, radius: number) =>
   `${(radius * Math.sin(angle)).toFixed(1)} ${(-radius * Math.cos(angle)).toFixed(1)}`;
 
-/** Each stitch by its sign on crochet charts: a T, and two that share a foot for an increase. */
+/** Each stitch as a line from the one below, and two that share a foot for an increase. */
 const SIGNS = STITCHES.filter(({ angle }) => angle >= 2 * Math.PI).map((stitch, i, all) => {
   const { angle, radius } = stitch;
   const parent = under(stitch);
   const isIncrease = [all[i - 1], all[i + 1]].some((other) => other && under(other) === parent);
   const foot = STITCHES[parent].angle + 2 * Math.PI;
   const lean = isIncrease ? foot : angle;
-  const bar = 4.5 / radius;
-  const top = radius - 3;
   return {
     isIncrease,
-    path: `M${at(lean, radius - ROW + 2)}L${at(angle, top)}M${at(angle - bar, top)}L${at(angle + bar, top)}`,
+    path: `M${at(lean, radius - ROW + 2)}L${at(angle, radius - 3)}`,
   };
 });
 
@@ -53,7 +51,7 @@ const PLAIN = pathOf(false);
 const INCREASES = pathOf(true);
 const REACH = ROW * (ROUNDS + 1);
 
-/** A chart of a flat circle in one spiral, the way crochet books draw them. */
+/** A chart of a flat circle in one spiral. */
 export const SpiralChart = () => (
   <svg
     className="spiral-chart"

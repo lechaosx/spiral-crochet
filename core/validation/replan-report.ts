@@ -8,7 +8,7 @@ import type { Pattern } from '../src/pattern.ts';
 import { roundCounts, workedSoFar } from '../src/progress.ts';
 import { replan, reviewPlan } from '../src/replan.ts';
 import { rowAt, type Surface } from '../src/surface.ts';
-import { MUSHROOM_HAT } from './examples.ts';
+import { EARLIER_HAT, MUSHROOM_HAT } from './examples.ts';
 import { noise, print } from './print.ts';
 import { columnFrom, replay } from './replay.ts';
 import { design, ellipsoid, node, radius, rise, smooth } from './shapes.ts';
@@ -85,14 +85,16 @@ function measure(
     );
     const width = widthAt(surface, round * fabric.rowHeight, fabric) * (1 + 0.025 * random());
     const read = (quantity: 'outer-circumference' | 'flattened-length', size: number) => {
-      const place = { piece: PIECE, edge: `${round}`, round, counts };
+      const place = { piece: PIECE, isFlat: false, edge: `${round}`, round, counts };
       const sd = usualDeviation(quantity);
       const weights = weigh(quantity, place, fabric);
       const varies = quantity === 'outer-circumference';
-      return { weights, piece: PIECE, edge: place.edge, varies, mm: size + sd * random(), sd };
+      return { ...place, weights, varies, mm: size + sd * random(), sd };
     };
+    const { slope } = rowAt(surface, round * fabric.rowHeight);
+    const upright = Math.sqrt(1 - Math.min(1, slope.radius ** 2));
     return [
-      read('outer-circumference', stitches * width + Math.PI * fabric.thickness),
+      read('outer-circumference', stitches * width + Math.PI * fabric.thickness * upright),
       read('flattened-length', round * fabric.rowHeight),
     ];
   });
@@ -141,7 +143,7 @@ mean square of ${DRAWS} pieces in mm`,
       const planned = generate(target);
       if (!planned.ok) throw new Error(target.name);
       const { surface, pattern } = planned;
-      const { start } = startingProfile({ name: '', yarn: '', hookMm: 4, tension: '' });
+      const { start } = startingProfile({ ...EARLIER_HAT, name: '' });
       const operations = Math.round(pattern.operations.length * share);
       const counts = roundCounts(planned, operations);
       const from = counts[counts.length - 1].round + SETTLING_ROUNDS;

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { generate, parseDesign } from '../src/index.ts';
 import { MUSHROOM_HAT } from '../validation/examples.ts';
 import { cylinder, GAUGE } from '../validation/shapes.ts';
@@ -13,10 +13,38 @@ it.each([
   ['a gauge without size', { gauge: { stitchWidth: 0, rowHeight: 6, thickness: 4 } }, 'gauge'],
   ['a size too large to calculate with', { gauge: { ...GAUGE, stitchWidth: 1e200 } }, 'gauge'],
   ['a missing name', { name: undefined }, 'name'],
-  ['too much ridge avoidance', { generation: { stitch: 'hdc', ridgeAvoidance: 5 } }, 'generation'],
+  [
+    'too much ridge avoidance',
+    { generation: { ...cylinder(12, 100).generation, ridgeAvoidance: 5 } },
+    'generation',
+  ],
 ])('locates %s', (_, change, path) => {
   const parsed = parseDesign({ ...cylinder(12, 100), ...change });
   expect(parsed.ok || parsed.issues.map((issue) => issue.path[0])).toEqual([path]);
+});
+
+describe('the stitch of a design', () => {
+  const withStitch = (stitch: unknown) => {
+    const design = cylinder(12, 100);
+    return parseDesign({ ...design, generation: { ...design.generation, stitch } });
+  };
+
+  it('can be anything with a name and an abbreviation', () => {
+    const stitch = { name: 'dlouhý sloupek', abbreviation: 'DS' };
+    expect(withStitch(stitch)).toMatchObject({ ok: true, design: { generation: { stitch } } });
+  });
+
+  it('is half double crochet in documents that knew no other', () => {
+    const stitch = { name: 'half double crochet (US)', abbreviation: 'HDC' };
+    expect(withStitch('hdc')).toMatchObject({ ok: true, design: { generation: { stitch } } });
+  });
+
+  it.each(['', ' ', 'two\nlines', 'inc', 'DEC'])('cannot be abbreviated as %j', (abbreviation) => {
+    const parsed = withStitch({ name: 'any', abbreviation });
+    expect(parsed.ok || parsed.issues.map(({ path }) => path)).toEqual([
+      ['generation', 'stitch', 'abbreviation'],
+    ]);
+  });
 });
 
 it('makes the mushroom hat with 5 stitches in its ring and 100 at its opening', () => {

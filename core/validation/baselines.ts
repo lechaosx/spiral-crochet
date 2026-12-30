@@ -11,10 +11,10 @@ function workRound(before: number, wanted: number): { codes: string[]; count: nu
   const codes: string[] = [];
   for (let i = 0; i < shapings; i++) {
     const until = Math.round((plain * (i + 0.5)) / shapings);
-    while (codes.length < until + i) codes.push('HDC');
+    while (codes.length < until + i) codes.push('PLAIN');
     codes.push(operation);
   }
-  while (codes.length < plain + shapings) codes.push('HDC');
+  while (codes.length < plain + shapings) codes.push('PLAIN');
   return { codes, count: before + change };
 }
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { DesignIssue } from './design.ts';
-import { STITCHES, type StitchId } from './stitches.ts';
+import { stitchSchema } from './stitches.ts';
 
 const length = z.number().positive();
 
@@ -12,6 +12,8 @@ const length = z.number().positive();
  * - `flattened-length`: from the tip along the fabric to the working edge, the piece lying flat.
  * - `standing-height`: from the tip straight down to the working edge, the piece standing.
  * - `thickness`: of a single layer of fabric.
+ * - `counted-stitches`, `counted-rows`: a ruler over a number of stitches along a row, or of rows, where
+ *   the fabric lies flat, away from its folds.
  */
 export const QUANTITIES = [
   'outer-circumference',
@@ -21,9 +23,15 @@ export const QUANTITIES = [
   'flattened-length',
   'standing-height',
   'thickness',
+  'counted-stitches',
+  'counted-rows',
 ] as const;
 
 export type Quantity = (typeof QUANTITIES)[number];
+
+/** Whether it is the size of a counted number of stitches or rows. */
+export const isByRuler = (quantity: Quantity): boolean =>
+  quantity === 'counted-stitches' || quantity === 'counted-rows';
 
 /**
  * What was read. `plusMinusMm` and ranges are meant to hold the true size 19 times out of 20. Null
@@ -47,15 +55,25 @@ const reading = z.discriminatedUnion('kind', [
 
 const round = z.number().positive();
 
-const measurement = z.strictObject({
-  quantity: z.enum(QUANTITIES),
-  reading,
-  /** Rounds completed when it was taken; null if that was not noted. */
-  round: round.nullable(),
-  /** Why it is not to be relied on. It is kept, but nothing is learned from it. */
-  doubt: z.string().nullable(),
-  note: z.string(),
-});
+const measurement = z
+  .strictObject({
+    quantity: z.enum(QUANTITIES),
+    /** How many stitches or rows a ruler was laid over. */
+    counted: z.number().positive().optional(),
+    reading,
+    /**
+     * Rounds completed when it was taken; null if that was not noted. For counted stitches it is the
+     * round that they are in.
+     */
+    round: round.nullable(),
+    /** Why it is not to be relied on. It is kept, but nothing is learned from it. */
+    doubt: z.string().nullable(),
+    note: z.string(),
+  })
+  .refine(({ quantity, counted }) => isByRuler(quantity) === (counted !== undefined), {
+    path: ['counted'],
+    message: 'belongs to a ruler over counted stitches or rows, and to nothing else',
+  });
 
 /**
  * A stretch of work. A piece that is partly unravelled and worked again continues in a new stretch,
@@ -71,10 +89,14 @@ const working = z.strictObject({
 
 const piece = z.strictObject({
   id: z.string().min(1),
+  /** Worked flat in rows, as a swatch may be, and not in a spiral. */
+  isFlat: z.boolean(),
   workings: z.array(working).min(1),
   /** Judgements of the piece, such as how it fits. They are not measurements, and not learned from. */
   remarks: z.array(z.string()),
 });
+
+const uncertainty = z.number().min(0.01).max(1);
 
 const profileSchema = z
   .strictObject({
@@ -83,29 +105,38 @@ const profileSchema = z
     /** Labels. Nothing is calculated from them. */
     yarn: z.string(),
     hookMm: length,
-    stitch: z.enum(Object.keys(STITCHES) as [StitchId, ...StitchId[]]),
+    stitch: stitchSchema,
     tension: z.string(),
     /**
-     * The gauge assumed before anything is measured, and its standard deviation as a fraction of it.
+     * The gauge assumed before anything is measured, and its standard deviations as fractions of it.
      * What the pieces teach is worked out from them whenever it is needed.
      */
     start: z.strictObject({
       stitchWidth: length,
       rowHeight: length,
       thickness: length,
-      uncertainty: z.number().min(0.01).max(1),
+      uncertainty: z.strictObject({
+        stitchWidth: uncertainty,
+        rowHeight: uncertainty,
+        thickness: uncertainty,
+      }),
     }),
     pieces: z.array(piece),
   })
   .superRefine(({ pieces }, context) => {
     const report = (path: PropertyKey[], message: string) =>
       context.addIssue({ code: 'custom', path, message });
-    pieces.forEach(({ id, workings }, i) => {
+    pieces.forEach(({ id, isFlat, workings }, i) => {
       if (pieces.findIndex((other) => other.id === id) < i) {
         report(['pieces', i, 'id'], 'another piece has this id');
       }
-      workings.forEach(({ id: workingId, continues, counts }, j) => {
+      workings.forEach(({ id: workingId, continues, counts, measurements }, j) => {
         const at = ['pieces', i, 'workings', j];
+        measurements.forEach(({ quantity }, k) => {
+          if (isFlat && !isByRuler(quantity) && quantity !== 'thickness') {
+            report([...at, 'measurements', k, 'quantity'], 'a flat piece has no such size');
+          }
+        });
         const earlier = workings.slice(0, j);
         if (earlier.some((other) => other.id === workingId)) {
           report([...at, 'id'], 'another working of the piece has this id');
@@ -139,22 +170,22 @@ export function parseProfile(document: unknown): ParsedProfile {
 }
 
 /**
- * A profile for a material that nothing is known about. The proportions to the hook are those of one
- * hat worked in half double crochet with a 4 mm hook.
+ * A profile for a material that nothing is known about but the hook. Stitches of all kinds are about
+ * as wide as each other, but their rows are anything from half to four times as high as the hook is
+ * thick, so the row height is as good as open until it is measured.
  */
 export function startingProfile(
-  labels: Pick<MaterialProfile, 'name' | 'yarn' | 'hookMm' | 'tension'>,
+  labels: Pick<MaterialProfile, 'name' | 'yarn' | 'hookMm' | 'stitch' | 'tension'>,
 ): MaterialProfile {
   const { hookMm } = labels;
   return {
     version: 1,
     ...labels,
-    stitch: 'hdc',
     start: {
       stitchWidth: 1.3 * hookMm,
-      rowHeight: 1.5 * hookMm,
+      rowHeight: 2 * hookMm,
       thickness: hookMm,
-      uncertainty: 0.2,
+      uncertainty: { stitchWidth: 0.2, rowHeight: 0.5, thickness: 0.3 },
     },
     pieces: [],
   };

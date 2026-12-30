@@ -69,6 +69,23 @@ test('a new gauge changes the stitches and keeps the sizes', async ({ page }) =>
   await expect(size(page)).toHaveValue(across);
 });
 
+test('the pattern calls the stitch what the user calls it', async ({ page }) => {
+  await startWith(page, 'Cone');
+  const before = await patternLines(page);
+  await page.getByText('Yarn and tension').click();
+  const kind = page.getByLabel('Kind of stitch');
+  await kind.fill('treble crochet (US)');
+  await kind.press('Enter');
+  await settled(page);
+  expect(await patternLines(page)).toBe(before?.replaceAll('HDC', 'TR'));
+  await type(page, 'Short name in the pattern', 'inc');
+  await expect(page.getByRole('alert')).toContainText('already means something else');
+  await type(page, 'Short name in the pattern', 'T');
+  await settled(page);
+  expect(await patternLines(page)).toBe(before?.replaceAll('HDC', 'T'));
+  await expect(page.getByRole('list', { name: 'How the stitches are drawn' })).toContainText('T');
+});
+
 test('undo and redo take back whole drags', async ({ page }) => {
   await startWith(page, 'Vase');
   await choosePoint(page, 3);

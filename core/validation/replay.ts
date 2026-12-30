@@ -1,6 +1,6 @@
 /** What each instruction does to the live edge, stated independently of the generator. */
 const EFFECT: Readonly<Record<string, readonly [consumed: number, produced: number]>> = {
-  HDC: [1, 1],
+  PLAIN: [1, 1],
   INC: [1, 2],
   DEC: [2, 1],
 };

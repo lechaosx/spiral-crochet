@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import earlierHat from '../examples/earlier-hat.json' with { type: 'json' };
 import { type MaterialProfile, parseProfile, startingProfile } from '../src/index.ts';
 
-const LABELS = { name: 'Cotton', yarn: 'Cotton DK', hookMm: 5, tension: 'loose' };
+const LABELS = {
+  name: 'Cotton',
+  yarn: 'Cotton DK',
+  hookMm: 5,
+  stitch: { name: 'double crochet (US)', abbreviation: 'DC' },
+  tension: 'loose',
+};
 
 const working = (id: string, change: object = {}) => ({
   id,
@@ -15,7 +21,7 @@ const working = (id: string, change: object = {}) => ({
 
 const withWorkings = (...workings: object[]) => ({
   ...startingProfile(LABELS),
-  pieces: [{ id: 'swatch', workings, remarks: [] }],
+  pieces: [{ id: 'swatch', isFlat: false, workings, remarks: [] }],
 });
 
 describe('a material profile', () => {
@@ -51,6 +57,23 @@ describe('a material profile', () => {
       'rounds before the one that is continued',
       withWorkings(working('a'), working('b', { continues: { working: 'a', round: 1 } })),
       [...at, 1, 'counts'],
+    ],
+    [
+      'a ruler without the number of stitches under it',
+      withWorkings(
+        working('a', {
+          measurements: [
+            {
+              quantity: 'counted-stitches',
+              reading: { kind: 'approximate', mm: 100 },
+              round: null,
+              doubt: null,
+              note: '',
+            },
+          ],
+        }),
+      ),
+      [...at, 0, 'measurements', 0, 'counted'],
     ],
     ['two workings with one id', withWorkings(working('a'), working('a')), [...at, 1, 'id']],
   ])('locates %s', (_, document, path) => {

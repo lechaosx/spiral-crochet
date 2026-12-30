@@ -55,7 +55,14 @@ export {
   reviewPlan,
 } from './replan.ts';
 export type { Path } from './spiral.ts';
-export { type Operation, STITCHES, type StitchId, type StitchType } from './stitches.ts';
+export {
+  isTakenAbbreviation,
+  OPERATIONS,
+  type Operation,
+  PLAIN,
+  readStitch,
+  type StitchLabel,
+} from './stitches.ts';
 export {
   pointAt,
   type Row,

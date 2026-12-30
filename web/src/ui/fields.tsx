@@ -92,6 +92,76 @@ function TextNumber(props: TextNumberProps) {
   );
 }
 
+interface TextFieldProps extends FieldProps {
+  readonly text: string;
+  readonly suggestions?: readonly string[];
+  /** What to say about a text that cannot be taken, or null. */
+  readonly refuse?: (text: string) => string | null;
+  readonly onCommit: (text: string) => void;
+}
+
+export function TextField(props: TextFieldProps) {
+  const { label, isLabelHidden, hint, text, suggestions, refuse, onCommit } = props;
+  const id = useId();
+  const [typed, setTyped] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const finish = () => {
+    const value = (typed ?? text).trim();
+    const problem = value === text ? null : (refuse?.(value) ?? null);
+    setError(problem);
+    if (problem !== null) return;
+    setTyped(null);
+    if (value !== text) onCommit(value);
+  };
+  const press = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') finish();
+    if (event.key === 'Escape' && typed !== null) {
+      event.stopPropagation();
+      setTyped(null);
+      setError(null);
+    }
+  };
+  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
+  return (
+    <div className="field">
+      <label htmlFor={id} className={isLabelHidden ? 'visually-hidden' : undefined}>
+        {label}
+      </label>
+      <input
+        id={id}
+        type="text"
+        autoComplete="off"
+        list={suggestions && `${id}-suggestions`}
+        data-typing={typed !== null || undefined}
+        value={typed ?? text}
+        aria-invalid={error !== null}
+        aria-describedby={described || undefined}
+        onChange={(event) => setTyped(event.target.value)}
+        onBlur={finish}
+        onKeyDown={press}
+      />
+      {suggestions && (
+        <datalist id={`${id}-suggestions`}>
+          {suggestions.map((suggestion) => (
+            <option key={suggestion} value={suggestion} />
+          ))}
+        </datalist>
+      )}
+      {error && (
+        <p id={`${id}-error`} className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {hint && (
+        <p id={`${id}-hint`} className="hint">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Edits with the same `joins` in a row are one step to undo. */
 type Commit = (value: number, joins?: string) => void;
 

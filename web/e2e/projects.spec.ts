@@ -10,6 +10,29 @@ const fillStorage = (page: import('@playwright/test').Page) =>
     };
   });
 
+/** Rewrites what the browser has stored, which another version of the app may have saved. */
+async function changeStored(
+  page: import('@playwright/test').Page,
+  // biome-ignore lint/suspicious/noExplicitAny: what is stored may have any form
+  change: (records: any[]) => unknown[],
+): Promise<void> {
+  const inStore = (records: unknown[] | null) =>
+    page.evaluate(async (changed) => {
+      const done = <T>(request: IDBRequest<T>) =>
+        new Promise<T>((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      const database = await done(indexedDB.open('spiral-crochet'));
+      const store = () => database.transaction('projects', 'readwrite').objectStore('projects');
+      for (const record of changed ?? []) await done(store().put(record));
+      const stored = await done(store().getAll());
+      database.close();
+      return stored;
+    }, records);
+  await inStore(change(await inStore(null)));
+}
+
 const objects = (page: import('@playwright/test').Page) =>
   page.getByRole('region', { name: 'Your objects' }).getByRole('listitem');
 
@@ -24,6 +47,40 @@ test('work is there again after a reload', async ({ page }) => {
   expect(await patternLines(page)).toBe(pattern);
   await choosePoint(page, 3);
   await expect(page.getByRole('textbox', { name: 'Size', exact: true })).toHaveValue('14.3');
+});
+
+test('an object saved before the stitch had a name opens with the same pattern', async ({
+  page,
+}) => {
+  await startWith(page, 'Vase');
+  const pattern = await patternLines(page);
+  await changeStored(page, ([vase]) => {
+    vase.design.generation.stitch = 'hdc';
+    return [vase];
+  });
+  await page.reload();
+  await settled(page);
+  expect(await patternLines(page)).toBe(pattern);
+  await page.getByText('Yarn and tension').click();
+  await expect(page.getByLabel('Short name in the pattern')).toHaveValue('HDC');
+});
+
+test('a damaged object does not hide the others', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await changeStored(page, ([vase]) => {
+    const { generation, ...rest } = vase.design;
+    const { design, ...bare } = vase;
+    return [
+      { ...vase, id: 'damaged', design: { ...rest, name: 'Damaged vase' } },
+      { ...bare, id: 'empty' },
+    ];
+  });
+  await page.goto('/');
+  await expect(objects(page)).toHaveCount(2);
+  await page.getByRole('link', { name: /^Damaged vase/ }).click();
+  await expect(page.getByRole('button', { name: 'Export the project' })).toBeVisible();
+  await page.goto('/#/object/empty');
+  await expect(page.getByRole('heading', { name: 'This object is not here' })).toBeVisible();
 });
 
 test('an exported project opens in a browser that has never seen it', async ({ page, browser }) => {

@@ -3,17 +3,18 @@
   "name": "Earlier mushroom hat",
   "yarn": "Single strand, not noted which",
   "hookMm": 4,
-  "stitch": "hdc",
+  "stitch": { "name": "half double crochet (US)", "abbreviation": "HDC" },
   "tension": "",
   "start": {
     "stitchWidth": 5.2,
     "rowHeight": 6,
     "thickness": 4,
-    "uncertainty": 0.2
+    "uncertainty": { "stitchWidth": 0.2, "rowHeight": 0.2, "thickness": 0.2 }
   },
   "pieces": [
     {
       "id": "earlier-hat",
+      "isFlat": false,
       "workings": [
         {
           "id": "kept",

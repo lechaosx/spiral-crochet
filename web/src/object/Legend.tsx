@@ -4,22 +4,28 @@ import { formatNumber, type Unit } from '../units.ts';
 import { BOUNDS, boundsInMm, offAt } from './difference.ts';
 import type { ObjectModel } from './model.ts';
 
-/** The signs of crochet charts, which is also how the stitches are drawn. */
+/** Only how stitches join: a bar across the top would make them half double crochet on a chart. */
 const SIGNS = [
-  { code: 'HDC', kind: 'plain', path: 'M8 14V3M4 3h8' },
-  { code: 'INC', kind: 'increase', path: 'M8 14 4 4M8 14l4-10M2 4h4M10 4h4' },
-  { code: 'DEC', kind: 'decrease', path: 'M8 4 4 14M8 4l4 10M5 4h6' },
+  { code: null, kind: 'plain', path: 'M8 14V3' },
+  { code: 'INC', kind: 'increase', path: 'M8 14 4 4M8 14l4-10' },
+  { code: 'DEC', kind: 'decrease', path: 'M8 4 4 14M8 4l4 10' },
 ] as const;
 
+interface StitchLegendProps {
+  readonly startsAt: StartsAt;
+  /** What the plain stitch is called. */
+  readonly abbreviation: string;
+}
+
 /** Work that starts at the top goes down, and so do its stitches. */
-export const StitchLegend = ({ startsAt }: { readonly startsAt: StartsAt }) => (
+export const StitchLegend = ({ startsAt, abbreviation }: StitchLegendProps) => (
   <ul className={`stitch-legend from-${startsAt}`} aria-label="How the stitches are drawn">
     {SIGNS.map(({ code, kind, path }) => (
-      <li key={code}>
+      <li key={kind}>
         <svg className={kind} viewBox="0 0 16 16" aria-hidden="true">
           <path d={path} />
         </svg>
-        {code}
+        {code ?? abbreviation}
       </li>
     ))}
   </ul>

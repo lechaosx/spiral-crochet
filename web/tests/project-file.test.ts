@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { workOut } from '../src/pattern/summary.ts';
 import { fileNameOf, readProjectFile, writeProjectFile } from '../src/projects/file.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 
@@ -14,10 +15,20 @@ it.each([
   ['a cut-off file', writeProjectFile(content).slice(0, 500), 'damaged'],
   ['another JSON file', '{"name": "x"}', 'not a project file'],
   ['a list', '[]', 'not a project file'],
-  ['a newer version', JSON.stringify({ ...file(), version: 2 }), 'newer version'],
+  ['a newer version', JSON.stringify({ ...file(), version: 3 }), 'newer version'],
   ['a missing part', JSON.stringify({ ...file(), startsAt: undefined }), 'damaged'],
 ])('refuses %s with a reason', (_, text, reason) => {
   expect(readProjectFile(text)).toEqual({ ok: false, reason: expect.stringContaining(reason) });
+});
+
+it('opens a file from before the stitch had a name, with the same pattern', () => {
+  const old = { ...file(), version: 1 };
+  old.design.generation.stitch = 'hdc';
+  const read = readProjectFile(JSON.stringify(old));
+  if (!read.ok) throw new Error(read.reason);
+  expect(read.content.design.generation.stitch.abbreviation).toBe('HDC');
+  const linesOf = (one: typeof content) => workOut(one).pattern?.lines;
+  expect(linesOf(read.content)).toEqual(linesOf(content));
 });
 
 it('says where a wrong value is', () => {

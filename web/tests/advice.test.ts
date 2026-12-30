@@ -232,3 +232,45 @@ it('asks for a rounder outline only where it is not round', () => {
   );
   expect(find(flat, 'tight-curvature').help).toContain('outline');
 });
+
+describe('layers in each other’s way', () => {
+  /** The basket with a skirt that hangs from its edge, outside the wall. */
+  const skirted = (gap: number, shift = 0) =>
+    edited(designOf('basket'), (shape) => {
+      const [, wall] = shape.segments;
+      const radius = 85 + gap;
+      const at = (mm: number, x: number) => ({
+        ...wall.to,
+        size: { kind: 'radius' as const, mm },
+        offset: { x, y: 0 },
+      });
+      const segments = [
+        ...shape.segments,
+        { ...wall, placement: { kind: 'rise' as const, mm: 0 }, to: at(radius, 0) },
+        { ...wall, placement: { kind: 'rise' as const, mm: -50 }, to: at(radius, shift) },
+      ];
+      return { ...shape, segments };
+    });
+
+  it('say how much room there is and how much they take', () => {
+    const { weight, what, help, spots } = find(skirted(2), 'layers-touch', 'cm');
+    expect(weight).toBe('change');
+    expect(what).toMatch(/\b2\.\d mm apart.* 4 mm thick/);
+    expect(help).toContain('folded brim');
+    expect(help).not.toMatch(/shift|outline/);
+    expect(spots.map(({ segment }) => segment)).toEqual([1, 3]);
+  });
+
+  it('name the sideways shift where there is one', () => {
+    expect(find(skirted(8, 20), 'self-intersection').help).toContain('sideways shift');
+  });
+
+  it('name the outline where its own sides are too close', () => {
+    const flat = edited(designOf('cone'), (shape) =>
+      [0, 1].reduce((next, index) => setSection(next, index, { aspect: 14 }), shape),
+    );
+    const { what, help } = find(flat, 'layers-touch');
+    expect(what).toContain('sides of the outline');
+    expect(help).toContain('rounder');
+  });
+});
