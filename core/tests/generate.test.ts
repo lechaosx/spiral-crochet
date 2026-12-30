@@ -307,11 +307,12 @@ describe('placement around a row', () => {
       expect(Math.hypot(finalOffset.x, finalOffset.y)).toBeLessThan(allowed);
       expect(lean).toBeLessThan(2);
 
-      // An increase in front and a decrease behind move the rows above by 2/pi of a stitch.
+      // An increase in front and a decrease behind move the rows above by 2/pi of a stitch. That
+      // takes a stitch to be a small part of the row, which one of five is not.
       const facing = (code: string) =>
         turnsOf(shape, code).reduce((sum, turn) => sum + Math.cos(2 * Math.PI * turn), 0);
       const moved = ((facing('INC') - facing('DEC')) * GAUGE.stitchWidth) / Math.PI;
-      expect(Math.abs(moved - shift)).toBeLessThan(2 * allowed + 0.02 * shift);
+      if (count > 5) expect(Math.abs(moved - shift)).toBeLessThan(2 * allowed + 0.02 * shift);
       const needed = (2 * shift) / GAUGE.stitchWidth;
       expect(codes.filter((code) => code === 'INC').length).toBeLessThan(3 * needed + 3);
 

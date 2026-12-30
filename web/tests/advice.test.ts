@@ -167,7 +167,7 @@ describe('lowering the spread of increases', () => {
       [384, 1.5],
       [290, 0],
     ] as const;
-    const help = helpFor('vase', () => turned(points, [33, 27, 24, 1]));
+    const help = helpFor('vase', () => turned(points, [33, 27, 24, 3]));
     expect(help).toContain('extra fabric');
     expect(help).not.toContain('spread');
   });
@@ -217,7 +217,7 @@ describe.each([0, 1])('a round start that changes within a row, spread %s', (rid
   });
 
   it('names the extra fabric', () => {
-    const { what, help } = start({ fullness: 2.64 }, [69.6, 61.5, 35]);
+    const { what, help } = start({ fullness: 2.64 }, [69.6, 66, 35]);
     expect(what).not.toContain('apart');
     expect(help).toContain('extra fabric at point 1');
     expect(help).not.toContain('spread');

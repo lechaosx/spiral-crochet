@@ -68,6 +68,13 @@ export function design(
 /** Reach of the handles that make a Bezier segment follow a circular arc of 45 degrees. */
 const ARC_REACH = ((4 / 3) * Math.tan(Math.PI / 16)) / (2 * Math.sin(Math.PI / 8));
 
+/** A tube with a flat brim that is shifted, so that it is wide in front and narrow behind. */
+export const peaked = (tube: number, shift: number, behind: number): Design =>
+  design(`cap with a peak shifted by ${shift}, ${behind} wide behind`, node(radius(tube)), [
+    [rise(60), node(radius(tube))],
+    [rise(0), node(radius(tube + shift + behind), corner, { x: shift })],
+  ]);
+
 /** An ellipsoid from pole to pole: `r` is its radius at the equator, `z` half its height. */
 export function ellipsoid(r: number, z: number, options: DesignOptions = {}): Design {
   if (r === z) {

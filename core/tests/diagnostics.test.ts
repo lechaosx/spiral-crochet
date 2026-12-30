@@ -12,6 +12,7 @@ import {
   ellipsoid,
   GAUGE,
   node,
+  peaked,
   radius,
   rise,
   SHAPES,
@@ -80,9 +81,10 @@ describe('shaping-too-fast', () => {
   });
 
   it('sees a drop too steep for decreases alone within a part of a turn', () => {
+    // Smooth nodes ease the drop, so it is steepest half way.
     const shape = design('band', node(radius(100), corner, { fullness: 0.8 }), [
-      [rise(40), node(radius(100), corner, { fullness: 0.8 })],
-      [rise(4), node(radius(100))],
+      [rise(40), node(radius(100), smooth(0), { fullness: 0.8 })],
+      [rise(4), node(radius(100), smooth(0))],
       [rise(40), node(radius(100))],
     ]);
     const [found] = find(shape, 'shaping-too-fast');
@@ -325,10 +327,13 @@ describe('layers of fabric', () => {
       [rise(10), node(radius(50))],
       [rise(10), node(radius(40))],
     ]),
-    // Behind the tube all rows of the peak lie within 2 mm, and in front they spread over 72.
-    design('cap with a peak', node(radius(80)), [
+    ...[10, 35, 45, 60, 80, 110].flatMap((shift) =>
+      [1, 2, 5, 15].map((behind) => peaked(80, shift, behind)),
+    ),
+    // Behind the tube all rows of the peak lie within 7 mm, and in front they spread over 122.
+    design('cap with a drooping peak', node(radius(80)), [
       [rise(60), node(radius(80))],
-      [rise(0), node(radius(117), corner, { x: 35 })],
+      [rise(-5), node(radius(144), corner, { x: 59 })],
     ]),
     design('sharp rim', node(radius(40)), [
       [rise(60), node(radius(40))],

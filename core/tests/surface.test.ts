@@ -19,6 +19,7 @@ import {
   ellipsoid,
   fabric,
   node,
+  peaked,
   radius,
   rise,
   smooth,
@@ -100,7 +101,73 @@ describe('rows', () => {
   });
 });
 
+describe('what nodes add', () => {
+  const change = { x: 30, aspect: 1.8, squareness: 0.5, lobeDepth: 0.3, twist: 50, fullness: 0.4 };
+  const { x, twist, ...others } = change;
+  const changed = { ...others, x, twist: (twist * Math.PI) / 180 };
+  const wall = (joint: typeof corner | ReturnType<typeof smooth>) =>
+    surfaceOf(
+      design('wall', node(radius(40)), [
+        [rise(60), node(radius(40), joint)],
+        [rise(60), node(radius(40), joint, change)],
+        [rise(60), node(radius(40), corner, change)],
+      ]),
+    );
+
+  it('changes evenly from one corner to the next', () => {
+    const { rows } = wall(corner).segments[1];
+    for (const { value } of rows) {
+      for (const [key, to] of Object.entries(changed)) {
+        const from = key === 'aspect' ? 1 : 0;
+        const expected = from + ((to - from) * (value.z - 60)) / 60;
+        expect(value[key as keyof typeof changed]).toBeCloseTo(expected, 9);
+      }
+    }
+  });
+
+  it('eases in and out at smooth nodes', () => {
+    const { rows } = wall(smooth(0)).segments[1];
+    for (const { slope } of [rows[0], rows[rows.length - 1]]) {
+      for (const key of Object.keys(changed)) {
+        expect(slope[key as keyof typeof changed]).toBeCloseTo(0, 9);
+      }
+    }
+  });
+
+  it('keeps the rows of a flat brim in order, however far it is shifted', async () => {
+    const mm = (min: number, max: number) => fc.double({ min, max, noNaN: true });
+    await fc.assert(
+      fc.property(mm(10, 120), mm(0, 150), mm(0.5, 30), (tube, x, behind) => {
+        const surface = surfaceOf(peaked(tube, x, behind));
+        const rows = surface.segments[1].rows.map(({ value }) => value);
+        // Each row lies within the next one.
+        for (let i = 1; i < rows.length; i++) {
+          const [inner, outer] = [rows[i - 1], rows[i]];
+          expect(outer.x - inner.x).toBeLessThan(outer.radius - inner.radius);
+        }
+      }),
+      { numRuns: 100 },
+    );
+  });
+});
+
 describe('fabric columns', () => {
+  it('turn at a corner without losing accuracy', () => {
+    const surface = surfaceOf(
+      design('bent square', node(radius(40), corner, { squareness: 0.6 }), [
+        [rise(60), node(radius(40), corner, { squareness: 0.6 })],
+        [rise(30), node(radius(50), corner, { x: 30, squareness: 0.9, twist: 30 })],
+      ]),
+    );
+    for (const [from, to] of [
+      [56, 63],
+      [63, 56],
+    ]) {
+      const exact = followColumn(surface, from, to, 0.7, 0.01);
+      expect(followColumn(surface, from, to, 0.7, 3)).toBeCloseTo(exact, 4);
+    }
+  });
+
   it('cross every row at a right angle', () => {
     const surface = surfaceOf(
       design('twisting cone', node(radius(20), corner, { aspect: 1.5, squareness: 0.6 }), [

@@ -292,7 +292,13 @@ function evaluateShape(
   shape: Design['shape'],
   { intervals: intervalsOf, rowSamples, lengthTolerance }: Sampling,
 ): { readonly problems: readonly SurfaceProblem[]; readonly segments: readonly SurfaceSegment[] } {
-  const nodeAttributes = [shape.tip, ...shape.segments.map(({ to }) => to)].map(attributesOf);
+  const nodes = [shape.tip, ...shape.segments.map(({ to }) => to)];
+  const nodeAttributes = nodes.map(attributesOf);
+  // A smooth node eases what changes there. Easing at a corner would shift the rows out of step with
+  // their size, which changes at full rate right up to it, and fold a flat brim over itself.
+  const breaks = nodes.flatMap(({ tangent }, i) =>
+    i === 0 || i === nodes.length - 1 || tangent.kind === 'corner' ? [i] : [],
+  );
 
   const build = (meridianLengths: readonly number[]) => {
     const laid = layOutMeridian({ shape }, meridianLengths);
@@ -305,12 +311,17 @@ function evaluateShape(
     });
     const knots = [0];
     for (const arcLength of arcLengths) knots.push(knots[knots.length - 1] + arcLength);
-    const knotSlopes = ATTRIBUTE_KEYS.map((key) =>
-      monotoneSlopes(
-        knots,
-        nodeAttributes.map((attributes) => attributes[key]),
-      ),
-    );
+    /** Slopes of an attribute at both ends of every segment. */
+    const slopesOf = (key: keyof Attributes) =>
+      breaks.slice(1).flatMap((to, k) => {
+        const from = breaks[k];
+        const slopes = monotoneSlopes(
+          knots.slice(from, to + 1),
+          nodeAttributes.slice(from, to + 1).map((attributes) => attributes[key]),
+        );
+        return slopes.slice(1).map((slope, i) => [slopes[i], slope] as const);
+      });
+    const segmentSlopes = ATTRIBUTE_KEYS.map(slopesOf);
 
     const segments: SurfaceSegment[] = [];
     laid.forEach(({ curve }, i) => {
@@ -318,8 +329,8 @@ function evaluateShape(
         key,
         from: nodeAttributes[i][key],
         to: nodeAttributes[i + 1][key],
-        fromSlope: knotSlopes[k][i],
-        toSlope: knotSlopes[k][i + 1],
+        fromSlope: segmentSlopes[k][i][0],
+        toSlope: segmentSlopes[k][i][1],
       }));
       const start = i === 0 ? 0 : ends(segments[i - 1]).to;
       segments.push(buildSegment(curve, attributes, start, shape.lobes, intervals[i], rowSamples));
@@ -460,7 +471,10 @@ export function sketchShape({ shape }: Pick<Design, 'shape'>): readonly Sketched
 function rowsAround({ segments }: Surface, distance: number) {
   let index = segments.length - 1;
   while (index > 0 && segments[index].distance[0] > distance) index--;
-  const { rows, distance: distances } = segments[index];
+  return rowsIn(segments[index], distance);
+}
+
+function rowsIn({ rows, distance: distances }: SurfaceSegment, distance: number) {
   const i = Math.min(lastIndexAtOrBelow(distances, distance), rows.length - 2);
   const width = distances[i + 1] - distances[i];
   const t = Math.min(1, Math.max(0, (distance - distances[i]) / width));
@@ -506,13 +520,13 @@ function profileSlopeAt(around: RowsAround): Profile {
   return blend(around, [-to, to, (1 - t) * (1 - 3 * t), t * (3 * t - 2)]);
 }
 
-export function rowAt(surface: Surface, distance: number): Row {
-  const around = rowsAround(surface, distance);
-  return {
-    value: profileAt(around),
-    slope: profileSlopeAt(around),
-  };
-}
+const rowOf = (around: RowsAround): Row => ({
+  value: profileAt(around),
+  slope: profileSlopeAt(around),
+});
+
+export const rowAt = (surface: Surface, distance: number): Row =>
+  rowOf(rowsAround(surface, distance));
 
 /** Point on the surface. `scale` resizes the row about its centre. */
 export function pointAt(surface: Surface, distance: number, angle: number, scale = 1): Vec3 {
@@ -591,20 +605,28 @@ export function followColumn(
       radius * (slope.y * cos - slope.x * sin);
     return -alongAcross / (turning * turning + radius * radius);
   };
-  // Fourth-order Runge-Kutta.
-  const steps = Math.ceil(Math.abs(to - from) / longestStep);
-  const step = (to - from) / steps;
   let position = angle;
-  let row = rowAt(surface, from);
-  for (let i = 0; i < steps; i++) {
-    const middle = rowAt(surface, from + (i + 0.5) * step);
-    const next = rowAt(surface, from + (i + 1) * step);
-    const k1 = drift(row, position);
-    const k2 = drift(middle, position + (step * k1) / 2);
-    const k3 = drift(middle, position + (step * k2) / 2);
-    const k4 = drift(next, position + step * k3);
-    position += (step * (k1 + 2 * k2 + 2 * k3 + k4)) / 6;
-    row = next;
+  const { segments } = surface;
+  // Columns turn at corners, and a step over one would lose its accuracy.
+  for (const segment of to > from ? segments : segments.toReversed()) {
+    const { from: start, to: end } = ends(segment);
+    const within = (distance: number) => Math.min(end, Math.max(start, distance));
+    const [first, last] = [within(from), within(to)];
+    if (first === last) continue;
+    // Fourth-order Runge-Kutta.
+    const steps = Math.ceil(Math.abs(last - first) / longestStep);
+    const step = (last - first) / steps;
+    let row = rowOf(rowsIn(segment, first));
+    for (let i = 0; i < steps; i++) {
+      const middle = rowOf(rowsIn(segment, first + (i + 0.5) * step));
+      const next = rowOf(rowsIn(segment, first + (i + 1) * step));
+      const k1 = drift(row, position);
+      const k2 = drift(middle, position + (step * k1) / 2);
+      const k3 = drift(middle, position + (step * k2) / 2);
+      const k4 = drift(next, position + step * k3);
+      position += (step * (k1 + 2 * k2 + 2 * k3 + k4)) / 6;
+      row = next;
+    }
   }
   return position;
 }
