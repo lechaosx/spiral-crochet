@@ -18,8 +18,8 @@ export const test = base.extend<object, { firstFrames: undefined }>({
   ],
 });
 
-export async function startWith(page: Page, name: string): Promise<void> {
-  await page.goto('/');
+export async function startWith(page: Page, name: string, address = '/'): Promise<void> {
+  await page.goto(address);
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
   await expect(page.getByRole('heading', { name, level: 1 })).toBeAttached();
   await settled(page);
@@ -31,8 +31,38 @@ export async function settled(page: Page): Promise<void> {
   await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeAttached();
 }
 
-export const goTo = (page: Page, stage: 'Shape' | 'Stitches') =>
-  page.getByRole('button', { name: stage, exact: true }).click();
+export const goTo = (page: Page, stage: 'Shape' | 'Stitches' | 'Crochet') =>
+  page.getByRole('navigation', { name: 'Stages' }).getByRole('button', { name: stage }).click();
+
+/** Accepts the pattern of the object that is open. */
+export async function startCrocheting(page: Page): Promise<void> {
+  await goTo(page, 'Crochet');
+  await page.getByRole('button', { name: 'Start crocheting' }).click();
+  await expect(done(page)).toBeVisible();
+}
+
+export const done = (page: Page) => page.locator('.crochet .done');
+
+/** Stands in for a browser that refuses to store anything more. */
+export const fillStorage = (page: Page) =>
+  page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+  });
+
+/** What is to be done now, and how much of the piece is made. */
+export const toDo = async (page: Page) => {
+  const now = await page.locator('.crochet .now').innerText();
+  const [made] = await page.locator('.crochet .progress strong').allTextContents();
+  return `${made}: ${now.replaceAll('\u00a0', ' ').replace(/\s+/g, ' ')}`;
+};
+
+/** Goes to the first line of the pattern that says something, and works on from there. */
+export async function goOnAt(page: Page, text: string): Promise<void> {
+  await page.locator('.lines').getByRole('option').filter({ hasText: text }).first().click();
+  await page.getByRole('button', { name: 'I am here' }).click();
+}
 
 /** Chooses how increases and decreases are placed, and waits for the pattern and the comparison. */
 export async function placeBy(page: Page, way: 'Stitch by stitch' | 'Even rounds'): Promise<void> {

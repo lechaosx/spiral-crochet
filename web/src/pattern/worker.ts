@@ -1,8 +1,8 @@
 import { buffersOf } from '../object/model.ts';
-import type { ProjectContent } from '../projects/project.ts';
+import type { Asked } from './rest.ts';
 import { workOut } from './summary.ts';
 
-self.addEventListener('message', ({ data }: MessageEvent<ProjectContent>) => {
+self.addEventListener('message', ({ data }: MessageEvent<Asked>) => {
   const result = workOut(data);
   self.postMessage(result, {
     transfer: result.pattern === null ? [] : buffersOf(result.pattern.object),

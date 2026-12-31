@@ -5,7 +5,7 @@ import { nodesOf, type Shape } from '../shape/nodes.ts';
 import { axisEnd, type OutlineAxis, rowAt, stretchOutline } from '../shape/outline.ts';
 import type { Bounds } from '../shape/view.ts';
 import { usePreferences } from '../ui/preferences.ts';
-import type { DrawingProps } from './Drawing.tsx';
+import { type DrawingProps, isPointLocked } from './Drawing.tsx';
 import { partIn } from './selection.ts';
 import { Grid, linePath, useSheet, ViewButtons } from './sheet.tsx';
 
@@ -18,7 +18,7 @@ const CORNERS = 96;
 
 /** The outlines of the ends of all parts, with the front at the bottom. */
 export function FromAbove(props: Omit<DrawingProps, 'startsAt'>) {
-  const { shape, selection, onSelect, onPreview, onCommit } = props;
+  const { shape, selection, onSelect, onPreview, onCommit, begun } = props;
   const [{ unit }] = usePreferences();
   const names = partNames(shape);
   const outlines = useMemo(
@@ -50,6 +50,7 @@ export function FromAbove(props: Omit<DrawingProps, 'startsAt'>) {
 
   const sheet = useSheet<Grip>(bounds, 'bottom', MARGINS, {
     placeOf: (grip) => {
+      if (isPointLocked(grip.index, begun)) return null;
       if (grip.kind === 'axis') {
         const { x, y } = axisEnd(shape, grip.index, grip.axis);
         return { x, z: y };
@@ -97,8 +98,8 @@ export function FromAbove(props: Omit<DrawingProps, 'startsAt'>) {
       ArrowDown: [0, -1],
     };
     const step = steps[event.key];
-    if (step === undefined || chosen === null || !svg.current?.contains(event.target as Node))
-      return;
+    if (step === undefined || chosen === null || isPointLocked(chosen, begun)) return;
+    if (!svg.current?.contains(event.target as Node)) return;
     event.preventDefault();
     const by = (event.shiftKey ? 10 : 1) * (unit === 'in' ? 25.4 / 16 : 1);
     const { offset } = nodesOf(shape)[chosen];
@@ -146,6 +147,7 @@ export function FromAbove(props: Omit<DrawingProps, 'startsAt'>) {
           );
         })}
         {chosen !== null &&
+          !isPointLocked(chosen, begun) &&
           (['width', 'depth'] as const).map((axis) => {
             const end = axisEnd(shape, chosen, axis);
             const { offset } = nodesOf(shape)[chosen];
@@ -167,7 +169,9 @@ export function FromAbove(props: Omit<DrawingProps, 'startsAt'>) {
       <p className="mat-note">
         {chosen === null
           ? 'Choose an outline to stretch or shift it.'
-          : `${nameOf(chosen)}: pull a square to stretch it, drag the line to shift it. The size around stays.`}
+          : isPointLocked(chosen, begun)
+            ? `${nameOf(chosen)} is crocheted already, and stays as it is.`
+            : `${nameOf(chosen)}: pull a square to stretch it, drag the line to shift it. The size around stays.`}
       </p>
       <ViewButtons onZoom={(factor) => sheet.zoom(factor)} onShowAll={sheet.showAll} />
     </div>

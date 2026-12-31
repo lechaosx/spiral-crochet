@@ -1,10 +1,10 @@
 import { fileNameOf, writeProjectFile } from '../projects/file.ts';
-import type { ProjectContent } from '../projects/project.ts';
+import type { Creation } from '../projects/project.ts';
 
-export const downloadProject = (content: ProjectContent): void =>
+export const downloadProject = (creation: Creation): void =>
   download(
-    `${fileNameOf(content.design.name)}.crochet.json`,
-    writeProjectFile(content),
+    `${fileNameOf(creation.design.name)}.crochet.json`,
+    writeProjectFile(creation),
     'application/json',
   );
 

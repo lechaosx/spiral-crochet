@@ -32,8 +32,8 @@ export interface Sight {
   /** Takes away the side that its direction points to. */
   readonly cut: { readonly plane: Plane; readonly edges: Cut } | null;
   readonly chosen: { readonly stitch: number; readonly stretch: Stretch } | null;
-  /** Shows what comes after the chosen stitch only faintly. */
-  readonly isUpToChosen: boolean;
+  /** The last stitch before what is shown only faintly; null if all of it is shown alike. */
+  readonly upTo: number | null;
   readonly selection: Selection | null;
   /** The stitches of the part that is edited. */
   readonly part: Stretch | null;
@@ -60,11 +60,15 @@ export interface ObjectScene {
   faceCut(): void;
   /** Turns a stitch to the front if it is at the back. */
   reveal(stitch: number): void;
+  /** Goes close to a stitch, unless the user has chosen what is in view and it does not insist. */
+  approach(stitch: number, insists: boolean): void;
   /** Takes the colours of the style sheet again. */
   repaint(): void;
   dispose(): void;
 }
 
+/** Least that is seen above and below the stitch that is approached, in mm. */
+const NEAREST = 30;
 /** Pixels that a pointer may wander while it chooses a stitch. */
 const SLACK = 5;
 
@@ -271,7 +275,7 @@ export function createScene(
     uniforms.stretch.value.set(first, first + count);
     const below = mark === null ? -1 : firstParent[mark.stitch];
     uniforms.below.value.set(below, below < 0 || mark === null ? -1 : below + parents[mark.stitch]);
-    const worked = mark !== null && next.isUpToChosen ? mark.stitch : null;
+    const worked = next.isOld ? null : next.upTo;
     toCome.visible = worked !== null;
     uniforms.worked.value = worked ?? all;
     if (next.cut !== null) {
@@ -374,6 +378,13 @@ export function createScene(
       if (sight === null) return;
       const { place, outward } = markOf(sight.model, stitch);
       view.reveal(place, outward);
+    },
+    approach: (stitch, insists) => {
+      if (sight === null) return;
+      const { from, to } = sight.model.bounds;
+      const { place, outward } = markOf(sight.model, stitch);
+      const radius = Math.hypot(place.x - (from.x + to.x) / 2, place.z - (from.z + to.z) / 2);
+      view.approach(place, outward, Math.max(NEAREST, 1.15 * radius), insists);
     },
     repaint,
     dispose: () => {

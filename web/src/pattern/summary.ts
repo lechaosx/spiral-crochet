@@ -2,7 +2,6 @@ import {
   type Design,
   type Diagnostic,
   type Generation,
-  generate,
   type Instruction,
   inRounds,
   inSections,
@@ -20,8 +19,8 @@ import {
 } from '@spiral-crochet/core';
 import { asWorked, describeObject, type ObjectModel } from '../object/model.ts';
 import { stitchesOfParts } from '../object/parts.ts';
-import type { ProjectContent } from '../projects/project.ts';
 import type { StartsAt } from '../shape/view.ts';
+import { type Asked, type Offer, patternOf } from './rest.ts';
 import { type Spot, spotAt } from './spot.ts';
 
 export interface Finding {
@@ -94,18 +93,19 @@ export type PatternState = 'current' | 'updating' | 'old';
 export interface Result {
   /** Null if the design cannot be crocheted. */
   readonly pattern: PatternSummary | null;
+  /** The pattern as it can be taken. */
+  readonly offer: Offer | null;
   readonly findings: readonly Finding[];
 }
 
-export function workOut({
-  design: drawn,
-  startsAt,
-}: Pick<ProjectContent, 'design' | 'startsAt'>): Result {
+export function workOut(asked: Asked): Result {
+  const { design: drawn, startsAt } = asked;
   const design = asWorked(drawn, startsAt);
-  const generation = generate(design);
+  const { generation, offer } = patternOf(asked);
   const locate = generation.ok ? locateOn(generation.surface) : locateRefused;
   return {
     pattern: generation.ok ? summarise(design, generation, startsAt) : null,
+    offer,
     findings: generation.diagnostics.map((diagnostic) => ({
       diagnostic,
       ...locate(diagnostic),

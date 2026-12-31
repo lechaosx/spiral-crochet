@@ -62,14 +62,22 @@ export { stackedShare } from './measures.ts';
 export { type Place, placeIn, type RoundCount } from './measuring.ts';
 export { layNet, type Net, placeNet, TILES } from './net.ts';
 export type { Pattern, Start, Stitch, WorkedOperation } from './pattern.ts';
-export { RECOUNT, roundCounts, type Worked, type WorkedStep, workedSoFar } from './progress.ts';
+export {
+  RECOUNT,
+  recorded,
+  roundCounts,
+  type Worked,
+  type WorkedStep,
+  workedSoFar,
+} from './progress.ts';
 export {
   type PlannedSize,
   type PlanReview,
   replan,
+  restore,
   reviewPlan,
 } from './replan.ts';
-export { type ParsedDesign, parseDesign } from './saved.ts';
+export { type ParsedDesign, parseDesign, parseRecord } from './saved.ts';
 export {
   type Curve,
   type CurveSample,

@@ -3,27 +3,29 @@ import { describe, expect, it } from 'vitest';
 import { workOut } from '../src/pattern/summary.ts';
 import { fileNameOf, readProjectFile, writeProjectFile } from '../src/projects/file.ts';
 import { knownGauge, withMaterial } from '../src/projects/material.ts';
+import type { ProjectContent } from '../src/projects/project.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import { letGo } from '../src/shape/edits.ts';
 
 const [{ content }] = STARTING_SHAPES;
-const file = () => JSON.parse(writeProjectFile(content));
+const write = (one: ProjectContent) => writeProjectFile({ ...one, work: null });
+const file = () => JSON.parse(write(content));
 
 it('reads back what it wrote', () => {
   const { design } = content;
   const loose = { ...content, design: { ...design, shape: letGo(design.shape, 4) } };
   const generation = { ...design.generation, method: 'even-rounds' as const };
   for (const one of [content, loose, { ...content, design: { ...design, generation } }]) {
-    expect(readProjectFile(writeProjectFile(one))).toEqual({ ok: true, content: one });
+    expect(readProjectFile(write(one))).toEqual({ ok: true, content: one, work: null });
   }
 });
 
 it.each([
   ['a text', 'Magic ring: 5 HDC', 'damaged'],
-  ['a cut-off file', writeProjectFile(content).slice(0, 500), 'damaged'],
+  ['a cut-off file', write(content).slice(0, 500), 'damaged'],
   ['another JSON file', '{"name": "x"}', 'not a project file'],
   ['a list', '[]', 'not a project file'],
-  ['a newer version', JSON.stringify({ ...file(), version: 6 }), 'newer version'],
+  ['a newer version', JSON.stringify({ ...file(), version: 7 }), 'newer version'],
   ['a missing part', JSON.stringify({ ...file(), startsAt: undefined }), 'damaged'],
   ['a hook without a size', JSON.stringify({ ...file(), material: { yarn: '' } }), 'damaged'],
 ])('refuses %s with a reason', (_, text, reason) => {
@@ -77,6 +79,12 @@ describe('a file from before', () => {
 
   it('parts could be let go of has the same content', () => {
     expect(opened({ ...file(), version: 3 })).toEqual(content);
+  });
+
+  it('something could be crocheted with it is not begun', () => {
+    const { work: _, ...before } = file();
+    const read = readProjectFile(JSON.stringify({ ...before, version: 5 }));
+    expect(read).toEqual({ ok: true, content, work: null });
   });
 
   it('there were even rounds is worked stitch by stitch', () => {

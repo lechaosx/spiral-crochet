@@ -1,5 +1,6 @@
-import { type Course, lastToWorkInto, nextLap, workOperation } from './course.ts';
+import { type Course, type Lap, lastToWorkInto, nextLap, workOperation } from './course.ts';
 import { lastIndexAtOrBelow } from './numerics.ts';
+import { MINIMUM_LIVE } from './pattern.ts';
 import { countItems, foldRepeats } from './repeats.ts';
 import { fittingAt } from './spiral.ts';
 import { DEC, INC, PLAIN } from './stitches.ts';
@@ -21,45 +22,82 @@ const STEP_COST = 0.05;
 type Shares = readonly number[];
 
 /**
- * Works the spiral on in rounds from the end of the present one to where the edge levels off. Each
- * takes the whole number of stitches that fits it, with increases or decreases evenly spread over
- * it, and starts them where they keep clear of those below.
+ * Works the spiral on in rounds from where a course is to where the edge levels off. A round under way
+ * is finished first. Each takes the whole number of stitches that fits it and the `surplus` wanted
+ * there, with increases or decreases evenly spread over it, and starts them where they keep clear of
+ * those below.
  */
-export function workEvenRounds(course: Course): void {
+export function workEvenRounds(course: Course, surplus: (turn: number) => number): void {
   const { spiral } = course;
   const { levelTurn, rowHeight, stitchWidth } = spiral;
-  // A single row is only a ring.
-  if (levelTurn < 1) return;
-  const below: Shares[] = [];
+  const below = course.pastLaps
+    .map((lap) => sharesOf(course, lap))
+    .filter((shares) => shares.length > 0)
+    .reverse();
   /** Works into stitches up to `until`, where the edge starts at `turn` afterwards. */
   const work = (until: number, turn: number) => {
+    const { lap } = course;
     const from = course.consumed;
-    const around = course.lap.to - course.lap.from;
-    const change = changeOver(until - from, course.produced - from, fittingAt(spiral, turn));
+    const around = lap.to - lap.from;
+    const own = sharesOf(course, lap);
+    const wanted = Math.max(MINIMUM_LIVE, fittingAt(spiral, turn) + surplus(turn));
+    const change = changeOver(until - from, course.produced - from, wanted);
     const operation = change > 0 ? INC : DEC;
     const { consumes } = operation;
     const plain = until - from - Math.abs(change) * consumes;
     const height = rowHeight / stitchWidth;
     // The square of how far shaping would be from each other if it were scattered evenly
     const room = (around / Math.abs(change)) * height;
-    const near = below.slice(0, Math.ceil((REACH * Math.sqrt(room)) / height));
+    const near = [own, ...below.slice(0, Math.ceil((REACH * Math.sqrt(room)) / height))];
+    const shareAt = (stitch: number) => (stitch - lap.from) / around;
     const crowdingAt = (gone: number) =>
-      (room * crowdingAbove(near, (gone + consumes / 2) / around, around, height)) /
+      (room * crowdingAbove(near, shareAt(from + gone + consumes / 2), around, height)) /
       Math.abs(change);
-    const shares: number[] = [];
     arrange(plain, Math.abs(change), consumes, crowdingAt).forEach((gap, i, { length }) => {
       for (let k = 0; k < gap; k++) workOperation(course, PLAIN);
-      if (i === length - 1) return;
-      shares.push((course.consumed - from + consumes / 2) / around);
-      workOperation(course, operation);
+      if (i < length - 1) workOperation(course, operation);
     });
-    if (shares.length > 0) below.unshift(shares);
   };
+  let end = endOfRound(course);
   while (course.lap.toTurn < levelTurn) {
-    work(course.lap.to, course.lap.toTurn);
+    const { lap, turns } = course;
+    work(end, end < lap.to ? turns[end] : lap.toTurn);
+    end = course.produced;
+    if (course.consumed < lap.to) continue;
+    const shares = sharesOf(course, lap);
+    if (shares.length > 0) below.unshift(shares);
     nextLap(course);
   }
   work(lastToWorkInto(course), levelTurn);
+}
+
+/**
+ * The stitch up to which the round under way is worked into, or the next one if none is. That is where
+ * the round began, which can be a stitch off the end of the lap where a decrease spanned it.
+ */
+function endOfRound({ operations, consumed, produced }: Course): number {
+  let end = 0;
+  for (const { firstParent, firstChild, consumes } of operations) {
+    if (firstParent >= end && consumes > 0) end = firstChild;
+  }
+  return consumed >= end ? produced : end;
+}
+
+/** Where in a lap there is shaping so far. */
+function sharesOf({ operations }: Course, { from, to }: Lap): Shares {
+  const firstInto = (stitch: number) => {
+    let [low, high] = [0, operations.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (operations[middle].firstParent < stitch) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
+  return operations
+    .slice(firstInto(from), firstInto(to))
+    .filter(({ consumes, produces }) => consumes > 0 && consumes !== produces)
+    .map(({ firstParent, consumes }) => (firstParent + consumes / 2 - from) / (to - from));
 }
 
 /** How many stitches to add or take away while working into some, to come as close as possible. */
@@ -148,15 +186,16 @@ function stepsIn(gaps: readonly number[]): number {
   return countItems(foldRepeats(steps));
 }
 
-/** How close a place is to shaping of the rounds below, given from the last one down. */
+/** How close a place is to shaping of its own round and those below, from the last one down. */
 function crowdingAbove(
-  below: readonly Shares[],
+  rounds: readonly Shares[],
   share: number,
   around: number,
   rowHeight: number,
 ): number {
   let crowding = 0;
-  below.forEach((shares, i) => {
+  rounds.forEach((shares, i) => {
+    if (shares.length === 0) return;
     const before = lastIndexAtOrBelow(shares, share);
     const nearest = Math.min(
       ...[shares[before], shares[(before + 1) % shares.length]].map((other) => {
@@ -164,7 +203,7 @@ function crowdingAbove(
         return Math.min(apart, 1 - apart);
       }),
     );
-    crowding += 1 / ((nearest * around) ** 2 + ((i + 1) * rowHeight) ** 2);
+    crowding += 1 / ((nearest * around) ** 2 + (i * rowHeight) ** 2);
   });
   return crowding;
 }

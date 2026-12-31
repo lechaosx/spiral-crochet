@@ -11,6 +11,8 @@ export default defineConfig({
     baseURL: 'http://localhost:4173',
     // The slimmer headless shell of Chromium cannot draw in 3D.
     channel: 'chromium',
+    // Keeping all files for later would only slow every test down.
+    serviceWorkers: 'block',
   },
   projects: [
     { name: 'desktop', testIgnore: '**/phone.spec.ts', use: devices['Desktop Chrome'] },

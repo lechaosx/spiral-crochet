@@ -1,5 +1,5 @@
 import { partNames } from '@spiral-crochet/core';
-import { CornerDownRight, Plus } from 'lucide-react';
+import { CornerDownRight, Lock, Plus } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import type { PatternSummary } from '../pattern/summary.ts';
 import type { ProjectContent } from '../projects/project.ts';
@@ -25,6 +25,8 @@ interface PartsProps {
   readonly start: PatternSummary['start'] | null;
   readonly findings: readonly FindingEntry[];
   readonly isBusy: boolean;
+  /** Parts that are crocheted, or begun. */
+  readonly begun: number;
 }
 
 /** Index of the part that a finding is about, -1 for the start and null for none. */
@@ -37,6 +39,7 @@ const partOfFinding = ({ finding: { spots } }: FindingEntry): number | null => {
 /** The object in the order in which it is worked, and what it is worked with. */
 export function Parts(props: PartsProps) {
   const { content, topic, onTopic, onEdit, onCommit, around, start, findings, isBusy } = props;
+  const { begun } = props;
   const [{ unit }] = usePreferences();
   const { shape } = content.design;
   const names = partNames(shape);
@@ -81,6 +84,7 @@ export function Parts(props: PartsProps) {
           <small>{about}</small>
         </span>
         {finding && <WeightIcon weight={finding.weight} />}
+        {begun > 0 && part < begun && <Lock className="locked" aria-label="Crocheted" />}
         <span className={`count ${isBusy ? 'busy' : ''}`}>
           {count?.toLocaleString('en') ?? '–'}
           <span className="visually-hidden"> stitches around</span>
@@ -165,7 +169,7 @@ export function Parts(props: PartsProps) {
       <button
         type="button"
         className="quiet split"
-        disabled={chosen === null || chosen < 0}
+        disabled={chosen === null || chosen < 0 || chosen < begun}
         title={chosen === null || chosen < 0 ? 'Choose the part to split first' : undefined}
         onClick={() => {
           if (chosen === null) return;

@@ -1,0 +1,81 @@
+import type { ReactNode } from 'react';
+import { type Labels, pieceOf, type Step } from './steps.ts';
+
+interface StepViewProps {
+  readonly step: Step;
+  /** Moves of it that are made. */
+  readonly within: number;
+  readonly labels: Labels;
+  /** The work begins with a chain, and not with a magic ring. */
+  readonly hasChain: boolean;
+}
+
+/** What to do now, to be read from an arm's length away. */
+export function StepView({ step, within, labels, hasChain }: StepViewProps) {
+  const { kind, plain, shaping, around, stitches } = step;
+  const { abbreviation, end } = labels;
+  if (kind === 'chain') {
+    return <Row icon="none" text={`Chain ${around}`} note="joined into a ring, not twisted" />;
+  }
+  if (kind === 'ring') {
+    const note = hasChain ? 'one in each chain' : 'into a magic ring';
+    return <Row icon="plain" text={`${stitches} ${abbreviation}`} note={note} />;
+  }
+  if (kind === 'end') {
+    return end === 'open' ? (
+      <Row icon="none" text="Fasten off" note="" />
+    ) : (
+      <Row icon="none" text="Pull closed" note={`yarn through the last ${around} stitches`} />
+    );
+  }
+  const piece = pieceOf(step);
+  const plainLeft = plain - Math.min(plain, within);
+  const shapingLeft = (shaping?.count ?? 0) - Math.max(0, within - plain);
+  return (
+    <>
+      {plainLeft > 0 && (
+        <Row
+          icon="plain"
+          text={`${plainLeft} ${abbreviation}`}
+          note={[within > 0 && `left of ${plain}`, piece].filter(Boolean).join(', ')}
+        />
+      )}
+      {shaping && shapingLeft > 0 && (
+        <Row
+          icon={shaping.code === 'INC' ? 'increase' : 'decrease'}
+          text={shapingLeft === 1 ? shaping.code : `${shapingLeft} ${shaping.code}`}
+          note={[
+            shaping.code === 'INC' ? 'two into one' : 'two together',
+            shapingLeft < shaping.count && `left of ${shaping.count}`,
+          ]
+            .filter(Boolean)
+            .join(', ')}
+        />
+      )}
+    </>
+  );
+}
+
+const ICONS = {
+  plain: <rect x="3" y="3" width="18" height="18" />,
+  increase: <path d="M12 2 23 21H1z" />,
+  decrease: <path d="M12 22 1 3h22z" />,
+  none: null,
+};
+
+interface RowProps {
+  readonly icon: keyof typeof ICONS;
+  readonly text: ReactNode;
+  readonly note: string;
+}
+
+const Row = ({ icon, text, note }: RowProps) => (
+  <p className={`to-do ${icon}`}>
+    {ICONS[icon] && (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        {ICONS[icon]}
+      </svg>
+    )}
+    <strong>{text}</strong> <small>{note}</small>
+  </p>
+);

@@ -1,15 +1,15 @@
-import { type Course, startCourse, workLap, workOperation } from './course.ts';
+import { type Course, layLiveEdge, startCourse, workLap, workOperation } from './course.ts';
 import type { Design } from './design.ts';
 import { type Diagnostic, diagnoseShaping, diagnoseSurface } from './diagnostics.ts';
 import type { Estimate, LearnedGauge } from './gauge.ts';
 import { describePattern, type Generation, generate, workOn } from './generate.ts';
 import { largestLean } from './measures.ts';
 import { interpolate } from './numerics.ts';
-import { MINIMUM_LIVE, type WorkedOperation } from './pattern.ts';
+import { MINIMUM_LIVE, type Start, type WorkedOperation } from './pattern.ts';
 import { RECOUNT, type Worked } from './progress.ts';
 import { buildSpiral, fittingAt, lastRowDistance, type Path, type Spiral } from './spiral.ts';
 import { OPERATIONS, type Operation } from './stitches.ts';
-import { rowAt, type Surface } from './surface.ts';
+import { buildSurface, rowAt, type Surface } from './surface.ts';
 
 type Generated = Extract<Generation, { ok: true }>;
 
@@ -25,8 +25,20 @@ const LONGEST_WAIT = 10;
 /** The largest part by which anything is made shorter or longer than drawn to make up for a length. */
 const MOST_STRETCH = 0.25;
 
-/** The operations that were worked, or the index of the first step that is impossible. */
-function operationsOf({ ringStitches, steps }: Worked) {
+type Refused = Extract<Generation, { ok: false }>;
+
+const refuse = (step: number | null): Refused => ({
+  ok: false,
+  diagnostics: [{ kind: 'invalid-work', step }],
+});
+
+/** The operations that were worked, unless something in the record is impossible. */
+export function operationsOf({ ringStitches, steps, path: { turns, distances } }: Worked) {
+  const isPathSound =
+    turns.length > 0 &&
+    turns.length === distances.length &&
+    turns.every((turn, i) => i === 0 || turn > turns[i - 1]);
+  if (!isPathSound || !(ringStitches >= MINIMUM_LIVE)) return refuse(null);
   const operations: Operation[] = [];
   let live = ringStitches;
   for (const [index, step] of steps.entries()) {
@@ -37,14 +49,14 @@ function operationsOf({ ringStitches, steps }: Worked) {
       live = step.liveStitches;
     } else {
       const operation = OPERATIONS.find(({ code }) => code === step.code);
-      if (operation === undefined) return { ok: false, step: index } as const;
+      if (operation === undefined) return refuse(index);
       for (let i = 0; i < step.times; i++) {
         operations.push(operation);
         live += operation.produces - operation.consumes;
         if (live < MINIMUM_LIVE) break;
       }
     }
-    if (!(live >= MINIMUM_LIVE)) return { ok: false, step: index } as const;
+    if (!(live >= MINIMUM_LIVE)) return refuse(index);
   }
   return { ok: true, operations } as const;
 }
@@ -155,17 +167,9 @@ function missedSizes(
  * it is, and is where on the shape it was when it was worked.
  */
 export function replan(design: Design, worked: Worked): Generation {
-  const { start: startedWith, ringStitches, path: workedPath } = worked;
-  const { rowHeight } = design.gauge;
+  const { start: startedWith, ringStitches } = worked;
   const done = operationsOf(worked);
-  const isPathSound =
-    workedPath.turns.length > 0 &&
-    workedPath.turns.length === workedPath.distances.length &&
-    workedPath.turns.every((turn, i) => i === 0 || turn > workedPath.turns[i - 1]);
-  if (!done.ok || !isPathSound || !(ringStitches >= MINIMUM_LIVE)) {
-    const step = done.ok ? null : done.step;
-    return { ok: false, diagnostics: [{ kind: 'invalid-work', step }] };
-  }
+  if (!done.ok) return done;
   const { operations } = done;
 
   // If the design would have been worked the same way from the start, nothing needs to be made up for.
@@ -183,22 +187,41 @@ export function replan(design: Design, worked: Worked): Generation {
   const spiral = buildSpiral(surface, design, path);
   const course = startCourse(spiral, ringStitches);
   replay(course, operations);
-  const { consumed, produced, turns, targets } = course;
-  const start = turns[consumed];
-  const surplus = produced - consumed - targets[consumed];
-  const blendTurns = blendTurnsFor(spiral, start, surplus);
+  const { start, surplus, blendTurns } = blendFrom(course, operations.length);
   workOn(course, design, (turn) =>
     turn < start + blendTurns ? surplus * (1 - Math.max(0, turn - start) / blendTurns) : 0,
   );
+  return describePlan(course, design, startedWith, operations.length);
+}
+
+/** The surplus of live stitches after the given number of operations, and how it is worked out. */
+function blendFrom({ spiral, ringStitches, operations, turns, targets }: Course, worked: number) {
+  const last = operations[worked - 1];
+  const consumed = last === undefined ? 0 : last.firstParent + last.consumes;
+  const start = turns[consumed];
+  const surplus = (last?.live ?? ringStitches) - targets[consumed];
+  return { start, surplus, blendTurns: blendTurnsFor(spiral, start, surplus) };
+}
+
+/** Describes a finished course that was planned again after the given number of operations. */
+function describePlan(
+  course: Course,
+  design: Design,
+  startedWith: Start,
+  worked: number,
+): Generated {
+  const { spiral, ringStitches, turns, targets } = course;
+  const { surface, path, rowHeight } = spiral;
+  const { start, blendTurns } = blendFrom(course, worked);
   const pattern = describePattern(course, design, startedWith);
   const settled = pattern.operations.findIndex(
-    ({ firstParent }, i) => i >= operations.length && turns[firstParent] >= start + blendTurns,
+    ({ firstParent }, i) => i >= worked && turns[firstParent] >= start + blendTurns,
   );
   const last = lastRowDistance(surface, design);
   const diagnostics = [
     ...diagnoseSurface(surface, design, last),
     ...diagnoseShaping(pattern, course, design, settled < 0 ? pattern.operations.length : settled),
-    ...missedSizes(spiral, course, pattern.operations.slice(operations.length)),
+    ...missedSizes(spiral, course, pattern.operations.slice(worked)),
   ];
   const lengthMm = rowHeight * (spiral.levelTurn + 0.5) - last;
   const { live, target } = pattern.operations.at(-1) ?? { live: ringStitches, target: targets[0] };
@@ -206,6 +229,30 @@ export function replan(design: Design, worked: Worked): Generation {
   if (Math.abs(lengthMm) > NOTABLE_ROWS * rowHeight || Math.abs(stitches) > NOTABLE_STITCHES) {
     diagnostics.push({ kind: 'left-over', lengthMm, stitches });
   }
+  return { ok: true, surface, path, pattern, lean: largestLean(course), diagnostics };
+}
+
+/**
+ * The pattern that `recorded` took down, for the design it was made for. Its operations are those of
+ * the record, whatever `generate` or `replan` would make of the design. `from` is the number of
+ * operations that were worked when the rest was planned again, and null if it was planned as one.
+ */
+export function restore(design: Design, record: Worked, from: number | null): Generation {
+  const done = operationsOf(record);
+  if (!done.ok) return done;
+  const built = buildSurface(design);
+  if (!built.ok) return refuse(null);
+  const { surface } = built;
+  const { start, ringStitches, path } = record;
+  const course = startCourse(buildSpiral(surface, design, path), ringStitches);
+  replay(course, done.operations);
+  layLiveEdge(course);
+  if (from !== null) return describePlan(course, design, start, from);
+  const pattern = describePattern(course, design, start);
+  const diagnostics = [
+    ...diagnoseSurface(surface, design, lastRowDistance(surface, design)),
+    ...diagnoseShaping(pattern, course, design),
+  ];
   return { ok: true, surface, path, pattern, lean: largestLean(course), diagnostics };
 }
 

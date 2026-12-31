@@ -1,0 +1,706 @@
+/* Following a pattern, on a phone that stands beside the work or on a desktop */
+
+.right > :is(.crochet, .accept) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px 16px;
+}
+
+[data-stage="crochet"] .middle {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* The step shows the same signs. */
+[data-stage="crochet"] .stitch-legend {
+  display: none;
+}
+
+.progress {
+  display: none;
+  justify-content: space-between;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress strong {
+  color: var(--ink);
+}
+
+/* Whatever it says takes the same room, so the buttons below it never move. */
+.crochet > .now {
+  flex: none;
+  position: relative;
+  height: 296px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.taken {
+  position: absolute;
+  inset: 0;
+  background: var(--marker);
+  opacity: 0;
+  pointer-events: none;
+  animation: taken 0.7s steps(1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .taken {
+    animation-timing-function: ease-out;
+  }
+}
+
+@keyframes taken {
+  from {
+    opacity: 0.25;
+  }
+}
+
+.before {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.before svg {
+  width: 17px;
+}
+
+.step {
+  height: calc(2 * var(--to-do) * 1.12);
+  margin: 6px 0;
+  --to-do: 46px;
+}
+
+.to-do {
+  display: flex;
+  align-items: baseline;
+  height: calc(var(--to-do) * 1.12);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.to-do strong {
+  font: 700 var(--to-do) / 1.12 var(--font-narrow);
+}
+
+.to-do small {
+  margin-left: 10px;
+  font-size: 15px;
+}
+
+.to-do svg {
+  align-self: center;
+  width: calc(var(--to-do) * 0.44);
+  height: calc(var(--to-do) * 0.44);
+  margin-right: 12px;
+  fill: var(--stitch);
+  flex: none;
+}
+
+.to-do.increase :is(strong, svg) {
+  color: var(--inc);
+  fill: var(--inc);
+}
+
+.to-do.decrease :is(strong, svg) {
+  color: var(--dec);
+  fill: var(--dec);
+}
+
+.then {
+  min-height: 24px;
+  color: var(--ink-soft);
+  font-size: 16px;
+}
+
+.after {
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.after strong {
+  color: var(--ink);
+  font-size: 17px;
+}
+
+.round-now {
+  min-height: 2lh;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.tools {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.tools button {
+  flex: 1 1 0;
+}
+
+.tools svg.lucide {
+  width: 17px;
+}
+
+/* On a desktop the pattern is always in view. */
+.tools .list-button {
+  display: none;
+}
+
+.crochet > .done {
+  flex: none;
+  height: 64px;
+  margin-top: 10px;
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.crochet > .done svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.4;
+}
+
+.crochet > .done span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.crochet > .done small {
+  color: inherit;
+  font-size: 14px;
+}
+
+/* Another stitch, a count or another plan, in the place of the step */
+
+.looking,
+.proposal-text,
+.counting {
+  padding-top: 6px;
+}
+
+.looking,
+.proposal-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 100%;
+}
+
+.looking .there strong {
+  font: 700 34px / 1.1 var(--font-narrow);
+}
+
+:is(.looking, .proposal-text) .actions {
+  position: sticky;
+  bottom: 0;
+  flex-wrap: nowrap;
+  margin-top: auto;
+  padding-top: 6px;
+  background: var(--panel);
+}
+
+:is(.looking, .proposal-text) .actions > * {
+  flex: 1 1 0;
+  padding-inline: 6px;
+  min-height: 44px;
+}
+
+.proposal-text table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.proposal-text :is(td, th) {
+  padding: 2px 0;
+  text-align: right;
+  font-weight: 400;
+}
+
+.proposal-text :is(th:first-child) {
+  text-align: left;
+}
+
+.proposal-text thead {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+.proposal-text tbody tr:first-child {
+  font-weight: 650;
+}
+
+.counting {
+  display: grid;
+  gap: 8px 12px;
+  align-items: center;
+}
+
+.counting > :last-child {
+  grid-column: 1 / -1;
+}
+
+/* Before anything is accepted */
+
+.accept {
+  overflow-y: auto;
+}
+
+.accept > .now {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.accept .solid {
+  min-height: 52px;
+  margin-top: 8px;
+  font-size: 17px;
+}
+
+.accept .about {
+  margin-top: 16px;
+}
+
+.accept h3 {
+  margin-top: 16px;
+}
+
+.accept li button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0;
+  text-align: left;
+}
+
+/* Over the object, so that nothing has to move for it */
+.plan-card {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* Chromium does not draw the part of a canvas that something opaque hides, and at times leaves out
+     its mirror image at the other end instead. */
+  opacity: 0.99;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-top: 4px solid var(--marker);
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.waits {
+  position: absolute;
+  top: 9px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--marker);
+}
+
+/* The line shows what is made in the colour of the stitches, and the rest as paper. */
+.line .to-come {
+  fill: var(--rule);
+}
+
+/* The list */
+
+.instruction .tick {
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+.instruction.made {
+  color: var(--ink-soft);
+}
+
+.instruction.now {
+  box-shadow: inset 4px 0 var(--marker);
+  font-weight: 550;
+}
+
+.phrase.next {
+  text-decoration: underline 2px var(--marker);
+  text-underline-offset: 4px;
+}
+
+/* What is crocheted, on the stage where the shape is drawn */
+
+.lockable {
+  display: contents;
+}
+
+.lockable:disabled {
+  color: var(--ink-faint);
+}
+
+.panel > .lockable > * {
+  margin-top: 14px;
+}
+
+svg.locked {
+  width: 15px;
+  height: 15px;
+  color: var(--ink-faint);
+}
+
+button.tag.locked:not(.chosen) {
+  color: var(--on-mat);
+}
+
+.crocheted {
+  fill: url("#crocheted");
+}
+
+#crocheted path {
+  stroke: var(--fabric-shade);
+  stroke-width: 1.2;
+  stroke-opacity: 0.6;
+}
+
+.point.locked {
+  cursor: pointer;
+}
+
+.point.locked:not(.chosen) .body-mark {
+  fill: var(--stitch);
+}
+
+/* On a touch screen the button is as large as the panel allows. */
+@media (pointer: coarse) {
+  .crochet > .done {
+    height: 104px;
+    font-size: 26px;
+  }
+}
+
+@media (width < 940px) {
+  .plan-card {
+    padding: 4px 8px;
+    font-size: 14px;
+  }
+}
+
+@media (width < 760px), (height < 480px) {
+  .progress {
+    display: flex;
+  }
+
+  .tools .list-button {
+    display: inline-flex;
+  }
+
+  .tools button {
+    padding: 0 6px;
+  }
+
+  /* Two fingers do as much, and the object needs the room. */
+  [data-stage="crochet"] .views > :nth-child(-n + 2) {
+    display: none;
+  }
+}
+
+/* The panel says how much is made, and what went wrong with saving lies over the object. */
+@media (width < 760px), (height < 480px) {
+  [data-stage="crochet"] .bottom {
+    position: relative;
+  }
+
+  [data-stage="crochet"] .totals {
+    display: contents;
+  }
+
+  [data-stage="crochet"] .totals > p {
+    display: none;
+  }
+
+  [data-stage="crochet"] .saving {
+    position: absolute;
+    z-index: 3;
+    bottom: 100%;
+    left: 0;
+    max-width: calc(100vw - 16px);
+    padding: 6px 12px;
+    background: var(--panel);
+    border: 1px solid var(--bad);
+  }
+
+  [data-stage="crochet"] .saving:not(:has(.error)) {
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (760px <= width < 940px) and (height >= 480px) {
+  .editor[data-stage="crochet"] {
+    grid-template-columns: 220px minmax(0, 1fr) 264px;
+  }
+
+  [data-stage="crochet"] .bottom {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+}
+
+/* On a phone the object, the line and what to do are below each other. */
+@media (width < 760px) and (height >= 480px), (width < 560px) {
+  .editor[data-stage="crochet"] {
+    grid-template:
+      "top" 48px
+      "middle" minmax(0, 1fr)
+      "bottom" 64px
+      "right" auto
+      / minmax(0, 1fr);
+  }
+
+  [data-stage="crochet"] .left {
+    grid-area: middle / middle / bottom / bottom;
+    display: none;
+  }
+
+  [data-stage="crochet"][data-tab="pattern"] .left {
+    display: flex;
+    z-index: 1;
+  }
+
+  [data-stage="crochet"] .bottom {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .editor[data-stage="crochet"] .top :is(.undoing, .chip) {
+    display: none;
+  }
+
+  [data-stage="crochet"] .more-button {
+    margin-left: auto;
+  }
+
+  .right > :is(.crochet, .accept) {
+    padding: 8px 16px 12px;
+  }
+
+  .crochet > .now {
+    height: 238px;
+  }
+
+  .step {
+    --to-do: 56px;
+  }
+
+  .crochet > .done {
+    height: 96px;
+  }
+
+  .round-now {
+    min-height: 1lh;
+    white-space: nowrap;
+  }
+
+  .accept {
+    height: 430px;
+  }
+
+  .counting {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (width < 760px) and (480px <= height < 700px) {
+  .editor[data-stage="crochet"] {
+    grid-template-rows: 48px minmax(0, 1fr) 40px auto;
+  }
+
+  .crochet > .now {
+    height: 168px;
+  }
+
+  .step {
+    --to-do: 38px;
+    margin: 2px 0;
+  }
+
+  .before,
+  .then {
+    min-height: 21px;
+    font-size: 14.5px;
+  }
+
+  .round-now {
+    font-size: 13px;
+  }
+
+  .crochet > .done {
+    height: 64px;
+    margin-top: 8px;
+    font-size: 22px;
+  }
+
+  .tools {
+    margin-top: 6px;
+  }
+
+  .accept {
+    height: 290px;
+  }
+
+  /* The pattern gets the room of what follows, which it says as well. */
+  [data-tab="pattern"] .crochet > .now:not(:has(.counting, .proposal-text)) {
+    height: 112px;
+  }
+
+  [data-tab="pattern"] :is(.now > :is(.then, .after, .round-now), .looking > .around-there) {
+    display: none;
+  }
+
+  [data-stage="crochet"] .columns {
+    display: none;
+  }
+
+  .looking {
+    gap: 2px;
+    padding-top: 0;
+  }
+}
+
+/* All that there is to decide on is in view, however low the window is. */
+@media (width < 760px) and (height < 700px), (height < 480px) {
+  .counting,
+  .proposal-text {
+    gap: 6px 12px;
+    padding-top: 0;
+  }
+
+  .counting > .field:last-child {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .counting > .field:last-child legend {
+    float: left;
+    margin: 0;
+  }
+
+  .counting > .field:last-child .options {
+    flex: 1;
+  }
+
+  .proposal-text {
+    gap: 2px;
+    line-height: 1.3;
+  }
+
+  .proposal-text :is(td, th) {
+    padding: 0;
+  }
+
+  .proposal-text .hint {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* A phone on its side has the object on the left and what to do on the right. */
+@media (width >= 560px) and (height < 480px) {
+  .editor[data-stage="crochet"] {
+    grid-template:
+      "top top" 44px
+      "middle right" minmax(0, 1fr)
+      "bottom right" 40px
+      / minmax(0, 1fr) clamp(300px, 46vw, 420px);
+  }
+
+  [data-stage="crochet"] .left {
+    grid-area: middle / middle / bottom / bottom;
+    display: none;
+  }
+
+  [data-stage="crochet"][data-tab="pattern"] .left {
+    display: flex;
+    z-index: 1;
+  }
+
+  .editor[data-stage="crochet"] .bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .right > :is(.crochet, .accept) {
+    padding: 4px 12px 8px;
+  }
+
+  .crochet > .now {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+
+  .step {
+    --to-do: 38px;
+    margin: 0;
+  }
+
+  .before,
+  .then {
+    min-height: 20px;
+    font-size: 14px;
+  }
+
+  .round-now {
+    min-height: 0;
+    font-size: 13px;
+  }
+
+  .tools {
+    margin-top: 4px;
+  }
+
+  .crochet > .done {
+    height: 60px;
+    margin-top: 6px;
+    font-size: 21px;
+  }
+
+  .counting {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Where even that does not fit, a shadow says that there is more. */
+@media (height < 340px) {
+  .crochet > .now {
+    background:
+      linear-gradient(var(--panel), var(--panel)) bottom / 100% 14px local no-repeat,
+      linear-gradient(transparent, var(--rule-strong)) bottom / 100% 10px scroll no-repeat;
+  }
+
+  .crochet > .done {
+    height: 46px;
+  }
+
+  :is(.looking, .proposal-text) .actions > * {
+    min-height: 40px;
+  }
+
+  :is(.looking, .proposal-text) .actions {
+    padding-top: 2px;
+  }
+}

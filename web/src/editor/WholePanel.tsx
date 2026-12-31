@@ -11,6 +11,8 @@ interface WholePanelProps {
   readonly content: ProjectContent;
   readonly pattern: PatternSummary | null;
   readonly isBusy: boolean;
+  /** A part of it is crocheted already. */
+  readonly isBegun: boolean;
   readonly onPreview: (content: ProjectContent) => void;
   readonly onCommit: (content: ProjectContent, joins?: string) => void;
 }
@@ -19,7 +21,8 @@ interface WholePanelProps {
 const CLOSABLE = 30;
 
 /** What holds for the object as a whole. */
-export function WholePanel({ content, pattern, isBusy, onPreview, onCommit }: WholePanelProps) {
+export function WholePanel(props: WholePanelProps) {
+  const { content, pattern, isBusy, isBegun, onPreview, onCommit } = props;
   const [{ unit }, setPreferences] = usePreferences();
   const { design, startsAt } = content;
   const { shape, generation } = design;
@@ -54,8 +57,8 @@ export function WholePanel({ content, pattern, isBusy, onPreview, onCommit }: Wh
         label="On the drawing, the work starts"
         value={startsAt}
         options={[
-          { value: 'top', label: 'At the top' },
-          { value: 'bottom', label: 'At the bottom' },
+          { value: 'top', label: 'At the top', isDisabled: isBegun },
+          { value: 'bottom', label: 'At the bottom', isDisabled: isBegun },
         ]}
         onChange={(value) => onCommit({ ...content, startsAt: value })}
       />

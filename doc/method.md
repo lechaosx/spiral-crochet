@@ -142,7 +142,7 @@ What is left of either at the end is reported.
 
 **A corrected count** becomes an entry between the operations. Which stitch was missed or added is not known, so missing ones are taken off the front of the live edge and extra ones are added at its end. This puts the marker off by that many stitches at most.
 
-The rest is planned operation by operation, also for a design in even rounds.
+The rest is planned in the way that the design says. In even rounds the round under way is finished first: the part of it that is left brings the edge to the whole number that fits at its end, with the shaping spread evenly over that part. Whole rounds follow. A difference in the stitch count is worked out in both ways alike.
 
 The piece keeps the start that it has, also where the new gauge would choose the other one. If the pattern would have started with the same operations under the new gauge, it is used as it is.
 

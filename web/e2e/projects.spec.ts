@@ -2,24 +2,20 @@ import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import {
   choosePoint,
+  done,
   dragPoint,
   field,
+  fillStorage,
   goTo,
   patternLines,
   placeBy,
   settled,
+  startCrocheting,
   startWith,
   test,
+  toDo,
   type,
 } from './helpers.ts';
-
-/** Stands in for a browser that refuses to store anything more. */
-const fillStorage = (page: import('@playwright/test').Page) =>
-  page.evaluate(() => {
-    IDBObjectStore.prototype.put = () => {
-      throw new DOMException('Full', 'QuotaExceededError');
-    };
-  });
 
 /** Rewrites what the browser has stored, which another version of the app may have saved. */
 async function changeStored(
@@ -312,4 +308,89 @@ test('an object that cannot be drawn leaves a way back and can be exported', asy
   expect((await download).suggestedFilename()).toBe('cone.crochet.json');
   await page.getByRole('link', { name: 'All objects' }).click();
   await expect(objects(page)).toHaveCount(1);
+});
+
+test('a window with an older version of the app cannot take away what is crocheted', async ({
+  page,
+}) => {
+  await startWith(page, 'Ball');
+  await startCrocheting(page);
+  for (let i = 0; i < 5; i++) await done(page).click();
+  await settled(page);
+  const place = await toDo(page);
+  // It stores what it knows of an object.
+  await changeStored(page, (records) =>
+    records
+      .filter(({ design }) => design)
+      .map(({ id, design, startsAt, material, setGauges, deletedAt }) => ({
+        ...{ id, startsAt, material, setGauges, deletedAt, editedAt: Date.now() },
+        design: { ...design, name: 'Red ball' },
+      })),
+  );
+  await page.reload();
+  await expect(done(page)).toBeVisible();
+  await expect(page.getByLabel('Name of the object')).toHaveValue('Red ball');
+  expect(await toDo(page)).toBe(place);
+});
+
+test('a window lets go of the objects once a newer version of the app stores them', async ({
+  page,
+  context,
+}) => {
+  await startWith(page, 'Ball');
+  const newer = await context.newPage();
+  await newer.goto('/favicon.svg');
+  const upgrade = () =>
+    newer.evaluate(
+      () =>
+        new Promise<string>((resolve) => {
+          const request = indexedDB.open('spiral-crochet', 1000);
+          request.onsuccess = () => resolve('open');
+          request.onblocked = () => resolve('blocked');
+        }),
+    );
+  expect(await upgrade()).toBe('open');
+  await expect(page.getByRole('heading', { name: 'A newer version' })).toBeVisible();
+});
+
+/** Presses a button every 30 ms. */
+const tapQuickly = (button: import('@playwright/test').Locator, times: number) =>
+  button.evaluate(async (one: HTMLElement, taps) => {
+    for (let i = 0; i < taps; i++) {
+      one.click();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+  }, times);
+
+test('two windows with the same piece do not lose a step', async ({ page, context }) => {
+  await startWith(page, 'Vase');
+  await startCrocheting(page);
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await expect(done(other)).toBeVisible();
+  const steps = 40;
+  await tapQuickly(done(page), steps);
+  await settled(page);
+  const place = await toDo(page);
+  await expect.poll(() => toDo(other)).toBe(place);
+  const back = page.getByRole('button', { name: 'Back', exact: true });
+  await tapQuickly(back, steps);
+  await expect(back).toBeDisabled();
+  await expect(other.getByRole('button', { name: 'Back', exact: true })).toBeDisabled();
+});
+
+test('a step that the browser gives up storing is said to be unsaved', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await startWith(page, 'Ball');
+  await startCrocheting(page);
+  await settled(page);
+  await page.evaluate(() => {
+    IDBTransaction.prototype.commit = function () {
+      this.abort();
+    };
+  });
+  await done(page).click();
+  await expect(page.getByText('Not saved in this browser. Export')).toBeVisible();
+  expect(errors).toEqual([]);
 });

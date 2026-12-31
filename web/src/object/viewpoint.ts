@@ -26,14 +26,20 @@ export interface Viewpoint {
   face(direction: Vec3): void;
   /** Brings a place on the surface to the front, with as little turning as it takes. */
   reveal(place: Vector3, outward: Vector3): void;
+  /**
+   * Brings a place to the front with only its surroundings in view, up to so many mm above and below
+   * it. Where the user has zoomed or shows everything, that stays unless it is insisted on.
+   */
+  approach(place: Vector3, outward: Vector3, reach: number, insists: boolean): void;
   dispose(): void;
 }
 
 const TAN = Math.tan((14 * Math.PI) / 180);
 /** From the front and slightly from above. */
 const STANDARD = { polar: (74 * Math.PI) / 180, azimuth: 0 };
-/** The furthest that a revealed place is turned away from the viewer. */
+/** The furthest that a place is turned away from the viewer once it is revealed, or approached. */
 const AWAY = Math.PI / 4;
+const AWAY_UP_CLOSE = Math.PI / 10;
 /** Half of the view at the closest, in mm. */
 const CLOSEST = 8;
 
@@ -47,7 +53,8 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
   controls.enableZoom = false;
   let extent: Box = { from: { x: -1, y: -1, z: -1 }, to: { x: 1, y: 1, z: 1 } };
   let distance = 1;
-  let isFitted = true;
+  /** What fills the view until the user zooms or moves it: everything, or so many mm around its centre. */
+  let fitted: 'all' | number | null = 'all';
   let turning = 0;
 
   const centre = () =>
@@ -69,6 +76,11 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
     const nearest = distance - (wide * level + high * up);
     return (TAN * nearest) / (1.1 * needed);
   };
+  /** Null where the user has zoomed. */
+  const wantedZoom = (polar: number) =>
+    typeof fitted === 'number'
+      ? (TAN * distance) / Math.max(fitted, fitted / camera.aspect)
+      : fitted && fittingZoom(polar);
   const setZoom = (zoom: number) => {
     camera.zoom = zoom;
     camera.updateProjectionMatrix();
@@ -81,12 +93,12 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
     const tilt = Math.min(Math.PI - 1e-3, Math.max(1e-3, polar));
     camera.position.setFromSpherical(new Spherical(distance, tilt, azimuth)).add(target);
     controls.update();
-    if (isFitted) setZoom(fittingZoom(tilt));
+    setZoom(wantedZoom(tilt) ?? camera.zoom);
     onChange();
   };
   const refit = () => {
     const { polar, azimuth } = direction();
-    place(isFitted ? centre() : controls.target.clone(), polar, azimuth);
+    place(fitted === 'all' ? centre() : controls.target.clone(), polar, azimuth);
   };
 
   const stop = () => {
@@ -97,7 +109,7 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
   const turnTo = (target: Vector3, polar: number, azimuth: number) => {
     stop();
     const from = direction();
-    const start = controls.target.clone();
+    const [start, zoom] = [controls.target.clone(), camera.zoom];
     const by = shortest(azimuth - from.azimuth);
     const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const began = performance.now();
@@ -109,6 +121,7 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
         from.polar + (polar - from.polar) * eased,
         from.azimuth + by * eased,
       );
+      setZoom(zoom + (camera.zoom - zoom) * eased);
       turning = part < 1 ? requestAnimationFrame(step) : 0;
     };
     step(began);
@@ -129,9 +142,27 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
     const least = 0.3 * fittingZoom(direction().polar);
     const next = Math.min((TAN * distance) / CLOSEST, Math.max(least, camera.zoom * factor));
     const actual = next / camera.zoom;
-    isFitted = false;
+    fitted = null;
     shift(x * (1 / actual - 1), y * (1 / actual - 1));
     setZoom(next);
+  };
+
+  /** The least that everything has to turn until a surface faces the viewer. */
+  const turnedTo = (outward: Vector3, sideways = AWAY): [polar: number, azimuth: number] => {
+    const { polar, azimuth } = direction();
+    const { phi, theta } = new Spherical().setFromVector3(outward);
+    // From a place on a flat top or bottom every direction around is as good.
+    const isLevel = Math.sin(phi) < 0.35;
+    const away = isLevel ? 0 : shortest(theta - azimuth);
+    return [
+      Math.min(phi + AWAY, Math.max(phi - AWAY, polar)),
+      azimuth + away - Math.min(sideways, Math.max(-sideways, away)),
+    ];
+  };
+  const reveal = (spot: Vector3, outward: Vector3) => {
+    const seen = spot.clone().project(camera);
+    const isInView = Math.max(Math.abs(seen.x), Math.abs(seen.y)) < 0.85;
+    turnTo(fitted === 'all' || isInView ? controls.target.clone() : spot, ...turnedTo(outward));
   };
 
   const inView = (x: number, y: number) => {
@@ -181,8 +212,8 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
   });
   controls.addEventListener('change', () => {
     if (held === null) return;
-    if (controls.target.distanceTo(held) > 1e-6 * distance) isFitted = false;
-    if (isFitted) setZoom(fittingZoom(direction().polar));
+    if (controls.target.distanceTo(held) > 1e-6 * distance) fitted = null;
+    setZoom(wantedZoom(direction().polar) ?? camera.zoom);
     onChange();
   });
 
@@ -220,33 +251,27 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
     },
     move: (right, up) => {
       stop();
-      isFitted = false;
+      fitted = null;
       shift(right, up);
     },
     stop,
     showAll: () => {
       stop();
-      isFitted = true;
+      fitted = 'all';
       place(centre(), STANDARD.polar, STANDARD.azimuth);
     },
     face: (towards) => {
-      isFitted = true;
+      fitted = 'all';
       const { phi, theta } = new Spherical().setFromVector3(toVector(towards));
       turnTo(centre(), phi, theta);
     },
-    reveal: (spot, outward) => {
-      const { polar, azimuth } = direction();
-      const { phi, theta } = new Spherical().setFromVector3(outward);
-      // From a place on a flat top or bottom every direction around is as good.
-      const isLevel = Math.sin(phi) < 0.35;
-      const away = isLevel ? 0 : shortest(theta - azimuth);
-      const seen = new Vector3().copy(spot).project(camera);
-      const isInView = Math.max(Math.abs(seen.x), Math.abs(seen.y)) < 0.85;
-      turnTo(
-        isFitted || isInView ? controls.target.clone() : spot,
-        Math.min(phi + AWAY, Math.max(phi - AWAY, polar)),
-        azimuth + away - Math.min(AWAY, Math.max(-AWAY, away)),
-      );
+    reveal,
+    approach: (spot, outward, reach, insists) => {
+      if (!insists && typeof fitted !== 'number') return reveal(spot, outward);
+      fitted = reach;
+      // The object turns about its middle, so the place stays where it is on the screen.
+      const { x, z } = centre();
+      turnTo(new Vector3(x, spot.y, z), ...turnedTo(outward, AWAY_UP_CLOSE));
     },
     dispose: () => {
       stop();

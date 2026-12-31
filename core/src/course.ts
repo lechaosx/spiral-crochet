@@ -20,6 +20,8 @@ export interface Course {
   produced: number;
   /** The lap being worked into. Its ends can lie within a stitch, where a decrease spans them. */
   lap: Lap;
+  /** The laps before it. */
+  readonly pastLaps: Lap[];
   /** By boundary: its turn. Final up to the end of the lap being worked into. */
   readonly turns: number[];
   /** By boundary: the stitches that fit along the edge up to it. */
@@ -38,7 +40,7 @@ export interface Course {
   readonly offsets: Offset[];
 }
 
-interface Lap {
+export interface Lap {
   readonly from: number;
   readonly to: number;
   readonly fromTurn: number;
@@ -70,6 +72,7 @@ export function startCourse(spiral: Spiral, ringStitches: number): Course {
       offset: CENTRED,
       endOffset: CENTRED,
     },
+    pastLaps: [],
     turns: [],
     fitted: [],
     targets: [],
@@ -108,6 +111,7 @@ export function nextLap(course: Course): void {
   let i = operations.length - 1;
   while (i > 0 && operations[i].firstParent >= lap.to) i--;
   const { firstParent, consumes, firstChild, produces } = operations[i];
+  course.pastLaps.push(lap);
   course.lap = {
     from: lap.to,
     to: firstChild + (produces * (lap.to - firstParent)) / consumes,

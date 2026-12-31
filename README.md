@@ -16,11 +16,13 @@ Draw the side of an object, type its sizes, and get a crochet pattern for it, wo
 - **Says what will not work.** Where crochet cannot follow the shape, it marks the place and suggests what would help.
 - **Shapes it in two ways and compares them:** with each increase and decrease where the drawing needs it, or in even rounds as in classical patterns.
 - **Gives you the pattern** to copy, print or save as text, as one spiral or split by round.
+- **Follows you while you crochet**, on a phone too: one tap per step, with the place shown on the object. It keeps your place, works without a network, and can start from a piece that you have begun already.
+- **Plans the rest again** when you change what is still ahead, or count another number of stitches than the pattern says. What is crocheted stays, and you see the new plan before you take it.
 
 ## Known limits
 
 - It makes one tube at a time, open or closed at the end: no branches, holes or flat panels.
-- It does not follow you while you crochet yet. Measuring a piece on the way and planning the rest again is not in the app.
+- It does not take measurements of the piece on the way yet, so it cannot tell whether your stitches come out as large as expected.
 - Objects are saved only in your browser. Export the ones you want to keep or move to another computer.
 - It is tested only in Chromium.
 

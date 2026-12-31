@@ -26,6 +26,8 @@ interface LineProps {
   /** Null where parts are not what is chosen. */
   readonly onPart: ((part: number) => void) | null;
   readonly stitch: number | null;
+  /** Stitches that are crocheted, where the line shows how far the piece is; null elsewhere. */
+  readonly made?: number | null;
   /** Null where stitches are not what is chosen. */
   readonly slider: Slider | null;
 }
@@ -48,6 +50,7 @@ const STEPS = 400;
  */
 export const Line = memo(function Line(props: LineProps) {
   const { pattern, state, startsAt, names, findings, part, onPart, stitch, slider } = props;
+  const { made = null } = props;
   const [size, setSize] = useState({ width: 0, height: 0 });
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -155,6 +158,13 @@ export const Line = memo(function Line(props: LineProps) {
       {drawn && (
         <svg aria-hidden="true">
           <path className="area" d={drawn.area} />
+          {made !== null && (
+            <path
+              className="to-come"
+              d={drawn.area}
+              style={{ clipPath: `inset(0 0 0 ${((made / count) * size.width).toFixed(1)}px)` }}
+            />
+          )}
           <path className="inc" d={drawn.increases} />
           <path className="dec" d={drawn.decreases} />
           {drawn.ticks.map(({ x, text }) => (
@@ -168,7 +178,7 @@ export const Line = memo(function Line(props: LineProps) {
           {stitch !== null && state !== 'old' && (
             <g
               className="here"
-              transform={`translate(${(((stitch + 0.5) / count) * size.width).toFixed(1)})`}
+              transform={`translate(${(((stitch + (made === null ? 0.5 : 0)) / count) * size.width).toFixed(1)})`}
             >
               <line y1="8" y2={size.height} />
               <circle cy="8" r="7" />

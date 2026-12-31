@@ -1,9 +1,13 @@
 import type { Stretch } from '../pattern/summary.ts';
-import type { ObjectModel } from './model.ts';
+import type { ObjectModel, StitchTable } from './model.ts';
+
+interface Placed {
+  readonly stitches: Pick<StitchTable, 'place' | 'operation' | 'count'>;
+}
 
 /** The stitches that each part of the object is made of. A part begins with a whole operation. */
 export function stitchesOfParts(
-  { stitches: { place, operation, count } }: ObjectModel,
+  { stitches: { place, operation, count } }: Placed,
   parts: number,
 ): Stretch[] {
   const firsts = Array.from({ length: parts }, (_, part) => {

@@ -14,6 +14,9 @@ import {
   type SideCurve,
   shapeFields,
 } from './design.ts';
+import { MAXIMUM_STITCHES } from './generate.ts';
+import type { Worked } from './progress.ts';
+import { operationsOf } from './replan.ts';
 import { type Curve, directionsOf, drawSide, turn } from './sides.ts';
 import { sketchShape } from './surface.ts';
 
@@ -121,6 +124,31 @@ function fromVersion1({ shape, ...rest }: z.infer<typeof version1>): Design {
       })),
     },
   };
+}
+
+const amount = z.int().min(0).max(MAXIMUM_STITCHES);
+const recordSchema = z.strictObject({
+  start: z.enum(['magic-ring', 'chain']),
+  ringStitches: amount,
+  steps: z
+    .array(
+      z.union([
+        z.strictObject({ code: z.string(), times: amount.min(1) }),
+        z.strictObject({ liveStitches: amount }),
+      ]),
+    )
+    .refine(
+      (steps) =>
+        steps.reduce((sum, step) => sum + ('times' in step ? step.times : step.liveStitches), 0) <=
+        2 * MAXIMUM_STITCHES,
+    ),
+  path: z.strictObject({ turns: z.array(z.number()), distances: z.array(z.number()) }),
+});
+
+/** Reads a saved record of a pattern, or null if it is damaged or cannot be worked. */
+export function parseRecord(document: unknown): Worked | null {
+  const parsed = recordSchema.safeParse(document);
+  return parsed.success && operationsOf(parsed.data).ok ? parsed.data : null;
 }
 
 export type ParsedDesign =

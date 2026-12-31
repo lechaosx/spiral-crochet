@@ -70,6 +70,7 @@
 }
 
 .stages button {
+  position: relative;
   height: 100%;
   padding: 4px 14px 0;
   border: 0;
@@ -657,6 +658,24 @@ button.stretch-of.chosen {
   }
 }
 
+/* In the middle of the window the stages would meet what stands before them. */
+@media (760px <= width < 940px) {
+  .stages {
+    position: static;
+    translate: none;
+    margin-inline: auto;
+  }
+
+  .editor .top .name {
+    flex: 0 1 150px;
+    min-width: 0;
+  }
+
+  .top > .chip {
+    margin: 0;
+  }
+}
+
 @media (560px <= width < 760px) {
   .editor {
     --left: clamp(108px, 100vw - 452px, 148px);
@@ -866,7 +885,13 @@ button.stretch-of.chosen {
   }
 
   .stages button {
-    padding-inline: 9px;
+    padding-inline: clamp(4px, (100vw - 346px) / 6, 9px);
+    font-size: clamp(14px, 4vw, 15.5px);
+  }
+
+  .editor > .top :is(.icon, .chip) {
+    width: 36px;
+    min-width: 0;
   }
 
   .editor .top .undoing {
@@ -875,7 +900,6 @@ button.stretch-of.chosen {
   }
 
   .chip {
-    width: 40px;
     margin: 0;
     justify-content: center;
   }
@@ -1054,12 +1078,7 @@ button.stretch-of.chosen {
 
   .stages button {
     padding-inline: 5px;
-    font-size: 14px;
-  }
-
-  .top :is(.icon, .chip) {
-    width: 36px;
-    min-width: 0;
+    font: 600 18px var(--font-narrow);
   }
 
   [data-stage="stitches"] .mode-bar {

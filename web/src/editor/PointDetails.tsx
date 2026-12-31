@@ -20,10 +20,13 @@ interface PointDetailsProps {
   readonly index: number;
   readonly onPreview: (shape: Shape | null) => void;
   readonly onCommit: (shape: Shape, joins?: string) => void;
+  /** Some of the object is crocheted, and what holds for all of it stays. */
+  readonly isBegun: boolean;
 }
 
 /** What few objects need, for the row at a point. */
-export function PointDetails({ shape, index, onPreview, onCommit }: PointDetailsProps) {
+export function PointDetails(props: PointDetailsProps) {
+  const { shape, index, onPreview, onCommit, isBegun } = props;
   const [{ unit }] = usePreferences();
   const { section, offset, fullness } = nodesOf(shape)[index];
   const handles = (['in', 'out'] as const).flatMap((side) => {
@@ -48,7 +51,7 @@ export function PointDetails({ shape, index, onPreview, onCommit }: PointDetails
         />
       </Details>
       <Details title="Outline" summary={isRoundOutline(section) ? 'Round' : 'Not round'}>
-        <OutlineFields {...{ shape, index, onPreview, onCommit }} />
+        <OutlineFields {...{ shape, index, onPreview, onCommit, isBegun }} />
       </Details>
       <Details
         title="Sideways shift"
@@ -90,7 +93,7 @@ export function PointDetails({ shape, index, onPreview, onCommit }: PointDetails
   );
 }
 
-interface HandleFieldsProps extends Omit<PointDetailsProps, 'onPreview'> {
+interface HandleFieldsProps extends Omit<PointDetailsProps, 'onPreview' | 'isBegun'> {
   readonly side: Side;
 }
 
@@ -131,7 +134,7 @@ function HandleFields({ shape, index, side, onCommit }: HandleFieldsProps) {
   );
 }
 
-function OutlineFields({ shape, index, onPreview, onCommit }: PointDetailsProps) {
+function OutlineFields({ shape, index, onPreview, onCommit, isBegun }: PointDetailsProps) {
   const [{ unit }] = usePreferences();
   const { section } = nodesOf(shape)[index];
   const row = rowAt(shape, index);
@@ -194,7 +197,7 @@ function OutlineFields({ shape, index, onPreview, onCommit }: PointDetailsProps)
         suffix=""
         min={2}
         max={24}
-        isDisabled={section.lobeDepth === 0}
+        isDisabled={isBegun || section.lobeDepth === 0}
         hint=""
         onCommit={(value, joins) => onCommit({ ...shape, lobes: Math.round(value) }, joins)}
       />
@@ -209,6 +212,7 @@ function OutlineFields({ shape, index, onPreview, onCommit }: PointDetailsProps)
       })}
       <button
         type="button"
+        disabled={isBegun}
         onClick={() => {
           const { aspect, squareness, lobeDepth } = section;
           onCommit(setSectionEverywhere(shape, { aspect, squareness, lobeDepth }));

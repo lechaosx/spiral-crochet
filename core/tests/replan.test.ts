@@ -217,6 +217,19 @@ describe('a gauge that has changed', () => {
     expect(found.stitches).toBe(0);
   });
 
+  it('leaves a flat brim as wide as it is drawn, however long the wall got', () => {
+    const hat = design('flat hat', node(radius(40)), [
+      [rise(60), node(radius(40))],
+      [rise(0), node(radius(90))],
+    ]);
+    const { resumed, target } = resume(hat, 0.45, { height: 1.2 });
+    const { turns, distances } = resumed.path;
+    const inBrim = distances.findIndex((distance) => distance > 60 + 1e-6);
+    const [from, to] = [inBrim, distances.length - 1];
+    const rows = (turns[to] - turns[from]) * target.gauge.rowHeight;
+    expect(rows).toBeCloseTo(distances[to] - distances[from], 6);
+  });
+
   it('makes a sphere rounder than it would have been', () => {
     const { before, done, resumed, target } = resume(ellipsoid(60, 60), 0.5, { height: 0.94 });
     const { rowHeight, stitchWidth } = target.gauge;

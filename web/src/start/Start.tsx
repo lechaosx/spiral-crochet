@@ -5,6 +5,7 @@ import { newProject, type Project, type ProjectContent, renamed } from '../proje
 import { STARTING_SHAPES } from '../projects/starting-shapes.ts';
 import type { ProjectStorage } from '../projects/storage.ts';
 import { keepUnfinished } from '../projects/unfinished.ts';
+import type { Work } from '../projects/work.ts';
 import type { Shape } from '../shape/nodes.ts';
 import { sizesOf } from '../shape/view.ts';
 import { downloadProject } from '../ui/download.ts';
@@ -41,16 +42,16 @@ export function Start({ projects, storage, onOpen, onChanged }: StartProps) {
     }
     onChanged();
   };
-  const create = (content: ProjectContent, then: (id: string) => void) =>
+  const create = (content: ProjectContent, then: (id: string) => void, work: Work | null = null) =>
     attempt(async () => {
-      const project = newProject(content);
+      const project = newProject(content, work);
       await storage.save(project);
       then(project.id);
     });
   const openFile = async (file: File) => {
     const read = readProjectFile(await file.text());
     setProblem(read.ok ? null : `${file.name} could not be opened. ${read.reason}`);
-    if (read.ok) await create(read.content, onOpen);
+    if (read.ok) await create(read.content, onOpen, read.work);
   };
   const restore = (project: Project) =>
     attempt(async () => {

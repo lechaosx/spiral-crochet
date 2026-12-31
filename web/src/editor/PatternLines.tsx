@@ -1,4 +1,5 @@
 import { formatInstruction, type Instruction, wordsOf } from '@spiral-crochet/core';
+import { Check } from 'lucide-react';
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -17,6 +18,13 @@ import type { Line, Section } from '../pattern/summary.ts';
 import { NOT_FULL, roundName, unbroken } from '../pattern/text.ts';
 import { leaveField } from '../ui/leave-field.ts';
 
+export interface Made {
+  /** Index of the line that is worked now, one behind the last if all are done. */
+  readonly line: number;
+  /** The next stitch to make. */
+  readonly stitch: number;
+}
+
 interface PatternLinesProps {
   readonly sections: readonly Section[];
   /** They are split by round, and count the stitches of each. */
@@ -29,6 +37,8 @@ interface PatternLinesProps {
   /** Goes on from the chosen stitch in the direction of an arrow key. */
   readonly onWalk: (key: string) => void;
   readonly chosen: Chosen | null;
+  /** How far it is crocheted; null where that is not shown. */
+  readonly made: Made | null;
   /** Whether the list is in view, which on a phone it may not be. */
   readonly isShown: boolean;
 }
@@ -38,6 +48,7 @@ const PAGE = 1500;
 
 export const PatternLines = memo(function PatternLines(props: PatternLinesProps) {
   const { sections, hasRounds, stitches, abbreviation, onChoose, onWalk, chosen, isShown } = props;
+  const { made } = props;
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const lines = useMemo(() => sections.flatMap((section) => section.lines), [sections]);
@@ -47,7 +58,8 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
   const [turned, setTurned] = useState(0);
   const page = Math.min(turned, pages - 1);
   // The line of a stitch that was chosen elsewhere is brought into view.
-  const pageOfCurrent = current < 0 ? null : Math.floor(current / PAGE);
+  const inView = current < 0 ? (made?.line ?? -1) : current;
+  const pageOfCurrent = inView < 0 ? null : Math.min(pages - 1, Math.floor(inView / PAGE));
   useEffect(() => {
     if (pageOfCurrent !== null) setTurned(pageOfCurrent);
   }, [pageOfCurrent]);
@@ -56,12 +68,14 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
   const isPressing = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page or form moves it as well, and nothing out of view can be scrolled to
   useLayoutEffect(() => {
-    if (chosen === null || isPressing.current) return;
-    const isPointedAt = pointedAt.current === chosen;
+    if (inView < 0 || isPressing.current) return;
+    const isPointedAt = chosen !== null && pointedAt.current === chosen;
     pointedAt.current = null;
-    const line = list.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    const line = list.current?.querySelector<HTMLElement>(
+      chosen === null ? '.now' : '[aria-selected="true"]',
+    );
     if (line && !isPointedAt) bringIntoView(line);
-  }, [chosen, isShown, page, sections]);
+  }, [chosen, made?.line, isShown, page, sections]);
   const point = useCallback(
     (line: Line, step: number | null) => {
       const next = step === null ? choose(line) : chooseStep(line, step, stitches);
@@ -136,6 +150,8 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
                 line={line}
                 isChosen={index === current}
                 step={index === current && chosen ? stepOf(line, chosen.stitch, stitches) : null}
+                progress={made === null ? null : progressOf(index, made.line)}
+                next={index === made?.line ? stepOf(line, made.stitch, stitches) : null}
                 hasRounds={hasRounds}
                 abbreviation={abbreviation}
                 onPoint={point}
@@ -152,6 +168,9 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
     </>
   );
 });
+
+const progressOf = (index: number, now: number) =>
+  index < now ? 'made' : index === now ? 'now' : null;
 
 /** Room that is left before and after a line which is brought into view, if there is as much. */
 const SPARE = 60;
@@ -178,6 +197,9 @@ interface OptionProps {
   readonly isChosen: boolean;
   /** The step that makes the chosen stitch, if it is one of this line. */
   readonly step: number | null;
+  readonly progress: 'made' | 'now' | null;
+  /** The step that is worked now, if it is one of this line. */
+  readonly next: number | null;
   readonly hasRounds: boolean;
   readonly abbreviation: string;
   readonly onPoint: (line: Line, step: number | null) => void;
@@ -185,6 +207,7 @@ interface OptionProps {
 
 const Option = memo(function Option(props: OptionProps) {
   const { id, line, isChosen, step, hasRounds, abbreviation, onPoint } = props;
+  const { progress, next } = props;
   const { instruction, rounds, around, isCutShort } = line;
   const click = ({ target }: MouseEvent) => {
     const at = (target as Element).closest<HTMLElement>('[data-step]')?.dataset.step;
@@ -197,7 +220,7 @@ const Option = memo(function Option(props: OptionProps) {
       id={id}
       role="option"
       aria-selected={isChosen}
-      className={`instruction ${instruction.kind === 'work' ? '' : 'other'}`}
+      className={`instruction ${instruction.kind === 'work' ? '' : 'other'} ${progress ?? ''}`}
       onClick={click}
     >
       {rounds && (
@@ -209,7 +232,9 @@ const Option = memo(function Option(props: OptionProps) {
         </span>
       )}
       <span className="text">
-        <Words instruction={instruction} step={step} abbreviation={abbreviation} />
+        {progress === 'made' && <Check className="tick" aria-label="Made" />}
+        {progress === 'now' && <span className="visually-hidden">You are here: </span>}
+        <Words instruction={instruction} step={step} next={next} abbreviation={abbreviation} />
       </span>
       {around !== null && (
         <span className="around">
@@ -222,8 +247,10 @@ const Option = memo(function Option(props: OptionProps) {
   );
 });
 
-function Words(props: Pick<OptionProps, 'step' | 'abbreviation'> & { instruction: Instruction }) {
-  const { instruction, step, abbreviation } = props;
+function Words(
+  props: Pick<OptionProps, 'step' | 'next' | 'abbreviation'> & { instruction: Instruction },
+) {
+  const { instruction, step, next, abbreviation } = props;
   if (instruction.kind !== 'work') return unbroken(formatInstruction(instruction, abbreviation));
   return wordsOf(instruction.phrases, abbreviation).map(({ text, operation }, i) =>
     operation === null ? (
@@ -231,7 +258,7 @@ function Words(props: Pick<OptionProps, 'step' | 'abbreviation'> & { instruction
     ) : (
       <span
         key={i}
-        className="phrase"
+        className={operation === next ? 'phrase next' : 'phrase'}
         data-step={operation}
         aria-current={operation === step ? 'step' : undefined}
       >

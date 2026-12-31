@@ -275,9 +275,36 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
       };
     }
     case 'invalid-work':
-    case 'size-missed':
-    case 'left-over':
-      throw new Error(`${diagnostic.kind} is not about a new design`);
+      return {
+        weight: 'stop',
+        title: 'The rest cannot be planned',
+        what: 'What is noted about the stitches that are made does not add up. That is a fault in the app.',
+        help: 'Go back a few steps in Crochet, or keep the plan that you follow.',
+      };
+    case 'size-missed': {
+      const { node, circumferenceMm: mm } = diagnostic;
+      return {
+        weight: 'change',
+        title: mm > 0 ? 'Still wider than drawn' : 'Still narrower than drawn',
+        what: `The edge comes out ${length(Math.abs(mm))} ${mm > 0 ? 'longer' : 'shorter'} around at ${nameNode(shape, node)}. That is too close to the stitches that are made to get there in time.`,
+        help: 'Let the size change over a longer distance.',
+      };
+    }
+    case 'left-over': {
+      const { lengthMm, stitches } = diagnostic;
+      const parts = [
+        Math.abs(lengthMm) >= 1 &&
+          `${length(Math.abs(lengthMm))} ${lengthMm > 0 ? 'longer' : 'shorter'}`,
+        Math.round(stitches) !== 0 &&
+          `with ${count(Math.abs(stitches))} too ${stitches > 0 ? 'many' : 'few'} around its end`,
+      ].filter((part) => part !== false);
+      return {
+        weight: 'change',
+        title: 'Ends differently than drawn',
+        what: `What is made differs from the drawing, and the stitches that are left cannot make up for it. The piece ends ${parts.join(', ') || 'a little off'}.`,
+        help: 'Give the parts that are still to come more room to even it out.',
+      };
+    }
   }
 }
 

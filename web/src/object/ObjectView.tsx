@@ -18,7 +18,9 @@ interface ObjectViewProps {
   readonly hasSpiral: boolean;
   readonly cut: Sight['cut'];
   readonly chosen: Sight['chosen'];
-  readonly isUpToChosen: boolean;
+  readonly upTo: Sight['upTo'];
+  /** The stitch at the hook, which is kept in view from close by. */
+  readonly hook: number | null;
   /** The choice is still being dragged along the line, and the object holds still. */
   readonly isHeld: boolean;
   readonly selection: Selection | null;
@@ -37,7 +39,7 @@ interface ObjectViewProps {
 /** The object in 3D. Dragging turns it, and a click chooses. */
 export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
   const { pattern, state, startsAt, picture, hasSpiral, cut, chosen, selection, part } = props;
-  const { isUpToChosen, isHeld, isHidden, onChoose, onWalk, onOpen, view } = props;
+  const { upTo, hook, isHeld, isHidden, onChoose, onWalk, onOpen, view } = props;
   const [{ theme, unit }] = usePreferences();
   const model = pattern?.object ?? null;
   const isOld = state === 'old';
@@ -60,21 +62,9 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
     if (scene === null || model === null || isHidden) return;
     scene.show({
       ...{ model, picture, hasSpiral, cut, isOld },
-      ...{ chosen, isUpToChosen, selection, part },
+      ...{ chosen, upTo, selection, part },
     });
-  }, [
-    scene,
-    model,
-    picture,
-    hasSpiral,
-    cut,
-    isOld,
-    isHidden,
-    chosen,
-    isUpToChosen,
-    selection,
-    part,
-  ]);
+  }, [scene, model, picture, hasSpiral, cut, isOld, isHidden, chosen, upTo, selection, part]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the theme decides the colours
   useEffect(() => scene?.repaint(), [scene, theme]);
   const stitch = chosen?.stitch ?? null;
@@ -83,10 +73,19 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
   useEffect(() => {
     const isMoved = stitchOf.current !== model;
     stitchOf.current = model;
-    if (scene === null || stitch === null || isMoved || isHeld) return;
+    if (scene === null || stitch === null || stitch === hook || isMoved || isHeld) return;
     if (stitch !== pointedAt.current) scene.reveal(stitch);
     pointedAt.current = null;
-  }, [scene, stitch, model, isHeld]);
+  }, [scene, stitch, hook, model, isHeld]);
+  const isAtHook = useRef(false);
+  const isLookingAway = stitch !== hook;
+  useEffect(() => {
+    if (scene === null || model === null || isHidden) return;
+    if (hook === null) {
+      if (isAtHook.current) scene.showAll();
+    } else if (!isLookingAway) scene.approach(hook, !isAtHook.current);
+    isAtHook.current = hook !== null;
+  }, [scene, model, hook, isHidden, isLookingAway]);
 
   const press = (event: KeyboardEvent) => {
     if (scene === null || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -131,7 +130,11 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
         <span ref={marker} className="flag stitch-flag" hidden />
       </div>
       {scene !== null && model !== null && (
-        <ViewButtons onZoom={scene.zoom} onShowAll={scene.showAll} />
+        <ViewButtons
+          onZoom={scene.zoom}
+          onShowAll={scene.showAll}
+          onHook={hook === null ? null : () => scene.approach(hook, true)}
+        />
       )}
       {scene !== null && pattern && model && !isOld && picture === 'stitches' && (
         <StitchLegend

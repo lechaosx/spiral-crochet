@@ -50,7 +50,7 @@ export type Generation =
   | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] };
 
 /** Larger designs are refused, so that a slip in a size cannot exhaust memory. */
-const MAXIMUM_STITCHES = 500_000;
+export const MAXIMUM_STITCHES = 500_000;
 
 /** Earlier turns that shaping keeps clear of. */
 const RIDGE_TURNS = 3;
@@ -69,19 +69,28 @@ function crowdingAt(shapedTurns: readonly number[], turn: number, perTurn: numbe
 }
 
 /**
- * Works the spiral on from where a course is. `surplus` is the number of live stitches wanted at a
- * turn beyond those that fit there.
+ * Works a course on to the end, in the way of the design. `surplus` is the number of live stitches
+ * wanted at a turn beyond those that fit there.
  */
 export function workOn(
   course: Course,
-  { generation: { ridgeAvoidance } }: Design,
+  design: Design,
   surplus: (turn: number) => number = () => 0,
+): void {
+  // A single row is only a ring.
+  if (course.spiral.levelTurn < 1) return;
+  if (design.generation.method === 'even-rounds') workEvenRounds(course, surplus);
+  else workStitchByStitch(course, design, surplus);
+  layLiveEdge(course);
+}
+
+function workStitchByStitch(
+  course: Course,
+  { generation: { ridgeAvoidance } }: Design,
+  surplus: (turn: number) => number,
 ): void {
   const { spiral, turns, targets, leans } = course;
   const { surface, stitchWidth } = spiral;
-  // A single row is only a ring.
-  if (spiral.levelTurn < 1) return;
-
   const middleTurn = (consumed: number, consumes: number) =>
     (turns[consumed] + turns[consumed + consumes]) / 2;
   layAhead(course);
@@ -129,7 +138,6 @@ export function workOn(
   }
   const last = lastToWorkInto(course);
   workUntil(last, last);
-  layLiveEdge(course);
 }
 
 function describeStitches(
@@ -210,10 +218,7 @@ export function generateWith(design: Design, resolution: number): Generation {
     buildSpiral(surface, design, path, resolution),
     Math.max(MINIMUM_LIVE, Math.round(fitting)),
   );
-  if (design.generation.method === 'even-rounds') {
-    workEvenRounds(course);
-    layLiveEdge(course);
-  } else workOn(course, design);
+  workOn(course, design);
   const pattern = describePattern(course, design, start);
   return {
     ok: true,

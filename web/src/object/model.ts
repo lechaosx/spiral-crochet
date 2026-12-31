@@ -255,6 +255,13 @@ export function tileOf({ net, places }: ObjectModel, stitch: number): readonly V
   });
 }
 
+/** Where on the side every stitch sits, as its part and how far along that it is. */
+export const placesOf = ({ stitches }: Pattern, surface: Surface): Float32Array<ArrayBuffer> =>
+  Float32Array.from(stitches, ({ distance }) => {
+    const { segment, at } = spotAt(surface, distance);
+    return segment + at;
+  });
+
 function describeStitches(pattern: Pattern, surface: Surface): StitchTable {
   const { stitches, operations, ringStitches } = pattern;
   const count = stitches.length;
@@ -268,7 +275,7 @@ function describeStitches(pattern: Pattern, surface: Surface): StitchTable {
     surplus: new Float32Array(count),
     outside: new Float32Array(count),
     distance: new Float32Array(count),
-    place: new Float32Array(count),
+    place: placesOf(pattern, surface),
   };
   stitches.forEach((stitch, i) => {
     const { operation, parents, distance, turn, live, target, intended, approximated } = stitch;
@@ -283,8 +290,6 @@ function describeStitches(pattern: Pattern, surface: Surface): StitchTable {
     table.around[i] = operation === null ? ringStitches : operations[operation].live;
     table.surplus[i] = live - target;
     table.distance[i] = distance;
-    const { segment, at } = spotAt(surface, distance);
-    table.place[i] = segment + at;
     // The direction out of the drawn outline there, from two places close by.
     const row = rowAt(surface, distance).value;
     const angle = 2 * Math.PI * turn;

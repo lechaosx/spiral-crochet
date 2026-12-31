@@ -29,7 +29,9 @@ export function stepOf(
   { operation }: StitchTable,
 ): number | null {
   if (instruction.kind !== 'work') return null;
-  return placeOf(instruction.phrases, operation[stitch] - instruction.firstOperation).stepAt;
+  const index = operation[stitch] - instruction.firstOperation;
+  // Stitches that only a count found are behind the last step of the line.
+  return index < instruction.operations ? placeOf(instruction.phrases, index).stepAt : null;
 }
 
 /** A step of a line, the first time that it is worked. */

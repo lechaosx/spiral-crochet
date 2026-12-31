@@ -1,7 +1,7 @@
 import type { Generation } from './generate.ts';
 import type { RoundCount } from './measuring.ts';
 import { interpolate } from './numerics.ts';
-import type { Pattern, Start } from './pattern.ts';
+import type { Pattern, Start, WorkedOperation } from './pattern.ts';
 import type { Path } from './spiral.ts';
 
 /** Code of the entry that corrects the number of live stitches to what was counted. */
@@ -12,14 +12,14 @@ export type WorkedStep =
   /** The live stitches were counted, and there were this many. */
   | { readonly liveStitches: number };
 
-/** What has been worked of a pattern. Plain data, to be saved with the design it was worked from. */
+/** A pattern, or what has been worked of it. Plain data, to be saved with the design it is for. */
 export interface Worked {
   readonly start: Start;
   readonly ringStitches: number;
   readonly steps: readonly WorkedStep[];
   /**
-   * The way of the working edge along the shape, up to where it is. It holds as long as the finished
-   * part of the shape is not edited.
+   * The way of the working edge along the shape, up to where it is. It holds as long as the part of
+   * the shape that this covers is not edited.
    */
   readonly path: Path;
 }
@@ -41,6 +41,30 @@ export function edgeAfter({ operations, ringStitches }: Pattern, count: number) 
   return { consumed: firstParent + consumes, produced: firstChild + produces };
 }
 
+function stepsOf(operations: readonly WorkedOperation[]): WorkedStep[] {
+  const steps: WorkedStep[] = [];
+  let run = { code: '', times: 0 };
+  const endRun = () => {
+    if (run.times > 0) steps.push(run);
+    run = { code: '', times: 0 };
+  };
+  for (const { code, live } of operations) {
+    if (code !== run.code) endRun();
+    if (code === RECOUNT) steps.push({ liveStitches: live });
+    else run = { code, times: run.times + 1 };
+  }
+  endRun();
+  return steps;
+}
+
+/** Records a whole pattern, for `restore`. */
+export const recorded = ({ pattern, path }: Generated): Worked => ({
+  start: pattern.start,
+  ringStitches: pattern.ringStitches,
+  steps: stepsOf(pattern.operations),
+  path,
+});
+
 /**
  * Records that the first `operations` of a pattern are worked, and how many live stitches there are
  * if they were counted.
@@ -50,18 +74,7 @@ export function workedSoFar(
   operations: number,
   counted: number | null = null,
 ): Worked {
-  const steps: WorkedStep[] = [];
-  let run = { code: '', times: 0 };
-  const endRun = () => {
-    if (run.times > 0) steps.push(run);
-    run = { code: '', times: 0 };
-  };
-  for (const { code, live } of pattern.operations.slice(0, operations)) {
-    if (code !== run.code) endRun();
-    if (code === RECOUNT) steps.push({ liveStitches: live });
-    else run = { code, times: run.times + 1 };
-  }
-  endRun();
+  const steps = stepsOf(pattern.operations.slice(0, operations));
   const { consumed, produced } = edgeAfter(pattern, operations);
   if (counted !== null && counted !== produced - consumed) steps.push({ liveStitches: counted });
 

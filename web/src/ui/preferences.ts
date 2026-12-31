@@ -8,6 +8,8 @@ export interface Preferences {
   readonly measure: 'across' | 'around';
   readonly hasRounds: boolean;
   readonly isSnapping: boolean;
+  /** The most stitches of a kind that are one step while crocheting. */
+  readonly piece: '10' | '20' | '50';
   /** Null follows the system. */
   readonly theme: 'light' | 'dark' | null;
 }
@@ -18,6 +20,7 @@ const DEFAULTS: Preferences = {
   measure: 'around',
   hasRounds: false,
   isSnapping: true,
+  piece: '50',
   theme: null,
 };
 

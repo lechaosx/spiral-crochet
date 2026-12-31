@@ -45,7 +45,12 @@ export interface DrawingProps {
   readonly onSelect: (selection: Selection | null) => void;
   readonly onPreview: (shape: Shape | null) => void;
   readonly onCommit: (shape: Shape, joins?: string) => void;
+  /** Parts that are crocheted, or begun, and stay as they are. */
+  readonly begun: number;
 }
+
+/** Whether a point belongs to what is crocheted. */
+export const isPointLocked = (index: number, begun: number) => begun > 0 && index <= begun;
 
 interface SideDrawingProps extends DrawingProps {
   readonly seenFrom: SeenFrom;
@@ -71,7 +76,7 @@ const HOLD = { least: 12, most: 22 };
 /** The object from the side, as large as it will be, to change its shape by hand. */
 export function Drawing(props: SideDrawingProps) {
   const { shape, startsAt, selection, onSelect, onPreview, onCommit, seenFrom } = props;
-  const { findings, activeFinding, proposal } = props;
+  const { findings, activeFinding, proposal, begun } = props;
   const [{ unit, measure, isSnapping }, setPreferences] = usePreferences();
   const [snap, setSnap] = useState<Snap | null>(null);
   /** Where a click on the chosen side would add a point, from 0 to 1 along it. */
@@ -107,6 +112,8 @@ export function Drawing(props: SideDrawingProps) {
   const margins = { ...(isNarrow ? NARROW_MARGINS : MARGINS), bottom: isTouched ? 74 : 58 };
   const sheet = useSheet<Grip>(bounds, startsAt, margins, {
     placeOf: (grip) => {
+      // A side is dragged by both of its ends.
+      if (grip.kind !== 'handle' && isPointLocked(grip.index, begun)) return null;
       if (grip.kind === 'point') {
         const { r, z } = positions[grip.index];
         return { x: centreAt(grip.index) + r, z };
@@ -123,7 +130,11 @@ export function Drawing(props: SideDrawingProps) {
     },
     onTap: (grip, _, event) => {
       if (grip === null) onSelect(null);
-      if (grip?.kind === 'section' && isSelected(chosenBefore.current, 'section', grip.index)) {
+      if (
+        grip?.kind === 'section' &&
+        grip.index >= begun &&
+        isSelected(chosenBefore.current, 'section', grip.index)
+      ) {
         onCommit(addNode(shape, grip.index, nearestOn(grip.index, event)));
         onSelect({ kind: 'point', index: grip.index + 1 });
       }
@@ -228,6 +239,7 @@ export function Drawing(props: SideDrawingProps) {
     const isOnShape = event.target === root.current || event.target instanceof SVGElement;
     if (selection === null || !isOnShape) return;
     const { kind, index } = selection;
+    if (isPointLocked(index, begun)) return;
     if ((event.key === 'Delete' || event.key === 'Backspace') && kind === 'point') {
       if (!canRemoveNode(shape)) return;
       event.preventDefault();
@@ -262,8 +274,9 @@ export function Drawing(props: SideDrawingProps) {
     onSelect(chosen);
   };
 
-  const silhouetteOf = (drawn: Shape) => {
+  const silhouetteOf = (drawn: Shape, parts?: number) => {
     const extents = sketchOf(drawn)
+      .slice(0, parts)
       .flatMap(({ rows: own }, i) => (i === 0 ? own : own.slice(1)))
       .map((row) => ({ ...extentOf(row, drawn, side), z: row.z }));
     return `${linePath([
@@ -298,15 +311,17 @@ export function Drawing(props: SideDrawingProps) {
     );
   }
 
-  const handles = handlesOf(shape, selection).map(({ index, side: handleSide, from, to }) => {
-    const centre = centreAt(index);
-    return {
-      index,
-      side: handleSide,
-      from: at(centre + from.r, from.z),
-      to: at(centre + to.r, to.z),
-    };
-  });
+  const handles = handlesOf(shape, selection)
+    .filter(({ index, side: own }) => (own === 'in' ? index - 1 : index) >= begun)
+    .map(({ index, side: handleSide, from, to }) => {
+      const centre = centreAt(index);
+      return {
+        index,
+        side: handleSide,
+        from: at(centre + from.r, from.z),
+        to: at(centre + to.r, to.z),
+      };
+    });
   const places = nodes.map((_, index) => placeOf(index));
   /** Points and handles can be closer together than a finger is wide. */
   const nearestGrip = (event: React.PointerEvent): Grip => {
@@ -369,6 +384,7 @@ export function Drawing(props: SideDrawingProps) {
         y,
         isChosen: selection !== null && index === (chosenPoint ?? (chosenSide ?? 0) + 1),
         isEven: index > 0 && isEven(shape, index - 1),
+        isLocked: isPointLocked(index, begun),
         onChoose: () => onSelect({ kind: 'point', index }),
         onCommit: (mm, joins) => onCommit(resizeEven(shape, index, mm / MEASURES[measure]), joins),
       },
@@ -387,6 +403,7 @@ export function Drawing(props: SideDrawingProps) {
         y,
         isChosen: chosenSide === segment || chosenPoint === segment + 1,
         isWrong: tooShort.includes(segment),
+        isLocked: segment < begun,
         onChoose: () => onSelect({ kind: 'section', index: segment }),
         onCommit: (mm, joins) => onCommit(setFabricLength(shape, segment, mm), joins),
       },
@@ -414,6 +431,14 @@ export function Drawing(props: SideDrawingProps) {
         <title>Side of the object</title>
         <Grid view={view} size={size} startsAt={startsAt} />
         <path className="body" d={silhouetteOf(shape)} />
+        {begun > 0 && (
+          <>
+            <pattern id="crocheted" width="7" height="7" patternUnits="userSpaceOnUse">
+              <path d="M0 7 7 0" />
+            </pattern>
+            <path className="crocheted" d={silhouetteOf(shape, begun)} />
+          </>
+        )}
         {[...findings]
           .reverse()
           .map(
@@ -453,7 +478,7 @@ export function Drawing(props: SideDrawingProps) {
             </g>
           );
         })}
-        {chosenSide !== null && !sheet.isDragging && (
+        {chosenSide !== null && chosenSide >= begun && !sheet.isDragging && (
           <g className="adding">
             <Plus {...spotAt({ segment: chosenSide, at: adding })} />
           </g>
@@ -508,10 +533,10 @@ export function Drawing(props: SideDrawingProps) {
               // biome-ignore lint/a11y/useSemanticElements: buttons cannot be drawn in an SVG
               <g
                 key={index}
-                className={`point ${chosenPoint === index ? 'chosen' : ''} ${isUnmet ? 'unmet' : ''}`}
+                className={`point ${chosenPoint === index ? 'chosen' : ''} ${isUnmet ? 'unmet' : ''} ${isPointLocked(index, begun) ? 'locked' : ''}`}
                 role="button"
                 tabIndex={0}
-                aria-label={`${where}, ${around}, ${formatLength(positions[index].z, unit)} from the start${how}${isUnmet ? ', which does not hold now' : ''}`}
+                aria-label={`${where}, ${around}, ${formatLength(positions[index].z, unit)} from the start${how}${isUnmet ? ', which does not hold now' : ''}${isPointLocked(index, begun) ? ', crocheted already' : ''}`}
                 aria-pressed={chosenPoint === index}
                 data-testid={`point-${index + 1}`}
                 onPointerDown={(event) => hold(event, nearestGrip(event))}

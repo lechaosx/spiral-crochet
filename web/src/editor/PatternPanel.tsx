@@ -7,7 +7,7 @@ import { aboutMethod, aboutRounds, handednessOf, legendOf } from '../pattern/tex
 import { fileNameOf } from '../projects/file.ts';
 import { download } from '../ui/download.ts';
 import { usePreferences } from '../ui/preferences.ts';
-import { PatternLines } from './PatternLines.tsx';
+import { type Made, PatternLines } from './PatternLines.tsx';
 
 interface PatternPanelProps {
   readonly design: Design;
@@ -15,8 +15,10 @@ interface PatternPanelProps {
   /** `old` belongs to an earlier shape, because the present one has none. */
   readonly state: PatternState;
   readonly chosen: Chosen | null;
-  readonly onChoose: (chosen: Chosen | null) => void;
+  /** Null where none can be chosen. */
+  readonly onChoose: ((chosen: Chosen | null) => void) | null;
   readonly onWalk: (key: string) => void;
+  readonly made?: Made | null;
   /** Whether it is in view, which on a phone it may not be. */
   readonly isShown: boolean;
   /** The pattern as text, to keep or to print. */
@@ -25,6 +27,7 @@ interface PatternPanelProps {
 
 export function PatternPanel(props: PatternPanelProps) {
   const { design, pattern, state, chosen, onChoose, onWalk, isShown, sheet } = props;
+  const { made = null } = props;
   const [{ hasRounds }, setPreferences] = usePreferences();
   const [copying, setCopying] = useState<'done' | 'refused' | null>(null);
   const shown = useDeferredValue(pattern);
@@ -89,6 +92,7 @@ export function PatternPanel(props: PatternPanelProps) {
               chosen={state === 'old' ? null : chosen}
               onChoose={state === 'old' ? null : onChoose}
               onWalk={onWalk}
+              made={made}
               isShown={isShown}
             />
           </>

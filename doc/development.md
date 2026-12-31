@@ -1,7 +1,7 @@
 # Development
 
 - `core` turns a design document (shape, gauge and generation settings) into a complete stitch sequence, with the position of every stitch, written instructions, and an explanation of whatever the shape asks for that crochet cannot do. From measurements of real pieces it learns the gauge, predicts sizes with their uncertainty, suggests what to measure next, and plans the rest of a partly worked piece again.
-- `web` is the app. When you change the yarn, the hook or the stitch, it takes the gauge that is known for them or an estimate, and says which. It does not offer measurements and planning again yet.
+- `web` is the app. When you change the yarn, the hook or the stitch, it takes the gauge that is known for them or an estimate, and says which. An accepted pattern is stored in the project as its operations, with the way of the edge along the shape, and is shown from those, so a change of the generator does not change it. Learning from measurements is not in the app yet.
 
 ```text
 Magic ring: 5 HDC

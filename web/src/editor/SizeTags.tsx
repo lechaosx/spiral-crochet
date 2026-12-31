@@ -16,6 +16,8 @@ export interface SizeTag {
   readonly isWrong?: boolean;
   /** It stays like the one before it. */
   readonly isEven?: boolean;
+  /** It is that of something crocheted, and stays. */
+  readonly isLocked?: boolean;
   readonly onChoose: () => void;
   readonly onCommit: (mm: number, joins?: string) => void;
 }
@@ -74,6 +76,7 @@ export function SizeTags({ tags, unit, columns, height }: SizeTagsProps) {
   };
   const open = (tag: SizeTag) => {
     tag.onChoose();
+    if (tag.isLocked) return;
     setTyping({ key: tag.key, text: null, problem: null });
   };
 
@@ -86,7 +89,7 @@ export function SizeTags({ tags, unit, columns, height }: SizeTagsProps) {
   };
 
   return tags.map((tag, i) => {
-    const { key, label, mm, column, y, isChosen, isWrong, isEven } = tag;
+    const { key, label, mm, column, y, isChosen, isWrong, isEven, isLocked } = tag;
     const text = formatNumber(mm, unit);
     const place = {
       top: y - height / 2,
@@ -103,14 +106,16 @@ export function SizeTags({ tags, unit, columns, height }: SizeTagsProps) {
             else buttons.current.delete(key);
           }}
           type="button"
-          className={`tag in-${column} ${isChosen ? 'chosen' : ''} ${isWrong ? 'wrong' : ''}`}
+          className={`tag in-${column} ${isChosen ? 'chosen' : ''} ${isWrong ? 'wrong' : ''} ${isLocked ? 'locked' : ''}`}
           style={place}
           aria-label={`${label}, ${text} ${unit}`}
-          title={isEven ? 'As wide as where the part begins' : undefined}
+          title={
+            isLocked ? 'Crocheted already' : isEven ? 'As wide as where the part begins' : undefined
+          }
           onClick={() => open(tag)}
           onKeyDown={(event) => {
             const steps = { ArrowUp: 1, ArrowDown: -1 }[event.key];
-            if (steps === undefined) return;
+            if (steps === undefined || isLocked) return;
             event.preventDefault();
             event.stopPropagation();
             const next = stepLength(mm, unit, steps * (event.shiftKey ? 10 : 1));

@@ -125,3 +125,17 @@ describe.each(['vase', 'ball'])('from a stitch of the %s', (id) => {
     expect(back.reverse()).toEqual(shaping);
   });
 });
+
+it('stitches that were only found by counting belong to no step', () => {
+  const { content } = STARTING_SHAPES.find((shape) => shape.id === 'ball')!;
+  const { offer } = workOut(content);
+  const plans = [{ content, record: offer!.record, kept: null }];
+  const { pattern } = workOut({ ...content, work: { plans, made: 30, counted: 30 } });
+  const lines = linesOf(pattern!.sections);
+  const { stitches } = pattern!.object;
+  const steps = Array.from({ length: stitches.count }, (_, stitch) =>
+    stepOf(lines[lineOf(lines, { stitch })], stitch, stitches),
+  );
+  expect(steps.slice(stitches.count - 60)).not.toContain(null);
+  expect(steps.slice(20).filter((step) => step === null).length).toBeGreaterThan(0);
+});
