@@ -5,8 +5,11 @@ import {
   type DesignNode,
   directionsOf,
   type Join,
+  type JoinObstacle,
+  joinObstacle,
   LARGEST_BEND,
   type MeridianPoint,
+  type RowProfile,
   type SideCurve,
   sampleCurve,
 } from '@spiral-crochet/core';
@@ -265,31 +268,421 @@ export function moveHandle(shape: Shape, index: number, side: Side, to: Meridian
   });
 }
 
-export const setJoin = (shape: Shape, index: number, join: Join): Shape =>
-  withNode(join === 'corner' ? asDrawn(shape, index) : shape, index, (node) => ({
-    ...node,
-    join,
-  }));
+/** How often the line from the first to the last point crosses itself. */
+function crossingsOf(shape: Shape): number {
+  const places = sketchOf(shape).flatMap(({ rows }) => rows);
+  const isLeft = (a: RowProfile, b: RowProfile, c: RowProfile) =>
+    Math.sign((b.radius - a.radius) * (c.z - a.z) - (b.z - a.z) * (c.radius - a.radius));
+  let count = 0;
+  for (let i = 1; i < places.length; i++) {
+    const [a, b] = [places[i - 1], places[i]];
+    for (let k = i + 2; k < places.length; k++) {
+      const [c, d] = [places[k - 1], places[k]];
+      if (isLeft(a, b, c) * isLeft(a, b, d) < 0 && isLeft(c, d, a) * isLeft(c, d, b) < 0) count++;
+    }
+  }
+  return count;
+}
+
+/** The narrowest row of a side. */
+const narrowest = (shape: Shape, segment: number): number =>
+  Math.min(...sketchOf(shape)[segment].rows.map(({ radius }) => radius));
+
+/** Whether each side of a changed shape still has room: around the centre line and beside the others. */
+const hasRoom = (before: Shape, after: Shape): boolean =>
+  before.segments.every((_, segment) => {
+    const least = narrowest(before, segment);
+    // A curve that is drawn beyond the centre line already may stay there.
+    return narrowest(after, segment) >= (least > 0 ? least / 2 : least) - 1e-9;
+  }) && crossingsOf(after) <= crossingsOf(before);
+
+/**
+ * Joins the sides at a point in another way. A free side that would swing through the centre line or
+ * through another side for it has its handle there pulled in. Where that does not help, as an arc has no
+ * handles, nothing changes.
+ */
+export function setJoin(shape: Shape, index: number, join: Join): Shape {
+  const joined = (from: Shape) => withNode(from, index, (node) => ({ ...node, join }));
+  if (join === 'corner') return joined(asDrawn(shape, index));
+  const pulledIn = (share: number) =>
+    (['in', 'out'] as const).reduce((next, side) => {
+      const free = freeCurveAt(shape, index, side);
+      if (free === null) return next;
+      const { segment, curve } = free;
+      const angle = curve[side]?.angle ?? directionsOf(sketchOf(shape)[segment].curve)[side];
+      const end = handle(angle, share * reachOf(curve, side));
+      return withSegment(next, segment, { curve: { ...curve, [side]: end } });
+    }, shape);
+  for (let share = 1; share > 0.01; share /= 2) {
+    const made = joined(share === 1 ? shape : pulledIn(share));
+    if (hasRoom(shape, made)) return made;
+  }
+  return shape;
+}
+
+/** What keeps the sides at a point from being joined in a way, or null if nothing does. */
+export function whyNotJoined(
+  shape: Shape,
+  index: number,
+  join: Join,
+): JoinObstacle | { readonly kind: 'no-room' } | null {
+  const obstacle = joinObstacle({ shape }, index, join);
+  if (obstacle !== null || nodesOf(shape)[index].join === join) return obstacle;
+  return setJoin(shape, index, join) === shape ? { kind: 'no-room' } : null;
+}
 
 /** Makes a side free, with the curve that it has now. */
 function freed(shape: Shape, segment: number): SideCurve {
   if (shape.segments[segment].curve.kind === 'straight')
     return { kind: 'free', out: null, in: null };
-  return { kind: 'free', ...handlesWithin(sketchOf(shape)[segment].curve, 0, 1) };
+  const drawn = sketchOf(shape)[segment].curve;
+  const handles = handlesWithin(drawn, 0, 1);
+  return { kind: 'free', ...(drawn.length > 4 ? fitted(drawn, handles) : handles) };
 }
 
-export function setCurve(shape: Shape, segment: number, kind: SideCurve['kind']): Shape {
-  const before = shape.segments[segment].curve;
-  if (kind === before.kind) return shape;
-  const isInward = bulgeOf(shape, segment) === 'inward';
-  const curves: Record<SideCurve['kind'], () => SideCurve> = {
-    straight: () => ({ kind: 'straight' }),
-    round: () => ({ kind: 'round', bend: isInward ? -30 : 30 }),
-    oval: () => ({ kind: 'oval', bulges: isInward ? 'inward' : 'outward' }),
-    free: () => freed(shape, segment),
+/**
+ * Handles that come closest to a curve which has a curvature of its own at its ends, as two handles
+ * cannot draw that. They keep its directions, and only their lengths are sought.
+ */
+function fitted(curve: Curve, start: { readonly out: Handle; readonly in: Handle }) {
+  const placesOn = (one: Curve) =>
+    Array.from({ length: 25 }, (_, i): MeridianPoint => sampleCurve(one, i / 24));
+  const [from, to] = [curve[0], curve[curve.length - 1]];
+  const wanted = placesOn(curve);
+  const offOf = (reaches: readonly number[]) => {
+    const [out, arriving] = [start.out, start.in].map(({ angle }, i) => {
+      const radians = (angle * TURN) / 360;
+      const extent = reaches[i] * distanceOf(from, to);
+      return { r: extent * Math.sin(radians), z: extent * Math.cos(radians) };
+    });
+    const made = placesOn([
+      from,
+      { r: from.r + out.r, z: from.z + out.z },
+      { r: to.r - arriving.r, z: to.z - arriving.z },
+      to,
+    ]);
+    return Math.max(distanceToLine(wanted, made), distanceToLine(made, wanted));
   };
-  return reshaped(asDrawn(shape, segment, segment + 1), segment, curves[kind]());
+  let best = [start.out.reach, start.in.reach];
+  let off = offOf(best);
+  for (let step = 0.2; step > 0.002; ) {
+    const tries = [-step, 0, step].flatMap((a) =>
+      [-step, 0, step].map((b) => [a, b].map((by, i) => handle(0, best[i] + by).reach)),
+    );
+    const offs = tries.map(offOf);
+    const least = Math.min(...offs);
+    if (least < off) {
+      best = tries[offs.indexOf(least)];
+      off = least;
+    } else step /= 2;
+  }
+  return { out: handle(start.out.angle, best[0]), in: handle(start.in.angle, best[1]) };
 }
+
+/** Less than this, in mm, comes from calculating alone. */
+const UNMOVED = 0.01;
+
+/** How far a side is from where another shape has it, both seen from where it begins. */
+function sideMove(before: Shape, after: Shape, segment: number): number {
+  const [from, to] = [before, after].map((shape) => {
+    const { rows } = sketchOf(shape)[segment];
+    return rows.map(({ radius, z }) => ({ r: radius, z: z - rows[0].z }));
+  });
+  return Math.max(distanceToLine(from, to), distanceToLine(to, from));
+}
+
+/** Which sides take their directions from which: each kind follows those before it. */
+const LEADING: readonly SideCurve['kind'][] = ['straight', 'round', 'oval', 'free'];
+
+/**
+ * Makes ways to tell sides to stay as they are drawn. What a side is changes only if it does not stay so
+ * otherwise, as an oval that has turned. Of the one that is `exchanged` the height alone stays. `off` is
+ * by how many mm they are still off, if any.
+ */
+function keeperOf(before: Shape, kept: readonly number[], exchanged: number | null = null) {
+  const waysOf = (side: number): readonly ((shape: Shape) => Shape)[] => {
+    const { curve } = before.segments[side];
+    const as = (change: Partial<Shape['segments'][number]>) => (shape: Shape) =>
+      withSegment(shape, side, change);
+    const height = as({ placement: { kind: 'rise', mm: riseOf(before, side) } });
+    if (side === exchanged || curve.kind === 'straight') return [height];
+    const free = as({ curve: freed(before, side) });
+    // A free side follows also where the one before could not, and has no curvature of its own.
+    const loosen = (shape: Shape) =>
+      [side, side + 1].reduce((next, node) => {
+        if (node === 0 || node === lastNode(before)) return next;
+        const isCorner = sketchOf(before)[node - 1].join === 'corner';
+        return withNode(next, node, (one) => ({
+          ...one,
+          join: isCorner || one.join === 'corner' ? 'corner' : 'smooth',
+        }));
+      }, shape);
+    if (curve.kind === 'free') return [height, free, loosen];
+    if (curve.kind === 'oval') return [free, height, loosen];
+    const own = as({ curve: { ...curve, bend: bendOf(sketchOf(before)[side].curve) } });
+    return [own, free, height, loosen];
+  };
+  const rankOf = (side: number) => LEADING.indexOf(before.segments[side].curve.kind);
+  const sides = kept
+    .map((side) => ({ side, ways: waysOf(side), rank: rankOf(side) }))
+    .toSorted((a, b) => a.rank - b.rank);
+  const offOf = (shape: Shape, side: number) =>
+    side === exchanged
+      ? Math.abs(riseOf(shape, side) - riseOf(before, side))
+      : sideMove(before, shape, side);
+
+  return (after: Shape): { readonly shape: Shape; readonly off: number } => {
+    let shape = after;
+    const left = sides.map(({ side, ways }) => ({ side, ways: [...ways] }));
+    for (;;) {
+      const next = left.find(({ side, ways }) => ways.length > 0 && offOf(shape, side) > UNMOVED);
+      const way = next?.ways.shift();
+      if (next === undefined || way === undefined) break;
+      shape = way(shape);
+    }
+    const off = Math.max(...sides.map(({ side }) => offOf(shape, side)));
+    return { shape, off: off > UNMOVED ? off : 0 };
+  };
+}
+
+/** Less of a bend than this would hardly show, in degrees. */
+export const SMALLEST_BEND = 2;
+
+/** Directions that differ by less than this many degrees are one. */
+const SAME_DIRECTION = 0.02;
+
+/** The bend of an arc that stands out by some mm from the line between its ends. */
+const bendFor = (mm: number, chord: number): number => (2 * Math.atan2(2 * mm, chord) * 360) / TURN;
+
+/** How far a nearly straight side has to stand out, in mm, to be seen to be an arc. */
+const LEAST_BULGE = 3;
+/** A short one stands out less, as it bends by no more than this many degrees for it. */
+const SHORT_BEND = 30;
+/** A side that bends by this many degrees is no longer nearly straight. */
+const CLEARLY_BENT = 5;
+
+/** The curves of a kind that come close to how a side is drawn, or run on into the ones beside it. */
+function curvesLike(shape: Shape, segment: number, kind: SideCurve['kind']): readonly SideCurve[] {
+  if (kind === 'straight') return [{ kind }];
+  if (kind === 'free') return [freed(shape, segment)];
+  if (kind === 'oval')
+    return [
+      { kind, bulges: 'outward' },
+      { kind, bulges: 'inward' },
+    ];
+  const { curve, rows } = sketchOf(shape)[segment];
+  const [start, end] = [curve[0], curve[curve.length - 1]];
+  const [chord, direction] = [distanceOf(start, end), directionOf(start, end)];
+  const aside = rows.map(({ radius, z }) => {
+    const radians = (direction * TURN) / 360;
+    return (radius - start.r) * Math.cos(radians) - (z - start.z) * Math.sin(radians);
+  });
+  const closest = bendFor(Math.max(0, ...aside) + Math.min(0, ...aside), chord);
+  const least = Math.max(SMALLEST_BEND, Math.min(SHORT_BEND, bendFor(LEAST_BULGE, chord)));
+  const isBent = Math.abs(closest) >= Math.min(CLEARLY_BENT, least);
+  const { out, in: arriving } = directionsOf(curve);
+  const onward = [out - direction, direction - arriving].map(normalAngle);
+  return [...(isBent ? [closest, ...onward] : []), least, -least]
+    .filter((bend) => Math.abs(bend) >= SMALLEST_BEND && Math.abs(bend) <= LARGEST_BEND)
+    .map((bend) => ({ kind, bend }));
+}
+
+/** For one corner less a side may be this much further off, as a share of its length and in mm. */
+const WORTH_OF_SMOOTH = { share: 0.05, most: 3 };
+/** The same for each degree less that it turns at the corners. It decides between bulging in and out. */
+const WORTH_OF_DEGREE = 0.01;
+
+/**
+ * Draws a side as another kind of curve, as close to how it was as that kind comes. Nothing changes where
+ * `whyNotCurved` has a reason.
+ */
+export const setCurve = (shape: Shape, segment: number, kind: SideCurve['kind']): Shape =>
+  kind === shape.segments[segment].curve.kind
+    ? shape
+    : exchanged(shape, segment, curvesLike(shape, segment, kind));
+
+/** The curve of an arc or an oval that bulges to the other side. */
+function turnedCurve(shape: Shape, segment: number): SideCurve | null {
+  const { curve } = shape.segments[segment];
+  if (curve.kind === 'round') return { ...curve, bend: -bendOf(sketchOf(shape)[segment].curve) };
+  if (curve.kind !== 'oval') return null;
+  return { ...curve, bulges: curve.bulges === 'inward' ? 'outward' : 'inward' };
+}
+
+/** Lets an arc or an oval bulge to the other side, unless `whyNotTurned` has a reason. */
+export function turnOver(shape: Shape, segment: number): Shape {
+  const curve = turnedCurve(shape, segment);
+  return curve === null ? shape : exchanged(shape, segment, [curve]);
+}
+
+/** Whether a side can be another kind of curve without running through the centre line or another side. */
+export const hasRoomFor = (shape: Shape, segment: number, kind: SideCurve['kind']): boolean =>
+  kind === shape.segments[segment].curve.kind ||
+  !exchanges(shape, segment, curvesLike(shape, segment, kind)).next().done;
+
+/** Whether an arc or an oval has as much room on its other side. */
+export function hasRoomToTurn(shape: Shape, segment: number): boolean {
+  const curve = turnedCurve(shape, segment);
+  return curve === null || !exchanges(shape, segment, [curve]).next().done;
+}
+
+/**
+ * Gives a side the one of some curves that comes closest to how it is drawn. The others stay as they are
+ * drawn. Where the side cannot run on smoothly into one of those, there is a corner.
+ */
+function exchanged(shape: Shape, segment: number, curves: readonly SideCurve[]): Shape {
+  const nodes = [segment, segment + 1].filter((node) => node > 0 && node < lastNode(shape));
+  let best = { shape, off: Number.POSITIVE_INFINITY, cost: Number.POSITIVE_INFINITY };
+  for (const { shape: made, off, price } of exchanges(shape, segment, curves)) {
+    if (best.off === 0 && price > best.cost) break;
+    const degrees = nodes.reduce((sum, node) => sum + turnAt(made, node), 0);
+    const cost = sideMove(shape, made, segment) + price + WORTH_OF_DEGREE * degrees;
+    if (off !== best.off ? off < best.off : cost < best.cost - UNMOVED) {
+      best = { shape: made, off, cost };
+    }
+  }
+  return nodes.reduce(
+    (next, node) => withSmoothAt(shape, next, node),
+    withJoinsOf(shape, best.shape),
+  );
+}
+
+/** The ways to give a side one of some curves that has room, by what the joins that are lost for it cost. */
+function* exchanges(shape: Shape, segment: number, curves: readonly SideCurve[]) {
+  const nodes = [segment, segment + 1];
+  const isInner = (node: number) => node > 0 && node < lastNode(shape);
+  /** The join at an end, and what is left of it where that cannot be kept. */
+  const [atStart, atEnd] = nodes.map((node): readonly Join[] => {
+    const all: readonly Join[] = ['extra-smooth', 'smooth', 'corner'];
+    const { join } = nodesOf(shape)[node];
+    return isInner(node) ? all.slice(all.indexOf(join)) : [join];
+  });
+  const [start, end] = nodes.map((node) => positionsOf(shape)[node]);
+  const length = distanceOf(start, end);
+  const { share, most } = WORTH_OF_SMOOTH;
+  /** What it costs to lose one degree of smoothness. A join that waits to hold again is worth any curve. */
+  const [priceAtStart, priceAtEnd] = nodes.map((node) => {
+    const isWaiting = isInner(node) && sketchOf(shape)[node - 1].join !== nodesOf(shape)[node].join;
+    return isWaiting ? length : Math.min(most, share * length);
+  });
+  const joins = atStart
+    .flatMap((first, i) =>
+      atEnd.map((second, k) => ({
+        joins: [first, second],
+        price: i * priceAtStart + k * priceAtEnd,
+      })),
+    )
+    .toSorted((a, b) => a.price - b.price);
+  const drawn = asDrawn(shape, ...nodes);
+  const keepOthers = keeperOf(shape, [...shape.segments.keys()], segment);
+
+  const least = Math.min(0, narrowest(shape, segment)) - 1e-9;
+  const crossings = crossingsOf(shape);
+
+  for (const { joins: wanted, price } of joins) {
+    const joined = nodes.reduce(
+      (next, node, i) => withNode(next, node, (one) => ({ ...one, join: wanted[i] })),
+      drawn,
+    );
+    for (const curve of curves) {
+      const { shape: made, off } = keepOthers(reshaped(joined, segment, curve));
+      const sketch = sketchOf(made);
+      const isJoined = nodes.every(
+        (node, i) => !isInner(node) || sketch[node - 1].join === wanted[i],
+      );
+      // An arc that follows the side beside it can bend another way than it was to.
+      const isAsked =
+        curve.kind !== 'round' ||
+        Math.abs(bendOf(sketch[segment].curve) - curve.bend) < SAME_DIRECTION;
+      if (!isJoined || !isAsked) continue;
+      const hasRoom = narrowest(made, segment) >= least && crossingsOf(made) <= crossings;
+      if (hasRoom) yield { shape: made, off, price };
+    }
+  }
+}
+
+/** Whether the first parts of two shapes look the same, with all that is spread along them. */
+function isDrawnAlike(a: Shape, b: Shape, count: number): boolean {
+  const [before, after] = [a, b].map((shape) => sketchOf(shape).slice(0, count));
+  return before.every(({ rows }, segment) => {
+    const others = after[segment]?.rows;
+    if (others === undefined || sideMove(a, b, segment) > HARDLY_SEEN) return false;
+    return [0, 0.25, 0.5, 0.75, 1].every((share) => {
+      const [one, other] = [rows, others].map((all) => all[Math.round(share * (all.length - 1))]);
+      const isNear = (key: keyof RowProfile, by: number) => Math.abs(one[key] - other[key]) <= by;
+      const isShaped = (['aspect', 'squareness', 'lobeDepth', 'twist', 'fullness'] as const).every(
+        (key) => isNear(key, 0.02),
+      );
+      const isAtEnd = share % 1 === 0;
+      const isPlaced = (['radius', 'z'] as const).every((key) => !isAtEnd || isNear(key, UNMOVED));
+      return isShaped && isPlaced && isNear('x', HARDLY_SEEN) && isNear('y', HARDLY_SEEN);
+    });
+  });
+}
+
+/**
+ * A shape with its first parts drawn as in another one, whatever an edit of the rest has done to them. A
+ * free side after them takes on their direction. Any other that no longer meets them smoothly meets them
+ * at a corner. Null if they cannot stay, as extra fabric or an outline eases over the point behind them.
+ */
+export function withPartsOf(from: Shape, shape: Shape, count: number): Shape | null {
+  const isKept = (one: Shape) => one.lobes === from.lobes && isDrawnAlike(from, one, count);
+  if (count === 0 || isKept(shape)) return shape;
+  const keep = keeperOf(from, [...from.segments.keys()].slice(0, count));
+  const drawn = asDrawn(shape, count);
+  const parted: Shape = {
+    ...drawn,
+    tip: from.tip,
+    lobes: from.lobes,
+    segments: drawn.segments.map((segment, i) =>
+      i < count ? { ...from.segments[i], name: segment.name } : segment,
+    ),
+  };
+  const next = shape.segments[count]?.curve;
+  const { angle } = handle(directionsOf(sketchOf(from)[count - 1].curve).in, 1);
+  const directed =
+    next?.kind === 'free'
+      ? withSegment(parted, count, {
+          curve: { ...next, out: { angle, reach: reachOf(next, 'out') } },
+        })
+      : parted;
+  const { join } = nodesOf(shape)[count];
+  const all: readonly Join[] = ['extra-smooth', 'smooth', 'corner'];
+  for (const wanted of all.slice(all.indexOf(join))) {
+    const start = wanted === 'corner' ? parted : directed;
+    const made = keep(withNode(start, count, (node) => ({ ...node, join: wanted }))).shape;
+    if (isKept(made) && (wanted === 'corner' || hasRoom(shape, made))) return made;
+  }
+  return null;
+}
+
+/** By how many degrees the side turns at an inner node. */
+function turnAt(shape: Shape, node: number): number {
+  const [arriving, leaving] = sketchOf(shape).slice(node - 1);
+  return Math.abs(normalAngle(directionsOf(leaving.curve).out - directionsOf(arriving.curve).in));
+}
+
+/** Joins two sides smoothly that come to run on into each other, and did not in another shape. */
+function withSmoothAt(before: Shape, shape: Shape, node: number): Shape {
+  if (sketchOf(shape)[node - 1].join !== 'corner') return shape;
+  if (turnAt(shape, node) > SAME_DIRECTION || turnAt(before, node) <= SAME_DIRECTION) return shape;
+  const smooth = withNode(shape, node, (one) => ({ ...one, join: 'smooth' }));
+  const isAlike = shape.segments.every((_, side) => sideMove(shape, smooth, side) <= UNMOVED);
+  return isAlike && sketchOf(smooth)[node - 1].join === 'smooth' ? smooth : shape;
+}
+
+/** Asks for the joins of another shape again wherever that changes nothing yet, so that they can return. */
+const withJoinsOf = (from: Shape, shape: Shape): Shape =>
+  nodesOf(from).reduce((next, { join }, index) => {
+    if (nodesOf(next)[index].join === join) return next;
+    const asked = withNode(next, index, (node) => ({ ...node, join }));
+    const isAlike = shape.segments.every(
+      (_, segment) =>
+        sketchOf(asked)[segment].join === sketchOf(next)[segment].join &&
+        sideMove(next, asked, segment) <= UNMOVED,
+    );
+    return isAlike ? asked : next;
+  }, shape);
 
 /** Gives a side another curve between the same places. A fixed fabric length becomes the new one. */
 export function reshaped(shape: Shape, segment: number, curve: SideCurve): Shape {
@@ -358,12 +751,9 @@ function splitCurve(
   return { at: middle, curves: [part(0, t), part(t, 1)], join: 'smooth' };
 }
 
-/** The furthest that a row of one shape is from the side of another, in mm. */
-function distanceBetween(from: Shape, to: Shape): number {
-  const [places, others] = [from, to].map((shape) =>
-    sketchOf(shape).flatMap(({ rows }) => rows.map(({ radius, z }) => ({ r: radius, z }))),
-  );
-  const toLine = (place: MeridianPoint, a: MeridianPoint, b: MeridianPoint) => {
+/** The furthest that one of some places is from a line, in mm. */
+function distanceToLine(places: readonly MeridianPoint[], line: readonly MeridianPoint[]): number {
+  const toPiece = (place: MeridianPoint, a: MeridianPoint, b: MeridianPoint) => {
     const [dr, dz] = [b.r - a.r, b.z - a.z];
     const along = ((place.r - a.r) * dr + (place.z - a.z) * dz) / (dr ** 2 + dz ** 2 || 1);
     const t = Math.min(1, Math.max(0, along));
@@ -371,9 +761,17 @@ function distanceBetween(from: Shape, to: Shape): number {
   };
   return Math.max(
     ...places.map((place) =>
-      Math.min(...others.slice(1).map((other, i) => toLine(place, others[i], other))),
+      Math.min(...line.slice(1).map((other, i) => toPiece(place, line[i], other))),
     ),
   );
+}
+
+/** The furthest that a row of one shape is from the side of another, in mm. */
+function distanceBetween(from: Shape, to: Shape): number {
+  const [places, line] = [from, to].map((shape) =>
+    sketchOf(shape).flatMap(({ rows }) => rows.map(({ radius, z }) => ({ r: radius, z }))),
+  );
+  return distanceToLine(places, line);
 }
 
 /** A shape that moves by less than this, in mm, looks the same. */

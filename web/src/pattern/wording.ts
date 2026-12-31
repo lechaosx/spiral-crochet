@@ -1,5 +1,5 @@
-import { type Design, type Diagnostic, joinObstacle, partNames } from '@spiral-crochet/core';
-import { drawnHandle, isSmooth, sizeOf, spaceNodes } from '../shape/edits.ts';
+import { type Design, type Diagnostic, partNames } from '@spiral-crochet/core';
+import { drawnHandle, isSmooth, sizeOf, spaceNodes, whyNotJoined } from '../shape/edits.ts';
 import { nodesOf, type Shape, sketchOf } from '../shape/nodes.ts';
 import { isRoundOutline } from '../shape/view.ts';
 import { formatLength, roundUp, type Unit } from '../units.ts';
@@ -252,7 +252,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
         title: 'The edge will be soft',
         what: `The fabric turns by ${Math.round(diagnostic.degrees)}° at ${nameNode(shape, diagnostic.node)}. Crochet rounds such an edge off a little.`,
         help:
-          joinObstacle({ shape }, diagnostic.node, 'smooth') === null
+          whyNotJoined(shape, diagnostic.node, 'smooth') === null
             ? 'If you want no edge at all, make the join there smooth.'
             : 'If you want no edge at all, make a side beside it free, and the join there smooth.',
       };
@@ -398,7 +398,11 @@ function explainRefusal(
       return {
         title: 'The side crosses the centre line',
         what: `${names[diagnostic.segment]} would be narrower than nothing.`,
-        help: 'Pull the square handles of its side away from the centre line, or make the side straight.',
+        help: `${
+          shape.segments[diagnostic.segment].curve.kind === 'free'
+            ? 'Pull the square handles of its side away from the centre line'
+            : 'Let its side bulge the other way'
+        }, or make the side straight.`,
       };
     case 'vanishing-segment':
       return {

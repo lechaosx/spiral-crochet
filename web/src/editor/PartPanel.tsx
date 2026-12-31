@@ -1,9 +1,9 @@
 import {
   type Join,
   type JoinObstacle,
-  joinObstacle,
   LARGEST_BEND,
   partNames,
+  type SideCurve,
 } from '@spiral-crochet/core';
 import { Lock, Scissors, Trash2 } from 'lucide-react';
 import { useDeferredValue, useMemo } from 'react';
@@ -17,6 +17,8 @@ import {
   canBeOval,
   canRemoveNode,
   fabricOf,
+  hasRoomFor,
+  hasRoomToTurn,
   isEven,
   letGo,
   makeEven,
@@ -25,10 +27,13 @@ import {
   reshaped,
   resizeEven,
   riseOf,
+  SMALLEST_BEND,
   setCurve,
   setJoin,
   sizeOf,
   spaceNodes,
+  turnOver,
+  whyNotJoined,
 } from '../shape/edits.ts';
 import { nodesOf, type Placement, type Shape, sketchOf } from '../shape/nodes.ts';
 import { rowAt } from '../shape/outline.ts';
@@ -37,7 +42,7 @@ import { Choice, LengthField, NameField, NumberField } from '../ui/fields.tsx';
 import { usePreferences } from '../ui/preferences.ts';
 import { formatLength } from '../units.ts';
 import { PointDetails } from './PointDetails.tsx';
-import { Picture, SideChoice } from './SideChoice.tsx';
+import { Picture, SIDES, SideChoice } from './SideChoice.tsx';
 import type { Topic } from './selection.ts';
 
 export interface PanelProps {
@@ -52,6 +57,10 @@ export interface PanelProps {
 }
 
 interface PartPanelProps extends PanelProps {
+  /** The shape without a drag that is still going on, for what takes long to find out. */
+  readonly settled: Shape;
+  /** A shape in which what is begun stays as it is drawn. Null if it cannot. */
+  readonly keepBegun: (shape: Shape) => Shape | null;
   readonly part: number;
   /** Which of the two things that belong to a part is chosen in the drawing. */
   readonly chosen: 'side' | 'end';
@@ -113,6 +122,20 @@ export function PartPanel(props: PartPanelProps) {
           <span className="visually-hidden">Remove</span>
         </button>
       </div>
+      <Choice
+        label="What is chosen of it"
+        isLabelHidden
+        value={chosen}
+        options={[
+          { value: 'side', label: 'Its side' },
+          { value: 'end', label: 'Point at its end' },
+        ]}
+        onChange={(value) =>
+          onTopic(
+            value === 'side' ? { kind: 'section', index: part } : { kind: 'point', index: end },
+          )
+        }
+      />
       <fieldset className="lockable" disabled={isLocked}>
         <section className={chosen === 'end' ? 'chosen' : undefined}>
           <h3>At its end</h3>
@@ -132,7 +155,7 @@ export function PartPanel(props: PartPanelProps) {
             </span>
           </label>
         </section>
-        <section>
+        <section className={chosen === 'side' ? 'chosen' : undefined}>
           <h3>Length</h3>
           <div className="pair">
             <LengthField
@@ -161,7 +184,7 @@ export function PartPanel(props: PartPanelProps) {
         </section>
         <WhatComesOut {...props} />
         <section className={chosen === 'side' ? 'chosen' : undefined}>
-          <SideFields {...{ shape, part, onCommit: commit, onPreview: props.onPreview }} />
+          <SideFields {...props} onCommit={commit} />
         </section>
         <section className={chosen === 'end' ? 'chosen' : undefined}>
           <JoinField shape={shape} index={end} next={names[end] ?? null} onCommit={commit} />
@@ -284,21 +307,53 @@ function WhatComesOut({ shape, part, around, isBusy, stitchWidth, begun }: PartP
   );
 }
 
-/** Less of a bend than this would hardly show, in degrees. */
-const SMALLEST_BEND = 2;
+type SideFieldsProps = Pick<
+  PartPanelProps,
+  'shape' | 'settled' | 'part' | 'begun' | 'keepBegun' | 'onCommit'
+>;
 
-interface SideFieldsProps extends Pick<PanelProps, 'shape' | 'onCommit'> {
-  readonly part: number;
+const BLOCKED: Record<'no-room' | 'begun', (begun: string) => string> = {
+  'no-room': () => 'would run into the centre line or through another side',
+  begun: (name) => `would change ${name}, which is crocheted`,
+};
+
+/** What keeps a side from being each kind of curve, and from bulging the other way. */
+function useCurveObstacles({ settled, part, begun, keepBegun }: SideFieldsProps) {
+  const shape = useDeferredValue(settled);
+  return useMemo(() => {
+    if (part < begun || part >= shape.segments.length) return { kinds: [], turn: null };
+    const obstacleOf = (hasRoom: boolean, made: () => Shape) =>
+      hasRoom ? (begun > 0 && keepBegun(made()) === null ? 'begun' : null) : 'no-room';
+    const kinds = (Object.keys(SIDES) as SideCurve['kind'][]).flatMap((kind) => {
+      if (kind === 'oval' && !canBeOval(shape, part)) return [];
+      const made = () => setCurve(shape, part, kind);
+      const obstacle = obstacleOf(hasRoomFor(shape, part, kind), made);
+      return obstacle === null ? [] : [{ kind, obstacle } as const];
+    });
+    const turn = obstacleOf(hasRoomToTurn(shape, part), () => turnOver(shape, part));
+    return { kinds, turn } as const;
+  }, [shape, part, begun, keepBegun]);
 }
 
-function SideFields({ shape, part, onCommit }: SideFieldsProps & Pick<PanelProps, 'onPreview'>) {
+function SideFields(props: SideFieldsProps) {
+  const { shape, part, begun, onCommit } = props;
   const { curve } = shape.segments[part];
   const bulges = bulgeOf(shape, part);
   const arc = arcOf(shape, part);
   const isOwn = arc?.isOwn === true;
   const isOvalClosed = curve.kind !== 'oval' && !canBeOval(shape, part);
   const canTurn = curve.kind === 'oval' || isOwn;
+  const canBulge = (to: 'outward' | 'inward') => to === bulges || turn === null;
+  const { kinds, turn } = useCurveObstacles(props);
   const about = () => {
+    const [lastBegun] = partNames(shape).slice(begun - 1);
+    const reasons = kinds
+      .filter(({ kind }) => kind !== curve.kind)
+      .map(({ kind, obstacle }) => `${SIDES[kind].label} ${BLOCKED[obstacle](lastBegun)}.`);
+    if (canTurn && turn !== null) {
+      reasons.push(`Bulging the other way, it ${BLOCKED[turn](lastBegun)}.`);
+    }
+    if (reasons.length > 0) return reasons.join(' ');
     if (curve.kind === 'free') return 'Pull its square handles to bend it.';
     if (arc !== null && !isOwn) return 'Its bend follows from the side that it runs on from.';
     if (isOvalClosed) return 'Oval needs two ends that differ in height and in size.';
@@ -309,7 +364,7 @@ function SideFields({ shape, part, onCommit }: SideFieldsProps & Pick<PanelProps
       <SideChoice
         label="Side"
         value={curve.kind}
-        isOvalClosed={isOvalClosed}
+        closed={[...kinds.map(({ kind }) => kind), ...(isOvalClosed ? (['oval'] as const) : [])]}
         onChange={(kind) => onCommit(setCurve(shape, part, kind))}
         hint={about()}
       />
@@ -318,18 +373,10 @@ function SideFields({ shape, part, onCommit }: SideFieldsProps & Pick<PanelProps
           label="Bulges"
           value={canTurn ? bulges : null}
           options={[
-            { value: 'outward', label: 'Out', isDisabled: !canTurn },
-            { value: 'inward', label: 'In', isDisabled: !canTurn },
+            { value: 'outward', label: 'Out', isDisabled: !canTurn || !canBulge('outward') },
+            { value: 'inward', label: 'In', isDisabled: !canTurn || !canBulge('inward') },
           ]}
-          onChange={(value) =>
-            onCommit(
-              reshaped(
-                shape,
-                part,
-                arc ? { kind: 'round', bend: -arc.bend } : { kind: 'oval', bulges: value },
-              ),
-            )
-          }
+          onChange={() => onCommit(turnOver(shape, part))}
         />
         <NumberField
           label="Bend at each end"
@@ -360,7 +407,7 @@ const JOINS: Record<Join, { readonly label: string; readonly path: string }> = {
 };
 
 /** Why the sides beside a point cannot be joined in a way. */
-function explainObstacle(obstacle: JoinObstacle, shape: Shape): string {
+function explainObstacle(obstacle: JoinObstacle | { kind: 'no-room' }, shape: Shape): string {
   switch (obstacle.kind) {
     case 'not-in-line':
       return 'two straight sides meet at an angle';
@@ -370,6 +417,8 @@ function explainObstacle(obstacle: JoinObstacle, shape: Shape): string {
       return `the round side already follows the one at ${nameNode(shape, obstacle.node)}`;
     case 'too-far-to-turn':
       return 'the round or oval side would have to bend too far';
+    case 'no-room':
+      return 'a side would run into the centre line or through another';
     case 'length-is-fixed':
       return `the fabric of ${partNames(shape)[obstacle.segment]} is too short for it`;
   }
@@ -387,8 +436,7 @@ function JoinField({ shape, index, next, onCommit }: JoinFieldProps) {
   const settled = useDeferredValue(shape);
   const obstacles = useMemo(() => {
     const isInner = index > 0 && index < settled.segments.length;
-    const find = (wanted: Join) =>
-      isInner ? joinObstacle({ shape: settled }, index, wanted) : null;
+    const find = (wanted: Join) => (isInner ? whyNotJoined(settled, index, wanted) : null);
     return { smooth: find('smooth'), 'extra-smooth': find('extra-smooth') };
   }, [settled, index]);
   const drawn = next === null ? null : sketchOf(shape)[index - 1].join;

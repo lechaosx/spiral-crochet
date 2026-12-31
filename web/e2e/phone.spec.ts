@@ -43,6 +43,59 @@ test('a shape is dragged by touch and its pattern read on a phone', async ({ pag
   expect(await patternLines(page)).toContain('Magic ring');
 });
 
+test('a drag that would change what is crocheted leaves a word, clear of the drawing', async ({
+  page,
+}) => {
+  await startWith(page, 'Mushroom hat');
+  const fabric = 'More stitches than lie flat';
+  await page.getByRole('button', { name: /^Crown, / }).click();
+  await page.locator('summary', { hasText: 'Extra fabric' }).click();
+  await type(page, fabric, '50');
+  await page.getByRole('button', { name: /^Cylinder, / }).click();
+  await type(page, fabric, '100');
+  await startCrocheting(page);
+  await page.getByRole('button', { name: 'Pattern', exact: true }).tap();
+  const crown = page.locator('.lines [role="group"]').filter({ hasText: 'Crown' });
+  await crown.getByRole('option').nth(3).click();
+  await page.getByRole('button', { name: 'I am here' }).click();
+  await goTo(page, 'Shape');
+  await choosePoint(page, 5);
+  const touch = await fingers(page);
+  const at = await pointAt(page, 5);
+  await touch('touchStart', [at]);
+  for (const x of [10, 20, 30]) await touch('touchMove', [{ x: at.x + x, y: at.y }]);
+  const refusal = page.getByText('That would change Crown, which is crocheted');
+  await expect(refusal).toBeVisible();
+  await touch('touchEnd', []);
+  await settled(page);
+  await expect(refusal).toBeVisible();
+  expect((await refusal.boundingBox())?.height).toBeLessThan(60);
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(refusal).toHaveCount(0);
+});
+
+test('a short side is dragged by touch once it is chosen, and its points are still within reach', async ({
+  page,
+}) => {
+  await startWith(page, 'Mushroom hat');
+  await draw(page);
+  await page.getByTestId('side-4').focus();
+  const touch = await fingers(page);
+  const ends = () => Promise.all([4, 5].map((point) => pointAt(page, point)));
+  const before = await ends();
+  const [, at] = before;
+  await touch('touchStart', [at]);
+  for (const x of [8, 16, 24]) await touch('touchMove', [{ x: at.x + x, y: at.y }]);
+  await touch('touchEnd', []);
+  const after = await ends();
+  for (const i of [0, 1]) expect(after[i].x - before[i].x).toBeCloseTo(24, 0);
+  await expect(page.getByTestId('side-4')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.touchscreen.tap(after[1].x, after[1].y + 6);
+  await expect(page.getByTestId('point-5')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('side-4')).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('fingers beside the points move and zoom the sheet and leave the shape alone', async ({
   page,
 }) => {

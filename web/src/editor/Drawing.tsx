@@ -81,6 +81,8 @@ export function Drawing(props: SideDrawingProps) {
   const [snap, setSnap] = useState<Snap | null>(null);
   /** Where a click on the chosen side would add a point, from 0 to 1 along it. */
   const [adding, setAdding] = useState(0.5);
+  /** What a press would take where the pointer is. */
+  const [over, setOver] = useState<Grip | null>(null);
   const root = useRef<HTMLDivElement>(null);
   /** What was chosen when the pointer came down. */
   const chosenBefore = useRef<Selection | null>(null);
@@ -106,6 +108,7 @@ export function Drawing(props: SideDrawingProps) {
   /** Where the pointer began to drag a shape, which every step starts from again. */
   const dragged = useRef<Shape | null>(null);
   const pointElements = useRef<(SVGGElement | null)[]>([]);
+  const sideElements = useRef<(SVGGElement | null)[]>([]);
   const isNarrow = window.innerWidth < 760;
   // Buttons and sizes are larger for fingers.
   const isTouched = window.matchMedia('(pointer: coarse), (width < 760px)').matches;
@@ -130,9 +133,11 @@ export function Drawing(props: SideDrawingProps) {
     },
     onTap: (grip, _, event) => {
       if (grip === null) onSelect(null);
+      if (pressed.current?.kind === 'point') onSelect(pressed.current);
       if (
         grip?.kind === 'section' &&
         grip.index >= begun &&
+        !isShort(grip.index) &&
         isSelected(chosenBefore.current, 'section', grip.index)
       ) {
         onCommit(addNode(shape, grip.index, nearestOn(grip.index, event)));
@@ -160,15 +165,25 @@ export function Drawing(props: SideDrawingProps) {
   const hold = (event: React.PointerEvent, grip: Grip) => {
     chosenBefore.current = selection;
     pressed.current = grip;
-    press(event, grip);
+    press(event, draggedAt(event, grip));
   };
 
   /** The focus chooses as well, and the room to hold one point can lie over another. */
   const focusPressed = (event: React.MouseEvent) => {
     event.preventDefault();
-    if (pressed.current?.kind !== 'point') return;
-    pointElements.current[pressed.current.index]?.focus({ preventScroll: true });
+    const grip = pressed.current;
+    if (grip === null || grip.kind === 'handle') return;
+    const elements = grip.kind === 'point' ? pointElements : sideElements;
+    elements.current[grip.index]?.focus({ preventScroll: true });
   };
+
+  /** Lights up what a press would take, before it. A finger is only there once it presses. */
+  const lightUp = (event: React.PointerEvent, grip: Grip) => {
+    if (event.pointerType !== 'mouse' || sheet.isDragging) return;
+    if (over?.kind !== grip.kind || over.index !== grip.index) setOver(grip);
+  };
+  const isOver = (kind: Grip['kind'], index: number) =>
+    !sheet.isDragging && over?.kind === kind && over.index === index;
 
   const dragTo = (
     before: Shape,
@@ -274,9 +289,9 @@ export function Drawing(props: SideDrawingProps) {
     onSelect(chosen);
   };
 
-  const silhouetteOf = (drawn: Shape, parts?: number) => {
+  const silhouetteOf = (drawn: Shape, from = 0, to?: number) => {
     const extents = sketchOf(drawn)
-      .slice(0, parts)
+      .slice(from, to)
       .flatMap(({ rows: own }, i) => (i === 0 ? own : own.slice(1)))
       .map((row) => ({ ...extentOf(row, drawn, side), z: row.z }));
     return `${linePath([
@@ -290,6 +305,13 @@ export function Drawing(props: SideDrawingProps) {
     const row = shown.rows[Math.round(along * (shown.rows.length - 1))];
     const { r, z } = sampleCurve(shown.curve, along);
     return at(centreOf(row, side) + (isLeft ? -r : r), z);
+  };
+  /** The row at a point, from one edge of the object to the other. */
+  const rowAcross = (index: number) => {
+    const { rows } = sketch[Math.max(0, index - 1)];
+    const row = rows[index === 0 ? 0 : rows.length - 1];
+    const { left, right } = extentOf(row, shape, side);
+    return linePath([at(left, row.z), at(right, row.z)]);
   };
   const stretchPath = ({ from, to }: { from: Spot; to: Spot }) => {
     const [start, end] = [from.segment + from.at, to.segment + to.at];
@@ -323,23 +345,45 @@ export function Drawing(props: SideDrawingProps) {
       };
     });
   const places = nodes.map((_, index) => placeOf(index));
-  /** Points and handles can be closer together than a finger is wide. */
+  /** Points and handles can be closer together than a finger is wide, and cover a short side. */
   const nearestGrip = (event: React.PointerEvent): Grip => {
     const { left, top } = svg.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    const shortSides = sketch.flatMap(({ rows }, index) =>
+      isShort(index) ? [[{ kind: 'section', index }, onSide(rows[rows.length >> 1])] as const] : [],
+    );
     const grips: readonly (readonly [Grip, Place])[] = [
       ...places.map((place, index) => [{ kind: 'point', index }, place] as const),
       ...handles.map(({ index, side, to }) => [{ kind: 'handle', index, side }, to] as const),
+      ...shortSides,
     ];
     const distances = grips.map(([, { x, y }]) =>
       Math.hypot(x - event.clientX + left, y - event.clientY + top),
     );
     return grips[distances.indexOf(Math.min(...distances))][0];
   };
+  /**
+   * What a press drags. For a finger at a point that is the short side which is chosen and ends there, as
+   * it cannot meet anything between its points. Without a drag the press chooses the point.
+   */
+  const draggedAt = (event: React.PointerEvent, grip: Grip): Grip =>
+    event.pointerType !== 'mouse' &&
+    grip.kind === 'point' &&
+    chosenSide !== null &&
+    isShort(chosenSide) &&
+    (grip.index === chosenSide || grip.index === chosenSide + 1)
+      ? { kind: 'section', index: chosenSide }
+      : grip;
   const holdOf = (index: number) => {
     const gaps = [places[index - 1], places[index + 1]]
       .filter((other) => other !== undefined)
       .map((other) => Math.hypot(other.x - places[index].x, other.y - places[index].y));
     return Math.min(HOLD.most, Math.max(HOLD.least, Math.min(...gaps) / 2));
+  };
+  /** Whether the room to hold its points leaves too little of a side to press. */
+  const isShort = (segment: number) => {
+    const [from, to] = places.slice(segment);
+    const room = holdOf(segment) + holdOf(segment + 1);
+    return Math.hypot(to.x - from.x, to.y - from.y) - room < HOLD.least;
   };
   const chosenSide = selection?.kind === 'section' ? selection.index : null;
   const chosenPoint = selection?.kind === 'point' ? selection.index : null;
@@ -382,7 +426,7 @@ export function Drawing(props: SideDrawingProps) {
         least: 0,
         column: 'right',
         y,
-        isChosen: selection !== null && index === (chosenPoint ?? (chosenSide ?? 0) + 1),
+        isChosen: chosenPoint === index,
         isEven: index > 0 && isEven(shape, index - 1),
         isLocked: isPointLocked(index, begun),
         onChoose: () => onSelect({ kind: 'point', index }),
@@ -401,7 +445,7 @@ export function Drawing(props: SideDrawingProps) {
         least: 1,
         column: 'left',
         y,
-        isChosen: chosenSide === segment || chosenPoint === segment + 1,
+        isChosen: chosenSide === segment,
         isWrong: tooShort.includes(segment),
         isLocked: segment < begun,
         onChoose: () => onSelect({ kind: 'section', index: segment }),
@@ -436,9 +480,21 @@ export function Drawing(props: SideDrawingProps) {
             <pattern id="crocheted" width="7" height="7" patternUnits="userSpaceOnUse">
               <path d="M0 7 7 0" />
             </pattern>
-            <path className="crocheted" d={silhouetteOf(shape, begun)} />
+            <path className="crocheted" d={silhouetteOf(shape, 0, begun)} />
           </>
         )}
+        {sketch.map((_, index) => {
+          const state = chosenSide === index ? 'chosen' : isOver('section', index) ? 'over' : null;
+          return (
+            state && (
+              <path
+                key={index}
+                className={`part ${state}`}
+                d={silhouetteOf(shape, index, index + 1)}
+              />
+            )
+          );
+        })}
         {[...findings]
           .reverse()
           .map(
@@ -459,17 +515,24 @@ export function Drawing(props: SideDrawingProps) {
             // biome-ignore lint/a11y/useSemanticElements: buttons cannot be drawn in an SVG
             <g
               key={index}
-              className={`side ${isChosen ? 'chosen' : ''}`}
+              className={`side ${isChosen ? 'chosen' : ''} ${isOver('section', index) ? 'over' : ''}`}
               role="button"
               tabIndex={0}
               aria-label={`Side of ${names[index]}`}
               aria-pressed={isChosen}
               data-testid={`side-${index + 1}`}
+              ref={(element) => {
+                sideElements.current[index] = element;
+              }}
               onPointerDown={(event) => hold(event, { kind: 'section', index })}
               onPointerMove={(event) => {
+                lightUp(event, { kind: 'section', index });
                 if (isChosen && !sheet.isDragging) setAdding(nearestOn(index, event));
               }}
-              onPointerLeave={() => setAdding(0.5)}
+              onPointerLeave={() => {
+                setOver(null);
+                setAdding(0.5);
+              }}
               onFocus={() => onSelect({ kind: 'section', index })}
               onKeyDown={(event) => chooseByKey(event, { kind: 'section', index })}
             >
@@ -478,11 +541,15 @@ export function Drawing(props: SideDrawingProps) {
             </g>
           );
         })}
-        {chosenSide !== null && chosenSide >= begun && !sheet.isDragging && (
-          <g className="adding">
-            <Plus {...spotAt({ segment: chosenSide, at: adding })} />
-          </g>
-        )}
+        {chosenPoint !== null && <path className="row-of-point" d={rowAcross(chosenPoint)} />}
+        {chosenSide !== null &&
+          chosenSide >= begun &&
+          !isShort(chosenSide) &&
+          !sheet.isDragging && (
+            <g className="adding">
+              <Plus {...spotAt({ segment: chosenSide, at: adding })} />
+            </g>
+          )}
         {snap !== null && chosenPoint !== null && (
           <SnapLines snap={snap} place={places[chosenPoint]} placeOf={placeOf} axis={at(0, 0).x} />
         )}
@@ -533,13 +600,15 @@ export function Drawing(props: SideDrawingProps) {
               // biome-ignore lint/a11y/useSemanticElements: buttons cannot be drawn in an SVG
               <g
                 key={index}
-                className={`point ${chosenPoint === index ? 'chosen' : ''} ${isUnmet ? 'unmet' : ''} ${isPointLocked(index, begun) ? 'locked' : ''}`}
+                className={`point ${chosenPoint === index ? 'chosen' : ''} ${isOver('point', index) ? 'over' : ''} ${isUnmet ? 'unmet' : ''} ${isPointLocked(index, begun) ? 'locked' : ''}`}
                 role="button"
                 tabIndex={0}
                 aria-label={`${where}, ${around}, ${formatLength(positions[index].z, unit)} from the start${how}${isUnmet ? ', which does not hold now' : ''}${isPointLocked(index, begun) ? ', crocheted already' : ''}`}
                 aria-pressed={chosenPoint === index}
                 data-testid={`point-${index + 1}`}
                 onPointerDown={(event) => hold(event, nearestGrip(event))}
+                onPointerMove={(event) => lightUp(event, nearestGrip(event))}
+                onPointerLeave={() => setOver(null)}
                 ref={(element) => {
                   pointElements.current[index] = element;
                 }}

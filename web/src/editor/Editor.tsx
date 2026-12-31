@@ -45,13 +45,13 @@ import type { ProjectStorage } from '../projects/storage.ts';
 import {
   followed,
   goOn as goOnWith,
-  hasSameParts,
   isSameObject,
   jumpTo,
   take,
   takeBack,
   type Work,
 } from '../projects/work.ts';
+import { withPartsOf } from '../shape/edits.ts';
 import type { Shape } from '../shape/nodes.ts';
 import type { SeenFrom } from '../shape/view.ts';
 import { KeepDetailsOpen } from '../ui/Details.tsx';
@@ -126,6 +126,8 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const [wantedTopic, setTopic] = useState<Topic>(null);
   const [openFinding, setOpenFinding] = useState<string | null>(null);
   const [proposed, setProposed] = useState<Shape | null>(null);
+  /** The last edit would have changed what is begun. */
+  const [isRefused, setRefused] = useState(false);
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [picture, setPicture] = useState<Picture>('stitches');
   const [hasSpiral, setSpiral] = useState(false);
@@ -183,20 +185,42 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
 
   const begun = now?.begun ?? 0;
   const { present } = history;
-  /** What is begun stays as it is drawn, unless that leads back to what it is crocheted by. */
-  const isPossible = useCallback(
-    (next: ProjectContent) =>
-      (hasSameParts(present.design.shape, next.design.shape, begun) &&
-        (begun === 0 || present.startsAt === next.startsAt)) ||
-      (work !== null && isSameObject(next, followed(work).content)),
-    [present, begun, work],
+  /** What the parts that are begun are crocheted by. */
+  const accepted = useMemo(() => {
+    if (work === null || begun === 0) return present;
+    const { content } = followed(work);
+    // Going on by a plan after a change of what it has here leaves the parts as they were changed.
+    const isFollowed =
+      withPartsOf(content.design.shape, present.design.shape, begun) === present.design.shape;
+    return isFollowed ? content : present;
+  }, [work, begun, present]);
+  /** A shape in which what is begun stays as it is drawn. Null if it cannot. */
+  const keepBegun = useCallback(
+    (next: Shape) => withPartsOf(accepted.design.shape, next, begun),
+    [accepted, begun],
+  );
+  const allowed = useCallback(
+    (next: ProjectContent): ProjectContent | null => {
+      // The followed plan stays possible, also where the parts were changed before they were begun.
+      if (work !== null && isSameObject(next, followed(work).content)) return next;
+      const shape = keepBegun(next.design.shape);
+      if (shape === null) return null;
+      const startsAt = begun === 0 ? next.startsAt : accepted.startsAt;
+      return { ...next, startsAt, design: { ...next.design, shape } };
+    },
+    [keepBegun, accepted, begun, work],
   );
   const change = useCallback(
     (next: ProjectContent, joins?: string) => {
+      const kept = allowed(next);
+      // What is seen at the end of a drag is what comes, also if it could not go on.
+      const taken = kept ?? held;
+      // Letting go where a drag was refused brings nothing new, so what was said about it holds.
+      if (kept === null || !isSameObject(next, content)) setRefused(kept === null);
       setHeld(null);
-      if (isPossible(next)) setHistory((before) => commit(before, next, joins ?? null));
+      if (taken !== null) setHistory((before) => commit(before, taken, joins ?? null));
     },
-    [isPossible],
+    [allowed, held, content],
   );
   const withShape = useCallback(
     (next: Shape): ProjectContent => ({
@@ -207,10 +231,11 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   );
   const previewShape = useCallback(
     (next: Shape | null) => {
-      const held = next && withShape(next);
-      setHeld(held && isPossible(held) ? held : null);
+      const kept = next && allowed(withShape(next));
+      setRefused(next !== null && kept === null);
+      if (next === null || kept !== null) setHeld(kept);
     },
-    [withShape, isPossible],
+    [withShape, allowed],
   );
   const chooseMethod = (method: Method) => {
     const { design } = history.present;
@@ -227,8 +252,13 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const isHeld = held !== null;
   const [before] = history.past.slice(-1);
   const [after] = history.future;
-  const canUndo = isHeld || (before !== undefined && isPossible(before));
-  const canRedo = after !== undefined && isPossible(after);
+  const isPossible = (next: ProjectContent | undefined) => {
+    if (next === undefined) return false;
+    const kept = allowed(next);
+    return kept?.design.shape === next.design.shape && kept.startsAt === next.startsAt;
+  };
+  const canUndo = isHeld || isPossible(before);
+  const canRedo = isPossible(after);
   const undo = useCallback(() => {
     setHeld(null);
     if (!isHeld && canUndo) setHistory(back);
@@ -374,12 +404,10 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     }),
     [goOn, letGo, choose],
   );
-  const tinted = useMemo(
-    () =>
-      isShape && model !== null && part !== null && part >= 0
-        ? (stitchesOfParts(model, count)[part] ?? null)
-        : null,
-    [isShape, model, part, count],
+  /** The stitches of each part, where parts are what is chosen. */
+  const parts = useMemo(
+    () => (isShape && model !== null ? stitchesOfParts(model, count) : null),
+    [isShape, model, count],
   );
   const pick = (stitch: number | null) => {
     leaveField();
@@ -530,6 +558,8 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     return (
       <PartPanel
         {...panel}
+        settled={history.present.design.shape}
+        keepBegun={keepBegun}
         part={part}
         chosen={selection?.kind === 'point' ? 'end' : 'side'}
         stitchWidth={gauge.stitchWidth}
@@ -546,6 +576,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
       data-mode={isFlat ? 'drawing' : '3d'}
       data-tab={stitchTab}
       onPointerDownCapture={(event) => {
+        setRefused(false);
         if (hasExtras && !(event.target as Element).closest('.extras, .more-button')) {
           setExtras(false);
         }
@@ -714,6 +745,11 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
           </div>
         )}
         <div className="mat">
+          {isRefused && (
+            <p className="mat-note refusal" role="status">
+              That would change {names[begun - 1]}, which is crocheted, so it was not done.
+            </p>
+          )}
           <ObjectView
             pattern={seen}
             state={seenState}
@@ -726,7 +762,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
             hook={hook}
             isHeld={isSliding}
             selection={isShape ? selection : null}
-            part={tinted}
+            parts={parts}
             isHidden={isFlat}
             onChoose={pick}
             onWalk={goOn}

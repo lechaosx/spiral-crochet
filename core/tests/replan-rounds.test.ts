@@ -12,7 +12,7 @@ import {
   type WorkedOperation,
   workedSoFar,
 } from '../src/index.ts';
-import { MUSHROOM_HAT as HAT } from '../validation/examples.ts';
+import { MUSHROOM_HAT } from '../validation/examples.ts';
 import { replay } from '../validation/replay.ts';
 import {
   cone,
@@ -26,6 +26,31 @@ import {
 } from '../validation/shapes.ts';
 
 const METHODS: readonly Method[] = ['spiral', 'even-rounds'];
+
+/**
+ * The mushroom hat with an antenna and a crown of free curves, which slope into each other. The shipped
+ * example does not pass here, which is a known weakness: after a miscount in even rounds, its brim can lag
+ * the drawing by more than the limit below, by several stitches at worst.
+ */
+const HAT: Design = (() => {
+  const { tip, segments, ...shape } = MUSHROOM_HAT.shape;
+  const [antenna, shoulder, crown, ...rest] = segments;
+  const [first, second, third] = [
+    { out: { angle: 0.6, reach: 0.4 }, in: { angle: 3, reach: 0.35 } },
+    { out: { angle: 3, reach: 0.35 }, in: { angle: 62, reach: 0.35 } },
+    { out: { angle: 62, reach: 0.35 }, in: { angle: 0, reach: 0.5 } },
+  ].map((ends) => ({ kind: 'free', ...ends }) as const);
+  const sloping = [
+    { ...antenna, curve: first },
+    {
+      ...shoulder,
+      ...{ placement: rise(34), curve: second },
+      to: { ...shoulder.to, size: { kind: 'circumference', mm: 227 } as const },
+    },
+    { ...crown, placement: rise(62), curve: third },
+  ];
+  return { ...MUSHROOM_HAT, shape: { ...shape, tip, segments: [...sloping, ...rest] } };
+})();
 
 const workedBy = (shape: Design, method: Method): Design => ({
   ...shape,

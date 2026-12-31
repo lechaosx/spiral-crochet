@@ -5,6 +5,7 @@ import { explain } from '../src/pattern/wording.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import {
   measurePlacement,
+  reshaped,
   resizeNode,
   setCurve,
   setFullness,
@@ -324,4 +325,13 @@ describe('layers in each other’s way', () => {
     expect(what).toContain('sides of the outline');
     expect(help).toContain('rounder');
   });
+});
+
+it('speaks of the handles of a side only where it has them', () => {
+  const shape = setJoin(hat.shape, 1, 'corner');
+  const crossing = (curve: Shape['segments'][number]['curve']) =>
+    find({ ...hat, shape: reshaped(shape, 0, curve) }, 'invalid-geometry').help;
+  expect(crossing({ kind: 'round', bend: -20 })).not.toContain('handle');
+  const swing = { out: { angle: -40, reach: 1 }, in: { angle: 40, reach: 1 } };
+  expect(crossing({ kind: 'free', ...swing })).toContain('handles');
 });

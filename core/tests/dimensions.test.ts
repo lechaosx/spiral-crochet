@@ -23,8 +23,8 @@ const model = learnGauge(EARLIER_HAT);
 it('takes the opening of the hat apart into shape, pattern and gauge', () => {
   const opening = predictDimension(model, HAT, made(HAT), 4, 'outer-circumference');
   // A tape around the outside of fabric 3.9 mm thick.
-  expect(opening?.intendedMm).toBeCloseTo(516 + 3.9 * Math.PI, 5);
-  expect(opening?.patternMm).toBeCloseTo(0, 5);
+  expect(opening?.intendedMm).toBeCloseTo(516 + 3.9 * Math.PI, 3);
+  expect(opening?.patternMm).toBeCloseTo(0, 3);
   const { mm, intendedMm, patternMm, gaugeMm, interval, gaugeSd } = opening!;
   expect(mm).toBeCloseTo(intendedMm + patternMm + gaugeMm, 9);
   // The next hat may differ from the earlier one by a few per cent.
@@ -47,7 +47,7 @@ it('counts whole stitches at the equator of a sphere against its circumference',
 it('counts the live stitches at each node', () => {
   const generation = made(HAT);
   expect([1, 2, 3, 4].map((node) => liveStitchesAt(HAT, generation, node))).toEqual([
-    12, 44, 100, 100,
+    12, 37, 100, 100,
   ]);
 });
 

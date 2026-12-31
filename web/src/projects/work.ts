@@ -70,15 +70,6 @@ export function isSameObject(a: Drawn, b: Drawn): boolean {
   return isAlike(partsOf(a), partsOf(b));
 }
 
-/**
- * Whether the first parts of two shapes are drawn alike, with both of their ends. A smooth join still
- * lets the last of them bend a little with what follows.
- */
-export function hasSameParts(a: Shape, b: Shape, count: number): boolean {
-  const partsOf = (shape: Shape) => [shape.tip, shape.lobes, ...unnamed(shape).slice(0, count)];
-  return count === 0 || isAlike(partsOf(a), partsOf(b));
-}
-
 /** What a plan was made for, by the names that everything has now. */
 export function withNamesOf({ content }: Plan, { design }: ProjectContent): ProjectContent {
   const { shape, generation } = content.design;

@@ -58,9 +58,17 @@
 }
 
 /* The object stands near the lower edge. */
-.mat-note.old-note {
+.mat-note.old-note,
+.mat-note.refusal {
   top: 12px;
   bottom: auto;
+  /* On narrow windows the drawing lifts all notes from its lower edge, which would stretch these. */
+  height: fit-content;
+}
+
+/* It is about what was just done, whatever else there is to say. */
+.mat-note.refusal {
+  z-index: 3;
 }
 
 /* Only shows where it takes a while. */
@@ -208,9 +216,34 @@
   stroke-width: 4.5;
 }
 
+.side.over .line {
+  stroke: var(--marker);
+}
+
 .side.chosen .line {
   stroke: var(--marker);
   stroke-width: 4.5;
+}
+
+/* All of the part that a side draws, on both sides of the centre line */
+.part {
+  fill: var(--marker);
+  pointer-events: none;
+}
+
+.part.over {
+  fill-opacity: 0.16;
+}
+
+.part.chosen {
+  fill-opacity: 0.4;
+}
+
+.row-of-point {
+  fill: none;
+  stroke: var(--marker);
+  stroke-width: 3;
+  pointer-events: none;
 }
 
 .side:focus-visible .line {
@@ -255,8 +288,9 @@
   stroke-width: 1.8;
 }
 
-.point:hover .body-mark {
-  stroke-width: 3;
+.point.over .body-mark {
+  stroke: var(--marker);
+  stroke-width: 3.5;
 }
 
 .point.chosen .body-mark {

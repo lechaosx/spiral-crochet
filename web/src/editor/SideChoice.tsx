@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Choice } from '../ui/fields.tsx';
 
 /** Pictures of sides, drawn from the upper left to the lower right as on the drawing. */
-const SIDES: Record<SideCurve['kind'], { readonly label: string; readonly path: string }> = {
+export const SIDES: Record<SideCurve['kind'], { readonly label: string; readonly path: string }> = {
   straight: { label: 'Straight', path: 'M6 3 28 19' },
   round: { label: 'Round', path: 'M6 3A27 27 0 0 1 28 19' },
   oval: { label: 'Oval', path: 'M6 3C20 3 28 9 28 19' },
@@ -19,12 +19,13 @@ export const Picture = ({ path }: { readonly path: string }) => (
 interface SideChoiceProps {
   readonly label: string;
   readonly value: SideCurve['kind'];
-  readonly isOvalClosed?: boolean;
+  /** Kinds that the side cannot be. */
+  readonly closed?: readonly SideCurve['kind'][];
   readonly hint?: ReactNode;
   readonly onChange: (kind: SideCurve['kind']) => void;
 }
 
-export const SideChoice = ({ isOvalClosed = false, ...choice }: SideChoiceProps) => (
+export const SideChoice = ({ closed = [], ...choice }: SideChoiceProps) => (
   <Choice
     {...choice}
     lines={2}
@@ -32,7 +33,7 @@ export const SideChoice = ({ isOvalClosed = false, ...choice }: SideChoiceProps)
       value: kind,
       label: SIDES[kind].label,
       picture: <Picture path={SIDES[kind].path} />,
-      isDisabled: kind === 'oval' && isOvalClosed,
+      isDisabled: closed.includes(kind),
     }))}
   />
 );

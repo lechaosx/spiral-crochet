@@ -1,13 +1,16 @@
 import { expect, type Page } from '@playwright/test';
 import {
   choosePoint,
+  controls,
   dragPoint,
   draw,
   field,
+  goOnAt,
   goTo,
   patternLines,
   pointAt,
   settled,
+  startCrocheting,
   startWith,
   test,
   type,
@@ -107,6 +110,149 @@ test('of two points close together the one under the pointer is taken', async ({
     await expect(page.getByTestId(`point-${number}`)).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Control+z');
   }
+});
+
+test('a side is chosen as well as the point at its end, however short it is', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await draw(page);
+  const [from, to] = [await pointAt(page, 4), await pointAt(page, 5)];
+  const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+  const [side, end] = [page.getByTestId('side-4'), page.getByTestId('point-5')];
+  await page.mouse.move(middle.x, middle.y);
+  await expect(side).toHaveClass(/over/);
+  await expect(side).toHaveAttribute('aria-pressed', 'false');
+  // A second press must not meet anything else.
+  for (let i = 0; i < 2; i++) {
+    await page.mouse.click(middle.x, middle.y);
+    await expect(side).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.point')).toHaveCount(7);
+  }
+  await expect(field(page, 'Name of the part')).toHaveValue('Cylinder');
+  await expect(page.getByRole('radio', { name: 'Its side' })).toBeChecked();
+  const before = Object.values(await controls(page));
+
+  await page.mouse.click(to.x, to.y);
+  await expect(end).toHaveAttribute('aria-pressed', 'true');
+  await expect(side).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('radio', { name: 'Point at its end' })).toBeChecked();
+  expect(Object.values(await controls(page))).toEqual(before);
+
+  await page.getByRole('radio', { name: 'Point at its end' }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(side).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a side after what is crocheted becomes another curve', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await startCrocheting(page);
+  await goOnAt(page, '21\u00a0HDC, INC');
+  await goTo(page, 'Shape');
+  await draw(page);
+  await expect(page.getByTestId('point-6')).toHaveAccessibleName(/crocheted already/);
+  await page.getByTestId('side-6').focus();
+  await page.getByLabel('Straight').check();
+  await expect(page.getByLabel('Straight')).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
+});
+
+test('a part after what is crocheted is resized, also if it was as wide as that', async ({
+  page,
+}) => {
+  await startWith(page, 'Mushroom hat');
+  await startCrocheting(page);
+  await goOnAt(page, '41\u00a0HDC, INC');
+  await goTo(page, 'Shape');
+  await partRow(page, 'Cylinder').click();
+  await expect(page.getByLabel('As wide as where it begins')).toBeChecked();
+  await type(page, 'Around', '55');
+  await expect(field(page, 'Around')).toHaveValue('55');
+  await expect(page.getByLabel('As wide as where it begins')).not.toBeChecked();
+  await partRow(page, 'Crown').click();
+  await expect(field(page, 'Around')).toHaveValue('51.6');
+});
+
+test('what is crocheted stays as drawn when the part after it is resized, also while dragging', async ({
+  page,
+}) => {
+  await startWith(page, 'Mushroom hat');
+  await startCrocheting(page);
+  await goOnAt(page, '54\u00a0HDC, INC');
+  await goTo(page, 'Shape');
+  await draw(page);
+  await choosePoint(page, 5);
+  const drawn = async () => {
+    const line = await page.getByTestId('side-3').locator('.line').getAttribute('d');
+    return line?.match(/[\d.]+/g)?.map(Number) ?? [];
+  };
+  const before = await drawn();
+  const expectAsBefore = async () => {
+    expect(await drawn()).toEqual(before.map((at) => expect.closeTo(at, 0)));
+  };
+  await type(page, 'Around', '54');
+  await expect(field(page, 'Around')).toHaveValue('54');
+  await expect(page.getByTestId('point-4')).toHaveAccessibleName(/51.6 cm around.*with a corner/);
+  await expectAsBefore();
+
+  const at = await pointAt(page, 5);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 30, at.y, { steps: 5 });
+  expect((await pointAt(page, 5)).x).toBeGreaterThan(at.x + 20);
+  await expectAsBefore();
+  await page.mouse.up();
+  await expectAsBefore();
+});
+
+test('an edit that would change what is crocheted is refused with a word', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await partRow(page, 'Shoulder').click();
+  await page.locator('summary', { hasText: 'Extra fabric' }).click();
+  await type(page, 'More stitches than lie flat', '50');
+  await partRow(page, 'Crown').click();
+  await type(page, 'More stitches than lie flat', '100');
+  await startCrocheting(page);
+  const shoulder = page.locator('.lines [role="group"]').filter({ hasText: 'Shoulder' });
+  await shoulder.getByRole('option').nth(3).click();
+  await page.getByRole('button', { name: 'I am here' }).click();
+  await goTo(page, 'Shape');
+  await partRow(page, 'Crown').click();
+  await page.locator('summary', { hasText: 'Extra fabric' }).click();
+  await type(page, 'More stitches than lie flat', '5');
+  const refusal = page.getByText('That would change Shoulder, which is crocheted');
+  await expect(refusal).toBeVisible();
+  await expect(field(page, 'More stitches than lie flat')).toHaveValue('100');
+  await type(page, 'Around', '53');
+  await expect(refusal).toHaveCount(0);
+});
+
+test('a side that would leave no room cannot be chosen', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await draw(page);
+  await page.getByTestId('side-1').focus();
+  await page.getByLabel('Oval').check();
+  await expect(page.getByLabel('Out', { exact: true })).toBeChecked();
+  await expect(page.getByLabel('In', { exact: true })).toBeDisabled();
+  await expect(page.getByText(/^Bulging the other way, it would run into/)).toBeVisible();
+});
+
+test('a side becomes another curve and leaves the points and the other sides', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await draw(page);
+  await page.getByTestId('side-2').focus();
+  const drawn = () =>
+    page
+      .locator('.side .line')
+      .evaluateAll((lines) => lines.map((line) => line.getAttribute('d')?.match(/[\d.]+/g)));
+  const before = await drawn();
+  await page.getByLabel('Straight').check();
+  await expect.poll(async () => (await drawn())[1]).not.toEqual(before[1]);
+  const after = await drawn();
+  for (const other of [0, 2, 3, 4, 5]) {
+    after[other]?.forEach((at, i) => {
+      expect(Math.abs(Number(at) - Number(before[other]?.[i]))).toBeLessThan(0.3);
+    });
+  }
+  await expect(page.getByTestId('point-2')).toHaveAccessibleName(/with a corner/);
 });
 
 test('the pattern is not called done before its lines are there', async ({ page }) => {

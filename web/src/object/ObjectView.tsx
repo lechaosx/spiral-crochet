@@ -24,7 +24,7 @@ interface ObjectViewProps {
   /** The choice is still being dragged along the line, and the object holds still. */
   readonly isHeld: boolean;
   readonly selection: Selection | null;
-  readonly part: Sight['part'];
+  readonly parts: Sight['parts'];
   /** It keeps the way it is turned while something else is in its place. */
   readonly isHidden: boolean;
   readonly onChoose: (stitch: number | null) => void;
@@ -38,7 +38,7 @@ interface ObjectViewProps {
 
 /** The object in 3D. Dragging turns it, and a click chooses. */
 export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
-  const { pattern, state, startsAt, picture, hasSpiral, cut, chosen, selection, part } = props;
+  const { pattern, state, startsAt, picture, hasSpiral, cut, chosen, selection, parts } = props;
   const { upTo, hook, isHeld, isHidden, onChoose, onWalk, onOpen, view } = props;
   const [{ theme, unit }] = usePreferences();
   const model = pattern?.object ?? null;
@@ -62,9 +62,9 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
     if (scene === null || model === null || isHidden) return;
     scene.show({
       ...{ model, picture, hasSpiral, cut, isOld },
-      ...{ chosen, upTo, selection, part },
+      ...{ chosen, upTo, selection, parts },
     });
-  }, [scene, model, picture, hasSpiral, cut, isOld, isHidden, chosen, upTo, selection, part]);
+  }, [scene, model, picture, hasSpiral, cut, isOld, isHidden, chosen, upTo, selection, parts]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the theme decides the colours
   useEffect(() => scene?.repaint(), [scene, theme]);
   const stitch = chosen?.stitch ?? null;

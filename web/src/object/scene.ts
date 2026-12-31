@@ -35,8 +35,8 @@ export interface Sight {
   /** The last stitch before what is shown only faintly; null if all of it is shown alike. */
   readonly upTo: number | null;
   readonly selection: Selection | null;
-  /** The stitches of the part that is edited. */
-  readonly part: Stretch | null;
+  /** The stitches of each part, if a press chooses one of those and not a stitch. */
+  readonly parts: readonly Stretch[] | null;
   /** It is that of an earlier shape. */
   readonly isOld: boolean;
 }
@@ -271,8 +271,12 @@ export function createScene(
     const { firstParent, parents, count: all } = model.stitches;
     const mark = next.isOld ? null : chosen;
     uniforms.chosen.value = mark?.stitch ?? -1;
-    const { first, count } = mark?.stretch ?? next.part ?? { first: -1, count: 0 };
+    const { parts, selection } = next;
+    // A point is a row between two parts, and is shown as that alone.
+    const part = selection?.kind === 'section' ? parts?.[selection.index] : undefined;
+    const { first, count } = mark?.stretch ?? part ?? { first: -1, count: 0 };
     uniforms.stretch.value.set(first, first + count);
+    if (parts !== before?.parts) lightUp(null);
     const below = mark === null ? -1 : firstParent[mark.stitch];
     uniforms.below.value.set(below, below < 0 || mark === null ? -1 : below + parents[mark.stitch]);
     const worked = next.isOld ? null : next.upTo;
@@ -317,6 +321,20 @@ export function createScene(
     // Where a closed end is drawn together there are only the stitches around it.
     return stitch < model.stitches.count ? stitch : model.net.corners[CORNERS * tile];
   };
+  /** Lights up the part that a press at a stitch would choose. */
+  const lightUp = (stitch: number | null) => {
+    const part = stitch === null ? null : sight?.parts?.findLast(({ first }) => first <= stitch);
+    canvas.style.cursor = part ? 'pointer' : '';
+    const [first, end] = part ? [part.first, part.first + part.count] : [-1, -1];
+    const { value } = uniforms.over;
+    if (value.x === first && value.y === end) return;
+    value.set(first, end);
+    render();
+  };
+  const hover = (event: PointerEvent) => {
+    if (event.pointerType !== 'mouse' || sight === null || sight.parts === null) return;
+    lightUp(event.buttons > 0 || sight.isOld ? null : stitchAt(event));
+  };
   const press = (event: PointerEvent) => {
     view.stop();
     // A second finger zooms.
@@ -335,6 +353,8 @@ export function createScene(
   const forget = () => {
     pressed = null;
   };
+  canvas.addEventListener('pointermove', hover);
+  canvas.addEventListener('pointerleave', () => lightUp(null));
   canvas.addEventListener('pointerdown', press, { capture: true });
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', forget);

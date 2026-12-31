@@ -35,6 +35,8 @@ export const tileUniforms = (colours: Colours) => ({
   chosen: { value: -1 },
   /** The stitches of the same instruction, from the first to before the last number. */
   stretch: { value: new Vector2(-1, -1) },
+  /** The stitches that a press where the pointer is would choose. */
+  over: { value: new Vector2(-1, -1) },
   /** The stitches that the chosen one is worked into. */
   below: { value: new Vector2(-1, -1) },
   /** The last stitch that is worked. */
@@ -86,6 +88,7 @@ export const tileMaterial = (uniforms: ReturnType<typeof tileUniforms>, isToCome
       uniform bool isOld;
       uniform float chosen;
       uniform vec2 stretch;
+      uniform vec2 over;
       uniform vec2 below;
       uniform float worked;
       flat varying vec4 vLooks;
@@ -120,6 +123,7 @@ export const tileMaterial = (uniforms: ReturnType<typeof tileUniforms>, isToCome
           : isIncrease ? increase : isDecrease ? decrease : fabric;
         bool isPlain = isDifference || !(isIncrease || isDecrease);
         if (stitch >= stretch.x && stitch < stretch.y) colour = mix(colour, marker, 0.4);
+        else if (stitch >= over.x && stitch < over.y) colour = mix(colour, marker, 0.18);
         if (isChosen) colour = marker;
 
         vec3 normal = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);

@@ -385,6 +385,11 @@ test('a click on the object chooses a part, and a double click draws it', async 
   await startWith(page, 'Vase');
   await objectShown(page);
   await expect(page.getByRole('heading', { name: 'Whole object' })).toBeVisible();
+  const canvas = page.getByRole('application').locator('canvas');
+  await expect(async () => {
+    await page.getByRole('application').hover();
+    await expect(canvas).toHaveCSS('cursor', 'pointer', { timeout: 1000 });
+  }).toPass();
   await expect(async () => {
     await page.getByRole('application').click();
     await expect(field(page, 'Name of the part')).toBeVisible({ timeout: 1000 });

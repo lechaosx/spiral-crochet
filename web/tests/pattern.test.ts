@@ -60,21 +60,21 @@ describe.each(STARTING_SHAPES)('the lines of $id', ({ content: { design } }) => 
 });
 
 it('tells the stitches around at each point of the hat', () => {
-  expect(patternOf(designOf('mushroom-hat')).around).toEqual([5, 12, 44, 100, 100, 126, 162]);
+  expect(patternOf(designOf('mushroom-hat')).around).toEqual([5, 12, 37, 100, 100, 126, 162]);
 });
 
 it('writes the pattern with and without rounds', () => {
   const design = designOf('mushroom-hat');
   const pattern = patternOf(design);
   const plain = patternSheet(design, pattern, { hasRounds: false, unit: 'cm' });
-  expect(plain).toMatch(/^Antenna:\nMagic ring: 5 HDC\n33 HDC, INC {2}\(6\)$/m);
+  expect(plain).toMatch(/^Antenna:\nMagic ring: 5 HDC\n39 HDC, INC {2}\(6\)$/m);
   expect(plain).toMatch(/^\[.*INC\] × \d {2}\(\d+\)$/m);
   expect(plain).toMatch(/^Crown:$/m);
   expect(plain).not.toContain('Round 1');
   const split = patternSheet(design, pattern, { hasRounds: true, unit: 'cm' });
   expect(split).toMatch(/^Antenna:\nRound 1: Magic ring: 5 HDC {2}\(5\)$/m);
-  expect(split).toMatch(/^Rounds 2–7: \[5 HDC\] × 6 {2}\(5\)$/m);
-  expect(split).toMatch(/^Round 8: 3 HDC, INC, HDC {2}\(6\)$/m);
+  expect(split).toMatch(/^Rounds 2–8: \[5 HDC\] × 7 {2}\(5\)$/m);
+  expect(split).toMatch(/^Round 9: 4 HDC, INC {2}\(6\)$/m);
   expect(split).toMatch(/HDC {2}\(\d+, not a full round\)\nFasten off$/m);
 });
 

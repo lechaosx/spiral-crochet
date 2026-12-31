@@ -10,7 +10,6 @@ import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import {
   followed,
   goOn,
-  hasSameParts,
   isSameObject,
   jumpTo,
   movesIn,
@@ -221,18 +220,6 @@ describe('a change ahead', () => {
       expect(Math.abs(mm - near[i])).toBeLessThan(3);
     });
   });
-});
-
-it('locks what is drawn of the parts that are begun, and nothing after them', () => {
-  const { shape } = contentOf('vase').design;
-  const last = shape.segments.length;
-  const isLocked = (next: typeof shape, parts: number) => !hasSameParts(shape, next, parts);
-  expect(isLocked(resizeNode(shape, last, 300), last - 1)).toBe(false);
-  expect(isLocked(resizeNode(shape, last, 300), last)).toBe(true);
-  expect(isLocked(resizeNode(shape, 0, 20), 1)).toBe(true);
-  expect(isLocked(resizeNode(shape, 0, 20), 0)).toBe(false);
-  expect(isLocked(spaceNodes(shape, 1, 90), 1)).toBe(false);
-  expect(isLocked(spaceNodes(shape, 1, 90), 2)).toBe(true);
 });
 
 describe('a count of the live stitches', () => {

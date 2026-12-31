@@ -169,6 +169,27 @@ test('the old plan can be kept, which brings its shape back', async ({ page }) =
   await expect(field(page, 'Around')).toHaveValue(size);
 });
 
+test('the old plan can still be kept once a changed part is begun by it', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await startCrocheting(page);
+  await goOnAt(page, '54\u00a0HDC, INC');
+  await goTo(page, 'Shape');
+  await page.getByRole('button', { name: /^Brim, / }).click();
+  const size = await field(page, 'Around').inputValue();
+  await type(page, 'Around', '72');
+  await settled(page);
+  await goTo(page, 'Crochet');
+  await button(page, 'Decide later').click();
+  const brim = page.locator('.lines [role="group"]').filter({ hasText: 'Brim' });
+  await brim.getByRole('option').nth(1).click();
+  await button(page, 'I am here').click();
+  await button(page, 'Look at it').click();
+  await button(page, 'Keep the old plan').click();
+  await expect(page.locator('.plan-card')).toHaveCount(0);
+  await goTo(page, 'Shape');
+  await expect(field(page, 'Around')).toHaveValue(size);
+});
+
 test('a count that does not agree leads to a plan for the rest', async ({ page }) => {
   await startWith(page, 'Ball');
   await startCrocheting(page);
@@ -200,12 +221,12 @@ test('a long step can be counted within', async ({ page }) => {
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
   await done(page).click();
-  await expect(page.locator('.step')).toContainText('33 HDC');
+  await expect(page.locator('.step')).toContainText('39 HDC');
   await button(page, 'Count').click();
-  await type(page, 'Made of these 34', '3');
+  await type(page, 'Made of these 40', '3');
   await button(page, 'Count').click();
-  await expect(page.locator('.step')).toContainText('30 HDC');
-  await expect(page.locator('.step')).toContainText('left of 33');
+  await expect(page.locator('.step')).toContainText('36 HDC');
+  await expect(page.locator('.step')).toContainText('left of 39');
   await button(page, 'Count').click();
   await page.getByRole('radio', { name: '10' }).check();
   await button(page, 'Count').click();
@@ -217,8 +238,8 @@ test('it is seen that a step was taken, also between pieces of a long run', asyn
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
-  await goOnAt(page, '103\u00a0HDC');
-  for (const piece of ['1–50 of 103', '51–100 of 103', '101–103 of 103']) {
+  await goOnAt(page, '102\u00a0HDC');
+  for (const piece of ['1–50 of 102', '51–100 of 102', '101–102 of 102']) {
     await expect(page.locator('.step')).toContainText(piece);
     const lit = page.evaluate(
       () =>

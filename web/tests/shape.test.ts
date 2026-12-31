@@ -1,11 +1,22 @@
-import { type Design, directionsOf, generate, parseDesign, partNames } from '@spiral-crochet/core';
+import {
+  type Design,
+  directionsOf,
+  generate,
+  joinObstacle,
+  parseDesign,
+  partNames,
+  type SideCurve,
+} from '@spiral-crochet/core';
 import { describe, expect, it } from 'vitest';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import {
   addNode,
   addPart,
   arcOf,
+  canBeOval,
   drawnHandle,
+  hasRoomFor,
+  hasRoomToTurn,
   letGo,
   makeEven,
   measurePlacement,
@@ -24,6 +35,8 @@ import {
   setSection,
   setSectionEverywhere,
   spaceNodes,
+  turnOver,
+  withPartsOf,
 } from '../src/shape/edits.ts';
 import { nodesOf, positionsOf, type Shape, sketchOf, withSegment } from '../src/shape/nodes.ts';
 import { isMirrorSymmetric } from '../src/shape/view.ts';
@@ -271,6 +284,36 @@ describe('a part whose ends are equally wide', () => {
   });
 });
 
+const KINDS = ['straight', 'round', 'oval', 'free'] as const;
+
+/** How far each side is from where it was, both in place. */
+const sideMoves = (before: Shape, after: Shape): number[] =>
+  sketchOf(before).map(({ rows }, segment) => {
+    const lines = [rows, sketchOf(after)[segment].rows].map((side) =>
+      side.map(({ radius, z }) => ({ r: radius, z })),
+    );
+    const furthest = ([from, to]: typeof lines) =>
+      Math.max(...from.map((at) => Math.min(...to.map((other) => close(at, other)))));
+    return Math.max(furthest(lines), furthest(lines.toReversed()));
+  });
+
+/** How often the side of a shape crosses itself. */
+function crossings(shape: Shape): number {
+  const places = sketchOf(shape).flatMap(({ rows }) => rows.map(({ radius, z }) => [radius, z]));
+  const turns = (a: number[], b: number[], c: number[]) =>
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  let count = 0;
+  for (let i = 1; i < places.length; i++) {
+    for (let k = i + 2; k < places.length; k++) {
+      const [a, b, c, d] = [places[i - 1], places[i], places[k - 1], places[k]];
+      if (turns(a, b, c) * turns(a, b, d) < 0 && turns(c, d, a) * turns(c, d, b) < 0) count++;
+    }
+  }
+  return count;
+}
+
+const isWorkable = (design: Design) => generate(design).ok;
+
 describe('the kind of a side', () => {
   const round = reshaped(shapeOf('cone'), 0, { kind: 'round', bend: 40 });
 
@@ -301,13 +344,116 @@ describe('the kind of a side', () => {
     }
   });
 
-  it('changes nothing else when it is chosen', () => {
-    for (const kind of ['straight', 'round', 'oval', 'free'] as const) {
-      const vase = shapeOf('vase');
-      const chosen = setCurve(vase, 1, kind);
-      expect(kindsOf(chosen)).toEqual(kindsOf(vase).with(1, kind));
-      expectSamePlaces(chosen, vase);
+  it.each(STARTING_SHAPES)('changes nothing else of $id when it is chosen', ({ content }) => {
+    const { design } = content;
+    const choose = (before: Shape, segment: number, kind: SideCurve['kind'], what: string) => {
+      const chosen = setCurve(before, segment, kind);
+      expect(chosen.segments[segment].curve.kind, what).toBe(kind);
+      expect(sideMoves(design.shape, chosen).with(segment, 0), what).toEqual(
+        design.shape.segments.map(() => expect.closeTo(0, 1)),
+      );
+      expect(isWorkable({ ...design, shape: chosen }), what).toBe(true);
+      return chosen;
+    };
+    design.shape.segments.forEach((_, segment) => {
+      const kinds = KINDS.filter((kind) => kind !== 'oval' || canBeOval(design.shape, segment));
+      for (const first of kinds) {
+        const once = choose(design.shape, segment, first, `side ${segment + 1} ${first}`);
+        for (const then of kinds) {
+          choose(once, segment, then, `side ${segment + 1} ${first}, then ${then}`);
+        }
+      }
+    });
+  });
+
+  it.each(STARTING_SHAPES)('leaves the parts of $id that are begun', ({ content }) => {
+    const { shape } = content.design;
+    for (let begun = 1; begun < shape.segments.length; begun++) {
+      for (let segment = begun; segment < shape.segments.length; segment++) {
+        for (const kind of KINDS) {
+          if (kind === 'oval' && !canBeOval(shape, segment)) continue;
+          const what = `side ${segment + 1} ${kind} after ${begun}`;
+          expect(hasRoomFor(shape, segment, kind), what).toBe(true);
+          const chosen = withPartsOf(shape, setCurve(shape, segment, kind), begun)!;
+          expect(chosen.segments[segment].curve.kind, what).toBe(kind);
+          expect(sideMoves(shape, chosen).with(segment, 0), what).toEqual(
+            shape.segments.map(() => expect.closeTo(0, 1)),
+          );
+        }
+      }
     }
+  });
+
+  it('is not offered where the side would run through another or the centre line', () => {
+    const antenna = setCurve(HAT, 0, 'oval');
+    expect(antenna.segments[0].curve).toEqual({ kind: 'oval', bulges: 'outward' });
+    expect(hasRoomToTurn(antenna, 0)).toBe(false);
+    expect(turnOver(antenna, 0)).toBe(antenna);
+    expect(hasRoomToTurn(setCurve(HAT, 1, 'oval'), 1)).toBe(true);
+  });
+
+  it('never makes the side of a shape cross itself or the centre line', () => {
+    const pick = randomFrom(11);
+    for (let run = 0; run < 300; run++) {
+      let shape = shapeOf('vase');
+      for (let index = 1; index < 5; index++) {
+        shape = moveNode(shape, index, {
+          r: pick(5, 90),
+          z: positionsOf(shape)[index].z + pick(-60, 60),
+        });
+      }
+      shape = shape.segments.reduce(
+        (next, _, i) => withSegment(next, i, { curve: { kind: 'straight' } }),
+        shape,
+      );
+      if (crossings(shape) > 0) continue;
+      const segment = run % 4;
+      for (const kind of ['round', 'oval'] as const) {
+        if (kind === 'oval' && !canBeOval(shape, segment)) continue;
+        const chosen = setCurve(shape, segment, kind);
+        const what = `run ${run}, ${kind}`;
+        expect(chosen === shape, what).toBe(!hasRoomFor(shape, segment, kind));
+        for (const made of [chosen, turnOver(chosen, segment)]) {
+          expect(crossings(made), what).toBe(0);
+          expect(
+            Math.min(...sketchOf(made)[segment].rows.map(({ radius }) => radius)),
+            what,
+          ).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
+  });
+
+  it('is smooth again at a point where the sides run on as before', () => {
+    const ball = shapeOf('ball');
+    for (const segment of [0, 1]) {
+      const back = setCurve(setCurve(ball, segment, 'straight'), segment, 'oval');
+      expect(joinsOf(back)[0]).toBe('smooth');
+      expect(sideMoves(ball, back)).toEqual([expect.closeTo(0, 6), expect.closeTo(0, 6)]);
+    }
+  });
+
+  it('keeps a corner that was chosen where the sides run on', () => {
+    const cornered = setJoin(shapeOf('ball'), 1, 'corner');
+    expect(joinsOf(setCurve(cornered, 0, 'free'))[0]).toBe('corner');
+  });
+
+  it('joins a side to a wall again when it returns to a type that can', () => {
+    const straight = setCurve(shapeOf('round-hat'), 0, 'straight');
+    expect(joinsOf(straight)[0]).toBe('corner');
+    expect(joinsOf(setCurve(straight, 0, 'free'))[0]).toBe('smooth');
+  });
+
+  it('bulges to the side where the corners are gentler when a straight side is bent', () => {
+    const back = setCurve(setCurve(HAT, 1, 'straight'), 1, 'oval');
+    expect(back.segments[1].curve).toEqual({ kind: 'oval', bulges: 'inward' });
+  });
+
+  it('bulges the other way without moving the sides beside it', () => {
+    const oval = setCurve(HAT, 1, 'oval');
+    const over = turnOver(oval, 1);
+    expect(over.segments[1].curve).toEqual({ kind: 'oval', bulges: 'outward' });
+    expect(sideMoves(HAT, over).with(1, 0)).toEqual(HAT.segments.map(() => expect.closeTo(0, 1)));
   });
 
   it('keeps the curve of a side that is set free', () => {
@@ -334,6 +480,45 @@ describe('joining two sides', () => {
     const joined = setJoin(free, 1, 'smooth');
     expect(joinsOf(joined)[0]).toBe('smooth');
     expect(directionAt(joined, 1, 'in')).toBeCloseTo(directionAt(free, 1, 'out'), 6);
+  });
+
+  /** A long slender side whose handles are long enough to swing through the centre line. */
+  const swinging = withSegment(HAT, 0, {
+    curve: { kind: 'free', out: { angle: 0.6, reach: 0.4 }, in: { angle: 3, reach: 0.35 } },
+  });
+
+  it.each([
+    ...STARTING_SHAPES.map(({ id, content }) => [id, content.design.shape] as const),
+    ['a hat with a swinging antenna', swinging] as const,
+  ])('keeps %s workable and free of loops after any choice of sides', (id, shape) => {
+    const design = STARTING_SHAPES.find((one) => one.id === id)?.content.design ?? designOf('cone');
+    shape.segments.forEach((_, segment) => {
+      for (const kind of KINDS) {
+        if (kind === 'oval' && !canBeOval(shape, segment)) continue;
+        const chosen = setCurve(shape, segment, kind);
+        for (const node of [segment, segment + 1]) {
+          for (const join of ['smooth', 'extra-smooth'] as const) {
+            if (joinObstacle({ shape: chosen }, node, join) !== null) continue;
+            const joined = setJoin(chosen, node, join);
+            const what = `side ${segment + 1} ${kind}, point ${node + 1} ${join}`;
+            expect(isWorkable({ ...design, shape: joined }), what).toBe(true);
+            expect(crossings(joined), what).toBe(0);
+          }
+        }
+      }
+    });
+  });
+
+  it('pulls a handle in where the side would swing through the centre line', () => {
+    const cornered = setCurve(swinging, 1, 'straight');
+    const joined = setJoin(cornered, 1, 'smooth');
+    expect(joinsOf(joined)[0]).toBe('smooth');
+    expect(Math.min(...sketchOf(joined)[0].rows.map(({ radius }) => radius))).toBeGreaterThan(2);
+  });
+
+  it('leaves everything as it is where an arc could only follow through the centre line', () => {
+    const round = setCurve(setCurve(HAT, 1, 'straight'), 0, 'round');
+    expect(setJoin(round, 1, 'smooth')).toBe(round);
   });
 
   it('leaves the curves as they are when a point becomes a corner', () => {

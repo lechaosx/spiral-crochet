@@ -33,12 +33,12 @@
         "curve": {
           "kind": "free",
           "out": {
-            "angle": 0.6,
-            "reach": 0.4
+            "angle": 0.3,
+            "reach": 0.6
           },
           "in": {
-            "angle": 3,
-            "reach": 0.35
+            "angle": 0,
+            "reach": 0.05
           }
         },
         "to": {
@@ -64,23 +64,16 @@
         "name": "Shoulder",
         "placement": {
           "kind": "rise",
-          "mm": 34
+          "mm": 30
         },
         "curve": {
-          "kind": "free",
-          "out": {
-            "angle": 3,
-            "reach": 0.35
-          },
-          "in": {
-            "angle": 62,
-            "reach": 0.35
-          }
+          "kind": "round",
+          "bend": -34.2
         },
         "to": {
           "size": {
             "kind": "circumference",
-            "mm": 227
+            "mm": 190
           },
           "section": {
             "aspect": 1,
@@ -100,18 +93,11 @@
         "name": "Crown",
         "placement": {
           "kind": "rise",
-          "mm": 62
+          "mm": 76.4
         },
         "curve": {
-          "kind": "free",
-          "out": {
-            "angle": 62,
-            "reach": 0.35
-          },
-          "in": {
-            "angle": 0,
-            "reach": 0.5
-          }
+          "kind": "round",
+          "bend": 34.2
         },
         "to": {
           "size": {

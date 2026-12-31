@@ -200,12 +200,12 @@ test('the place within a round is marked in its line, and said beside it', async
   await page.getByRole('checkbox', { name: 'Split by round' }).check();
   const step = chosenLine(page).locator('[aria-current="step"]');
   const place = about(page).locator('.facts > div', { hasText: 'Stitch of the round' });
-  await type(page, 'Stitch', '2,996');
+  await type(page, 'Stitch', '3,065');
   await expect(step).toHaveText('15\u00a0HDC,\u00a0INC');
-  const [, first] = /(\d+) of 160$/.exec((await place.textContent()) ?? '') ?? [];
+  const [, first] = /(\d+) of 155$/.exec((await place.textContent()) ?? '') ?? [];
   const round = await chosenLine(page).locator('.round').textContent();
-  await type(page, 'Stitch', '3040');
-  await expect(place).toHaveText(new RegExp(`${Number(first) + 44} of 160$`));
+  await type(page, 'Stitch', '3109');
+  await expect(place).toHaveText(new RegExp(`${Number(first) + 44} of 155$`));
   await expect(chosenLine(page).locator('.round')).toHaveText(round ?? '?');
   const steps = chosenLine(page).locator('.phrase');
   await expect(steps.nth(5)).toHaveAttribute('aria-current', 'step');
@@ -215,7 +215,7 @@ test('the place within a round is marked in its line, and said beside it', async
   const before = texts.slice(0, 3).reduce((sum, text) => sum + madeBy(text), 0);
   await steps.nth(3).click();
   await expect(step).toHaveText(texts[3]);
-  await expect(place).toHaveText(new RegExp(`${before + 1} of 160$`));
+  await expect(place).toHaveText(new RegExp(`${before + 1} of 155$`));
 });
 
 for (const [width, height] of [
