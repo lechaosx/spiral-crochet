@@ -57,7 +57,7 @@ A stitch stands one row above the stitches it is worked into. Its place follows 
 - The stitches between two passes are one **lap**. They share it evenly, because neighbouring stitches pull each other even.
 - Every stitch is worked at full height, so the ring would stand level with a step of one row at its start. The fabric evens that step out over the turn: at turn *t* the working edge is at *S* = *h* (*t* + ½), which puts the ring at *h* on average and each lap one row above the last.
 
-At the end the edge stays level for one turn at the end of the shape. Its stitches shrink from full height to nothing, which is the usual tapered finish and part of the instructions. A closed shape ends one row before its tip, and the remaining stitches are drawn together.
+At the end the edge stays level for one turn at the end of the shape. Its stitches shrink from full height to nothing in the model, while the pattern has them worked like all others. A closed shape ends one row before its tip, and the remaining stitches are drawn together.
 
 Rows cannot drift, however long the piece is: they are counted in the fabric and not along an assumed path. The marker is an origin for positions and no more. Stitch counts are compared at every stitch, and nothing has to add up at the marker.
 

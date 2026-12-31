@@ -570,10 +570,6 @@ button.tag.locked:not(.chosen) {
     display: none;
   }
 
-  [data-stage="crochet"] .columns {
-    display: none;
-  }
-
   .looking {
     gap: 2px;
     padding-top: 0;

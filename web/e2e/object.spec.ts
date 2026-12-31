@@ -185,14 +185,14 @@ test('arrow keys go from stitch to stitch and once around', async ({ page }) => 
   await expect(chosenLine(page)).toHaveCount(0);
 });
 
-test('arrow keys scroll the pattern while no stitch is chosen', async ({ page }) => {
+test('arrow keys scroll what is read while no stitch is chosen', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
   await lookAt(page, 'Vase');
-  const key = page.locator('.lines summary');
-  await key.click();
-  await key.press('ArrowDown');
-  await expect
-    .poll(() => page.locator('.lines').evaluate((lines) => lines.scrollTop))
-    .toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'How to read it' }).click();
+  const help = page.getByRole('dialog', { name: 'How to read it' });
+  await help.locator('p').first().click();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => help.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(0);
 });
 
 test('the place within a round is marked in its line, and said beside it', async ({ page }) => {
@@ -228,6 +228,8 @@ for (const [width, height] of [
   test(`the chosen line is seen in the list at ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await lookAt(page, 'Mushroom hat');
+    // The first one that is chosen leads to what there is to say about it.
+    await type(page, 'Stitch', '1');
     const tab = page.getByRole('radio', { name: 'Pattern' });
     if (await tab.isVisible()) await tab.check();
     for (const isSplit of [false, true]) {
@@ -256,7 +258,7 @@ test('what is clicked in the list is chosen, and stays under the pointer', async
   const boxes = await options(page).evaluateAll((all) =>
     all.map((one) => one.getBoundingClientRect().toJSON()),
   );
-  const cut = boxes.findIndex(({ top }) => top > list.y + list.height - 60);
+  const cut = boxes.findIndex(({ top }) => top > list.y + list.height - 10);
   await page
     .locator('.lines')
     .evaluate(
@@ -385,6 +387,7 @@ test('the other way to place increases is chosen, compared and undone', async ({
     return Number((await row.getByRole('cell').nth(column).innerText()).replace(',', ''));
   };
   const stretch = (await stretches(page)).at(-1)?.last;
+  await page.getByRole('button', { name: 'Compare' }).click();
   expect(await total(1)).toBe(stretch);
 
   await undo.click();
@@ -457,12 +460,22 @@ test('the object turns and goes back to the front', async ({ page }) => {
   await expect(chosenLine(page)).toHaveCount(0);
 });
 
-test('the difference leads to the stitch that is furthest off', async ({ page }) => {
+test('the drawn shape lies over the stitches, and leads to the one that is furthest off', async ({
+  page,
+}) => {
   await lookAt(page, 'Ball');
-  await page.getByRole('radio', { name: 'Off the shape' }).check();
-  await expect(about(page).getByText('All stitches are off by less')).toBeVisible();
+  await look(page);
+  const alone = await look(page);
+  const drawn = page.getByRole('button', { name: 'Drawn shape' });
+  await drawn.click();
+  await page.mouse.move(0, 0);
+  await expect.poll(() => look(page)).not.toBe(alone);
+  const colours = page.getByRole('list', { name: 'Stitches that are off the drawn shape' });
+  // Whole stitches come as close as they can, so there is nothing to explain a colour for.
+  await expect(about(page).getByText('Every stitch is within')).toBeVisible();
+  await expect(colours).toHaveCount(0);
   const said = await about(page).getByText('The furthest is').textContent();
-  const [amount] = /[\d.]+ mm (inside|outside)/.exec(said ?? '') ?? [];
+  const [amount] = /[\d.]+ mm (inside|outside)/.exec(said?.split('furthest is')[1] ?? '') ?? [];
   await about(page).getByRole('button', { name: 'Show it' }).click();
   await expect(about(page).locator('.facts').last()).toContainText(amount ?? '?');
 });
@@ -561,8 +574,6 @@ test('a lengthwise cut is turned to when it is made', async ({ page }) => {
 for (const [name, which] of [
   ['magic ring', /^Magic ring/],
   ['line inside a run', /^\d\d+\sHDC/],
-  ['taper', /^Over the remaining/],
-  ['last line', /^Fasten off/],
 ] as const) {
   test(`a chosen ${name} stays chosen while the shape changes`, async ({ page }) => {
     await lookAt(page, 'Vase');

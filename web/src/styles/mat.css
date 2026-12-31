@@ -174,7 +174,7 @@
 
 .grid text {
   fill: var(--on-mat);
-  font: 500 12.5px var(--font-narrow);
+  font: 500 13px var(--font-narrow);
 }
 
 .grid .axis {
@@ -412,7 +412,7 @@
   border-radius: 2px;
   background: none;
   color: var(--tape);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 20px;
   white-space: nowrap;
@@ -507,7 +507,7 @@ button.tag.wrong {
   border: 0;
   background: none;
   color: var(--on-mat);
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -523,6 +523,95 @@ button.tag-head {
 
 button.tag-head:hover:not(:disabled) {
   background: color-mix(in srgb, var(--tape) 25%, var(--mat));
+}
+
+/* Sizes of what is chosen, below the object, which ends above them */
+
+.sizes {
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  gap: 6px;
+  /* The buttons for the view are beside them. */
+  max-width: calc(100% - 3 * var(--control) - 40px);
+  color: var(--tape);
+  font: 500 16px var(--font-narrow);
+}
+
+.sizes > * {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+  gap: 5px;
+  padding: 0 10px;
+}
+
+.sizes button {
+  border-color: var(--tape);
+  background: var(--mat);
+  color: inherit;
+  font: inherit;
+}
+
+.sizes button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tape) 25%, var(--mat));
+}
+
+.sizes b {
+  font-weight: 650;
+}
+
+[data-stage="shape"] .turntable {
+  bottom: calc(12px + var(--control));
+}
+
+/* Beside the corner in which the drawing, to which they lead, has a button */
+@media (width < 1024px) {
+  .sizes {
+    left: calc(20px + var(--control));
+    max-width: calc(100% - 4 * var(--control) - 48px);
+  }
+}
+
+/* They are below each other. */
+@media (760px <= width < 940px) and (height >= 480px) {
+  [data-stage="shape"] .turntable {
+    bottom: calc(18px + 2 * var(--control));
+  }
+}
+
+@media (width < 760px), (height < 480px) {
+  .sizes {
+    left: calc(12px + var(--control));
+    bottom: 6px;
+    gap: 4px;
+    max-width: calc(100% - 4 * var(--control) - 32px);
+  }
+
+  .sizes > * {
+    padding: 0 5px;
+    gap: 4px;
+  }
+
+  [data-stage="shape"] .turntable {
+    bottom: calc(6px + var(--control));
+  }
+
+  /* There is no room for how many there are of each stitch above what the colours mean. */
+  .legends:has(.difference-legend) .stitch-legend {
+    display: none;
+  }
+
+  .difference-legend {
+    display: grid;
+    grid-template-rows: repeat(3, auto);
+    grid-auto-flow: column;
+    gap: 0 14px;
+    margin-top: 0;
+  }
 }
 
 /* Drawing something new */
@@ -599,8 +688,7 @@ button.tag-head:hover:not(:disabled) {
 
 /* What the tiles and their colours mean, over the object */
 
-.stitch-legend,
-.difference-legend {
+.legends {
   position: absolute;
   top: 6px;
   left: 6px;
@@ -653,32 +741,20 @@ button.tag-head:hover:not(:disabled) {
   fill: var(--decrease);
 }
 
-.difference-legend ul {
-  margin: 4px 0;
+.difference-legend {
+  margin-top: 8px;
 }
 
 .difference-legend li {
   display: flex;
-  height: 20px;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
 }
 
 .difference-legend i {
   width: 18px;
-}
-
-/* A bound stands beside the edge between two colours. */
-.difference-legend li span {
-  margin: 10px 0 0 6px;
-  font-weight: 500;
-}
-
-.difference-legend .lines-mean::before {
-  content: "";
-  display: inline-block;
-  width: 18px;
-  margin-right: 6px;
-  border-top: 2px solid var(--drawn-line);
-  vertical-align: middle;
+  height: 20px;
 }
 
 @media (width < 760px) and (height >= 480px), (width < 560px) {
@@ -694,11 +770,11 @@ button.tag-head:hover:not(:disabled) {
   }
 
   .mat-note {
-    font-size: 12.5px;
+    font-size: 13px;
     max-width: calc(100% - 170px);
   }
 
-  :is(.stitch-legend, .difference-legend) {
+  .legends {
     top: 0;
     left: 0;
   }

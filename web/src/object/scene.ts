@@ -22,12 +22,11 @@ import { arrowMaterial, COLOURS, type Colours, tileMaterial, tileUniforms } from
 import { CORNERS, LOOKS, middleOf, type ObjectModel, TILE_TRIANGLES } from './model.ts';
 import { createViewpoint } from './viewpoint.ts';
 
-export type Picture = 'stitches' | 'difference';
-
 /** Everything that decides what is seen, apart from where it is seen from. */
 export interface Sight {
   readonly model: ObjectModel;
-  readonly picture: Picture;
+  /** The drawn shape lies over the stitches, and those that are far off it are coloured. */
+  readonly hasDrawn: boolean;
   readonly hasSpiral: boolean;
   /** Takes away the side that its direction points to. */
   readonly cut: { readonly plane: Plane; readonly edges: Cut } | null;
@@ -69,6 +68,8 @@ export interface ObjectScene {
 
 /** Least that is seen above and below the stitch that is approached, in mm. */
 const NEAREST = 30;
+/** An object that is shorter than this has few lines of the drawn shape, in pixels. */
+const SMALL = 400;
 /** Pixels that a pointer may wander while it chooses a stitch. */
 const SLACK = 5;
 
@@ -155,6 +156,11 @@ export function createScene(
     const isWorked = lines.worked.visible;
     lines.spiral.material.linewidth = Math.min(3, Math.max(1, room * (isWorked ? 0.1 : 0.2)));
     lines.worked.material.linewidth = Math.min(5, Math.max(1.5, room * 0.3));
+    // Lines that are close together would hide the stitches below them.
+    const isSmall = longestOf(sight.model) * view.scale() < SMALL;
+    for (const { geometry } of [lines.net, lines.netBehind]) {
+      geometry.instanceCount = isSmall ? sight.model.drawn.coarse : Number.POSITIVE_INFINITY;
+    }
     const size = Math.min(arrowSize(sight.model), 13 / view.scale());
     arrows.material.uniforms.size.value = Math.max(0.5 * sight.model.stitchWidth, size);
     renderer.render(scene, view.camera);
@@ -251,7 +257,7 @@ export function createScene(
     const before = sight;
     sight = next;
     const isNew = before?.model !== next.model;
-    const { model, picture, chosen } = next;
+    const { model, hasDrawn, chosen } = next;
     if (isNew) {
       layModel(model);
       setLine(lines.net, model.drawn.net);
@@ -261,12 +267,11 @@ export function createScene(
     if (isNew || before?.hasSpiral !== next.hasSpiral) laySpiral(next);
     if (isNew || before?.selection !== next.selection) layPoint(next);
 
-    const isDifference = picture === 'difference';
-    lines.net.visible = isDifference;
-    lines.netBehind.visible = isDifference;
-    lines.cutDrawn.visible = isDifference && next.cut !== null;
-    lines.cutFabric.material.color = isDifference ? colours.section : colours.fabric;
-    uniforms.isDifference.value = isDifference;
+    lines.net.visible = hasDrawn;
+    lines.netBehind.visible = hasDrawn;
+    lines.cutDrawn.visible = hasDrawn && next.cut !== null;
+    lines.cutFabric.material.color = hasDrawn ? colours.section : colours.fabric;
+    uniforms.hasDrawn.value = hasDrawn;
     uniforms.isOld.value = next.isOld;
     const { firstParent, parents, count: all } = model.stitches;
     const mark = next.isOld ? null : chosen;
@@ -295,7 +300,7 @@ export function createScene(
     const passed = worked === null ? Number.POSITIVE_INFINITY : Math.ceil((worked - 2) / every);
     arrows.geometry.setDrawRange(0, 3 * Math.max(0, passed));
 
-    if (isNew) view.setExtent(model.bounds);
+    if (isNew) view.setExtent({ ...model.bounds, places: model.drawn.positions });
     if (before === null) view.showAll();
     render();
   };
@@ -454,9 +459,12 @@ function pairsOf(path: Float32Array): Float32Array {
 const spiralOver = ({ places, outward, stitches: { count }, stitchWidth }: ObjectModel) =>
   places.slice(0, 3 * count).map((value, i) => value + (stitchWidth / 16) * outward[i]);
 
+/** How long the object is in the direction in which it is longest, in mm. */
+const longestOf = ({ bounds: { from, to } }: ObjectModel) =>
+  Math.max(to.x - from.x, to.y - from.y, to.z - from.z);
+
 /** Length of the arrows with all of the object in view, in mm. */
-const arrowSize = ({ stitchWidth, bounds: { from, to } }: ObjectModel) =>
-  Math.max(0.6 * stitchWidth, Math.max(to.x - from.x, to.y - from.y, to.z - from.z) / 60);
+const arrowSize = (model: ObjectModel) => Math.max(0.6 * model.stitchWidth, longestOf(model) / 60);
 /** Stitches from one arrow to the next. */
 const arrowSpacing = (model: ObjectModel) =>
   Math.max(9, Math.round((8 * arrowSize(model)) / model.stitchWidth));

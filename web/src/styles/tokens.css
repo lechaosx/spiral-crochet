@@ -46,10 +46,10 @@
   --drawn-line: #ffffff;
   --spiral: #10332a;
 
-  /* How far the stitches are off the drawn shape */
-  --as-drawn: #e4dfce;
   /* Where it is cut, between the mat and the white line of the drawn shape */
   --section: light-dark(#10332a, #878d96);
+
+  /* Stitches that are far off the drawn shape */
   --inside-1: #cdb4e4;
   --inside-2: #a279d2;
   --inside-3: #6a2fb5;

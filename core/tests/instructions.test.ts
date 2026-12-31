@@ -60,22 +60,12 @@ it('starts an open tube with a chain', () => {
   expect(textOf(cylinder(12, 30))).toEqual([
     'Chain 12 and join them into a ring without twisting',
     '12 DC, one in each chain',
-    '42 DC',
-    'Over the remaining 12 stitches, reduce the height gradually to a slip stitch',
-    '12 DC',
-    'Fasten off',
+    '54 DC',
   ]);
 });
 
-it('starts a disc by doubling the ring, and tapers from between two operations', () => {
-  expect(textOf(cone(90, 12))).toEqual([
-    'Magic ring: 7 DC',
-    '4 INC',
-    'Over the remaining 13 stitches, reduce the height gradually to a slip stitch',
-    '3 INC',
-    '7 DC',
-    'Fasten off',
-  ]);
+it('starts a disc by doubling the ring', () => {
+  expect(textOf(cone(90, 12))).toEqual(['Magic ring: 7 DC', '7 INC', '7 DC']);
 });
 
 it('draws a closed end together', () => {
@@ -301,19 +291,16 @@ describe('the pattern in rounds', () => {
     const plain = handMade(6, steps('36 PLAIN'));
     const groups = (starts: readonly number[]) =>
       inRounds(plain, starts).map(({ from, to, section }) => [from, to, section]);
-    // The last one also says to fasten off.
     expect(groups([])).toEqual([
       [1, 1, 0],
-      [2, 6, 0],
-      [7, 7, 0],
+      [2, 7, 0],
     ]);
     // A section that begins within a round has the next one as its first.
     for (const start of [13, 18]) {
       expect(groups([start])).toEqual([
         [1, 1, 0],
         [2, 4, 0],
-        [5, 6, 1],
-        [7, 7, 1],
+        [5, 7, 1],
       ]);
     }
   });

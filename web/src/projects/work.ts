@@ -16,8 +16,8 @@ export interface Plan {
 }
 
 /**
- * What is crocheted. Moves are counted: the chain, the ring, every operation and what ends the piece
- * are one each.
+ * What is crocheted. Moves are counted: the chain, the ring, every operation and pulling the end
+ * closed are one each.
  */
 export interface Work {
   /** The last one is followed. Each has the operations of the one before, as far as it kept them. */
@@ -35,6 +35,10 @@ export const movesToStart = ({ start }: Worked): number => (start === 'chain' ? 
 export const operationsIn = ({ steps }: Worked): number =>
   steps.reduce((sum, step) => sum + ('times' in step ? step.times : 1), 0);
 
+/**
+ * The most moves that can be made. Older projects count one more than is worked for an open end,
+ * where fastening off was a move.
+ */
 export const movesIn = (record: Worked): number => movesToStart(record) + operationsIn(record) + 1;
 
 /** Operations that are worked, those that note a count included. */

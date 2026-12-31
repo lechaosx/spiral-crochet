@@ -75,7 +75,7 @@ it('writes the pattern with and without rounds', () => {
   expect(split).toMatch(/^Antenna:\nRound 1: Magic ring: 5 HDC {2}\(5\)$/m);
   expect(split).toMatch(/^Rounds 2–8: \[5 HDC\] × 7 {2}\(5\)$/m);
   expect(split).toMatch(/^Round 9: 4 HDC, INC {2}\(6\)$/m);
-  expect(split).toMatch(/HDC {2}\(\d+, not a full round\)\nFasten off$/m);
+  expect(split).toMatch(/HDC {2}\(\d+, not a full round\)$/m);
 });
 
 it.each([

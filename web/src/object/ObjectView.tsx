@@ -7,14 +7,14 @@ import { usePreferences } from '../ui/preferences.ts';
 import { isCutAway } from './cut.ts';
 import { DifferenceLegend, StitchLegend } from './Legend.tsx';
 import { middleOf } from './model.ts';
-import type { ObjectScene, Picture, Sight } from './scene.ts';
+import type { ObjectScene, Sight } from './scene.ts';
 
 interface ObjectViewProps {
   /** The last pattern that could be made. */
   readonly pattern: PatternSummary | null;
   readonly state: PatternState;
   readonly startsAt: ProjectContent['startsAt'];
-  readonly picture: Picture;
+  readonly hasDrawn: boolean;
   readonly hasSpiral: boolean;
   readonly cut: Sight['cut'];
   readonly chosen: Sight['chosen'];
@@ -38,7 +38,7 @@ interface ObjectViewProps {
 
 /** The object in 3D. Dragging turns it, and a click chooses. */
 export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
-  const { pattern, state, startsAt, picture, hasSpiral, cut, chosen, selection, parts } = props;
+  const { pattern, state, startsAt, hasDrawn, hasSpiral, cut, chosen, selection, parts } = props;
   const { upTo, hook, isHeld, isHidden, onChoose, onWalk, onOpen, view } = props;
   const [{ theme, unit }] = usePreferences();
   const model = pattern?.object ?? null;
@@ -61,10 +61,10 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
   useEffect(() => {
     if (scene === null || model === null || isHidden) return;
     scene.show({
-      ...{ model, picture, hasSpiral, cut, isOld },
+      ...{ model, hasDrawn, hasSpiral, cut, isOld },
       ...{ chosen, upTo, selection, parts },
     });
-  }, [scene, model, picture, hasSpiral, cut, isOld, isHidden, chosen, upTo, selection, parts]);
+  }, [scene, model, hasDrawn, hasSpiral, cut, isOld, isHidden, chosen, upTo, selection, parts]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the theme decides the colours
   useEffect(() => scene?.repaint(), [scene, theme]);
   const stitch = chosen?.stitch ?? null;
@@ -136,15 +136,15 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
           onHook={hook === null ? null : () => scene.approach(hook, true)}
         />
       )}
-      {scene !== null && pattern && model && !isOld && picture === 'stitches' && (
-        <StitchLegend
-          model={model}
-          startsAt={startsAt}
-          abbreviation={pattern.stitch.abbreviation}
-        />
-      )}
-      {scene !== null && model && !isOld && picture === 'difference' && (
-        <DifferenceLegend model={model} unit={unit} />
+      {scene !== null && pattern && model && !isOld && (
+        <div className="legends">
+          <StitchLegend
+            model={model}
+            startsAt={startsAt}
+            abbreviation={pattern.stitch.abbreviation}
+          />
+          {hasDrawn && <DifferenceLegend model={model} unit={unit} />}
+        </div>
       )}
       {cut && chosen && model && isCutAway(cut.plane, middleOf(model, chosen.stitch)) && (
         <p className="mat-note">The chosen stitch is in the part that is cut away.</p>

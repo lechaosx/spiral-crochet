@@ -2,10 +2,15 @@ import type { Vec3 } from '@spiral-crochet/core';
 import { PerspectiveCamera, Spherical, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
-export interface Box {
+export interface Extent {
   readonly from: Vec3;
   readonly to: Vec3;
+  /** Coordinates of places on the outside, one after the other. */
+  readonly places: Float32Array;
 }
+
+/** A ring around the middle of the object, by how far it lies above and away from that. */
+type Ring = readonly [up: number, out: number];
 
 /** From where the object is seen, and everything that changes that. */
 export interface Viewpoint {
@@ -13,7 +18,7 @@ export interface Viewpoint {
   /** Pixels that a mm takes in the middle of the object. */
   scale(): number;
   /** Takes the extent of the object. It keeps filling the view until the user zooms or moves it. */
-  setExtent(extent: Box): void;
+  setExtent(extent: Extent): void;
   setSize(width: number, height: number): void;
   /** Zooms into the middle, or so that a place in view stays where it is. */
   zoom(factor: number, place: Vector3 | null): void;
@@ -40,8 +45,35 @@ const STANDARD = { polar: (74 * Math.PI) / 180, azimuth: 0 };
 /** The furthest that a place is turned away from the viewer once it is revealed, or approached. */
 const AWAY = Math.PI / 4;
 const AWAY_UP_CLOSE = Math.PI / 10;
+/** Room that is left around the object, as a share of the view. */
+const ROOM = 0.06;
+/** So many tell the outline of an object well enough to fit it into the view. */
+const LAYERS = 48;
 /** Half of the view at the closest, in mm. */
 const CLOSEST = 8;
+
+/** Directions around a ring, by how far they point sideways and to the front. The other side is the same. */
+const AROUND = Array.from({ length: 13 }, (_, i) => {
+  const angle = (i * Math.PI) / 12;
+  return [Math.sin(angle), Math.cos(angle)] as const;
+});
+
+/** The outermost place in every one of a few layers. */
+function ringsOf({ from, to, places }: Extent, { x, y, z }: Vector3): readonly Ring[] {
+  // A disc can be flat.
+  const high = to.y - from.y || 1;
+  const widest = new Array<number>(LAYERS).fill(-1);
+  for (let i = 0; i < places.length; i += 3) {
+    const above = Math.floor((LAYERS * (places[i + 1] - from.y)) / high);
+    const layer = Math.min(LAYERS - 1, above);
+    widest[layer] = Math.max(widest[layer], Math.hypot(places[i] - x, places[i + 2] - z));
+  }
+  const at = (layer: number) => from.y + (layer * high) / LAYERS - y;
+  return widest.flatMap((out, i) => {
+    if (out < 0) return [];
+    return [[at(i), out] as const, [at(i + 1), out] as const];
+  });
+}
 
 /**
  * Zooming narrows the view and leaves the camera where it is, at a distance from which it can never
@@ -51,14 +83,14 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
   const camera = new PerspectiveCamera((2 * Math.atan(TAN) * 180) / Math.PI);
   const controls = new OrbitControls(camera, canvas);
   controls.enableZoom = false;
-  let extent: Box = { from: { x: -1, y: -1, z: -1 }, to: { x: 1, y: 1, z: 1 } };
+  let middle = new Vector3();
+  let rings: readonly Ring[] = [[0, 1]];
   let distance = 1;
   /** What fills the view until the user zooms or moves it: everything, or so many mm around its centre. */
   let fitted: 'all' | number | null = 'all';
   let turning = 0;
 
-  const centre = () =>
-    new Vector3().addVectors(toVector(extent.from), toVector(extent.to)).divideScalar(2);
+  const centre = () => middle.clone();
   const direction = () => {
     const { phi, theta } = new Spherical().setFromVector3(
       camera.position.clone().sub(controls.target),
@@ -66,15 +98,18 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
     return { polar: phi, azimuth: theta };
   };
 
-  /** Zoom at which all of the object is just in view. */
+  /** Zoom at which all of the object is just in view, whichever way it is turned around itself. */
   const fittingZoom = (polar: number) => {
-    const { from, to } = extent;
-    const wide = Math.max(to.x - from.x, to.z - from.z) / 2;
-    const high = (to.y - from.y) / 2;
-    const [up, level] = [Math.abs(Math.cos(polar)), Math.abs(Math.sin(polar))];
-    const needed = Math.max(high * level + wide * up, wide / camera.aspect);
-    const nearest = distance - (wide * level + high * up);
-    return (TAN * nearest) / (1.1 * needed);
+    const [cos, sin] = [Math.cos(polar), Math.sin(polar)];
+    let needed = 0;
+    for (const [up, out] of rings) {
+      for (const [side, front] of AROUND) {
+        const depth = distance - up * cos - out * front * sin;
+        const high = Math.abs(up * sin - out * front * cos);
+        needed = Math.max(needed, high / depth, (out * side) / camera.aspect / depth);
+      }
+    }
+    return (TAN * (1 - ROOM)) / needed;
   };
   /** Null where the user has zoomed. */
   const wantedZoom = (polar: number) =>
@@ -221,8 +256,10 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
     camera,
     scale: () => (camera.zoom * canvas.clientHeight) / (2 * TAN * distance),
     setExtent: (next) => {
-      extent = next;
-      const reach = toVector(next.to).distanceTo(toVector(next.from)) / 2;
+      const [from, to] = [toVector(next.from), toVector(next.to)];
+      middle = from.clone().add(to).divideScalar(2);
+      rings = ringsOf(next, middle);
+      const reach = to.distanceTo(from) / 2;
       distance = (1.05 * reach) / Math.sin(Math.atan(TAN));
       camera.near = distance / 10;
       camera.far = distance * 4;

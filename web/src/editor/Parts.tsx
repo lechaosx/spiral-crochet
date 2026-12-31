@@ -1,14 +1,14 @@
 import { partNames } from '@spiral-crochet/core';
-import { CornerDownRight, Lock, Plus } from 'lucide-react';
+import { CornerDownRight, Lock } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import type { PatternSummary } from '../pattern/summary.ts';
 import type { ProjectContent } from '../projects/project.ts';
-import { addNode, addPart, canAddPart, fabricOf } from '../shape/edits.ts';
+import { addPart, canAddPart, fabricOf } from '../shape/edits.ts';
 import { nodesOf, type Shape, sketchOf } from '../shape/nodes.ts';
 import { extentOf } from '../shape/view.ts';
 import { usePreferences } from '../ui/preferences.ts';
 import { formatLength } from '../units.ts';
-import type { FindingEntry } from './Findings.tsx';
+import { type FindingEntry, topicOf } from './Findings.tsx';
 import { partIn, type Topic } from './selection.ts';
 import { WeightIcon } from './WeightIcon.tsx';
 import { gaugeText, materialText } from './YarnPanel.tsx';
@@ -28,13 +28,6 @@ interface PartsProps {
   /** Parts that are crocheted, or begun. */
   readonly begun: number;
 }
-
-/** Index of the part that a finding is about, -1 for the start and null for none. */
-const partOfFinding = ({ finding: { spots } }: FindingEntry): number | null => {
-  const [spot] = spots;
-  if (spot === undefined) return null;
-  return spot.segment === 0 && spot.at === 0 ? -1 : spot.segment;
-};
 
 /** The object in the order in which it is worked, and what it is worked with. */
 export function Parts(props: PartsProps) {
@@ -62,8 +55,8 @@ export function Parts(props: PartsProps) {
     pressedAt.current = null;
     list.current.scrollLeft -= Math.max(0, x + 1 - right) + Math.min(0, x - 1 - left);
   }, [topic]);
-  const row = (part: number, picture: ReactNode, name: string, about: string) => {
-    const finding = findings.find((entry) => partOfFinding(entry) === part);
+  const row = (part: number, picture: ReactNode, name: string, about: ReactNode) => {
+    const finding = findings.find(({ finding: one }) => partIn(topicOf(one)) === part);
     const count = around?.[part + 1];
     return (
       <button
@@ -93,96 +86,85 @@ export function Parts(props: PartsProps) {
     );
   };
   return (
-    <>
-      <nav
-        ref={list}
-        className="parts"
-        aria-label="Parts of the object"
-        onMouseDown={({ detail, target }) => {
-          if (detail === 1) firstPressed.current = (target as Element).closest('button');
-        }}
-      >
-        <button
-          type="button"
-          className="row whole"
-          aria-pressed={topic === null}
-          onClick={() => onTopic(null)}
-        >
-          <span className="row-name">Whole object</span>
-          <small>around</small>
-        </button>
-        <ol>
-          <li>
-            {row(
-              -1,
-              <StartPicture />,
-              'Start',
-              start === null ? 'The first stitches' : start === 'chain' ? 'Chain' : 'Magic ring',
-            )}
-          </li>
-          {names.map((name, part) => {
-            const extra = Math.round(100 * nodes[part + 1].fullness);
-            const length = `${formatLength(fabricOf(shape, part), unit)} long`;
-            return (
-              <li key={part}>
-                {row(
-                  part,
-                  <PartPicture shape={shape} part={part} isUpright={content.startsAt === 'top'} />,
-                  name,
-                  extra > 0 ? `${length}, ${extra} % extra` : length,
-                )}
-              </li>
-            );
-          })}
-        </ol>
-        <button
-          type="button"
-          className="quiet add"
-          disabled={!canAddPart(shape)}
-          onClick={(event) => {
-            pressedAt.current = event.detail > 0 ? event.clientX : null;
-            onCommit(addPart(shape));
-            onTopic({ kind: 'point', index: names.length + 1 });
-          }}
-        >
-          <CornerDownRight aria-hidden="true" />
-          <span className="short" aria-hidden="true">
-            Add
-          </span>
-          <span className="long">
-            {canAddPart(shape) ? 'Add a part at the end' : 'Nothing can follow a closed end'}
-          </span>
-        </button>
-        <button
-          type="button"
-          className="row yarn"
-          aria-pressed={topic?.kind === 'yarn'}
-          onClick={() => onTopic({ kind: 'yarn' })}
-        >
-          <HookPicture />
-          <span className="row-text">
-            <span className="row-name">{materialText(content.material)}</span>
-            <small>{gaugeText(content, unit)}</small>
-          </span>
-        </button>
-      </nav>
+    <nav
+      ref={list}
+      className="parts"
+      aria-label="Parts of the object"
+      onMouseDown={({ detail, target }) => {
+        if (detail === 1) firstPressed.current = (target as Element).closest('button');
+      }}
+    >
       <button
         type="button"
-        className="quiet split"
-        disabled={chosen === null || chosen < 0 || chosen < begun}
-        title={chosen === null || chosen < 0 ? 'Choose the part to split first' : undefined}
-        onClick={() => {
-          if (chosen === null) return;
-          onCommit(addNode(shape, chosen, 0.5));
-          onTopic({ kind: 'section', index: chosen });
+        className="row whole"
+        aria-pressed={topic === null}
+        onClick={() => onTopic(null)}
+      >
+        <span className="row-name">Whole object</span>
+        <small>around</small>
+      </button>
+      <ol>
+        <li>
+          {row(
+            -1,
+            <StartPicture />,
+            'Start',
+            start === null ? 'The first stitches' : start === 'chain' ? 'Chain' : 'Magic ring',
+          )}
+        </li>
+        {names.map((name, part) => {
+          const extra = Math.round(100 * nodes[part + 1].fullness);
+          const length = formatLength(fabricOf(shape, part), unit);
+          return (
+            <li key={part}>
+              {row(
+                part,
+                <PartPicture shape={shape} part={part} isUpright={content.startsAt === 'top'} />,
+                name,
+                extra > 0 ? (
+                  <>
+                    {length}, <span title="Extra fabric">+{extra} %</span>
+                    <span className="visually-hidden"> extra fabric</span>
+                  </>
+                ) : (
+                  `${length} long`
+                ),
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <button
+        type="button"
+        className="quiet add"
+        disabled={!canAddPart(shape)}
+        onClick={(event) => {
+          pressedAt.current = event.detail > 0 ? event.clientX : null;
+          onCommit(addPart(shape));
+          onTopic({ kind: 'point', index: names.length + 1 });
         }}
       >
-        <Plus aria-hidden="true" />
-        <span>
-          {chosen === null || chosen < 0 ? 'Split a part in two' : `Split ${names[chosen]} in two`}
+        <CornerDownRight aria-hidden="true" />
+        <span className="short" aria-hidden="true">
+          Add
+        </span>
+        <span className="long">
+          {canAddPart(shape) ? 'Add a part at the end' : 'Nothing can follow a closed end'}
         </span>
       </button>
-    </>
+      <button
+        type="button"
+        className="row yarn"
+        aria-pressed={topic?.kind === 'yarn'}
+        onClick={() => onTopic({ kind: 'yarn' })}
+      >
+        <HookPicture />
+        <span className="row-text">
+          <span className="row-name">{materialText(content.material)}</span>
+          <small>{gaugeText(content, unit)}</small>
+        </span>
+      </button>
+    </nav>
   );
 }
 

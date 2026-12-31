@@ -25,9 +25,6 @@ export type Instruction =
     }
   /** The live stitches were counted, and the pattern goes on from there. */
   | { readonly kind: 'recount'; readonly liveStitches: number; readonly operation: number }
-  /** Applies to all stitches from here to the end. */
-  | { readonly kind: 'taper'; readonly stitches: number }
-  | { readonly kind: 'fasten-off' }
   | { readonly kind: 'draw-closed'; readonly stitches: number };
 
 /** A run of plain stitches and the shaping after it. Either can be missing. */
@@ -51,16 +48,13 @@ function write(
   starts: readonly number[],
   arrange: (steps: readonly Step[]) => readonly (readonly Phrase[])[],
 ): Instruction[][] {
-  const { start, operations, stitches, ringStitches, taperStitches, end } = pattern;
+  const { start, operations, ringStitches, taperStitches, end } = pattern;
   const sections: Instruction[][] = [[], ...starts.map(() => [])];
   let section = 0;
   const add = (instruction: Instruction) => sections[section].push(instruction);
   if (start === 'chain') add({ kind: 'chain', count: ringStitches });
   add({ kind: 'ring', count: ringStitches, start });
 
-  // The taper starts with a whole operation, which an increase can put a stitch late.
-  const untapered = stitches.length - taperStitches;
-  const taper = operations.findIndex(({ firstChild }) => firstChild >= untapered);
   const known = new Map<string, Step>();
   let written = 0;
   const writeUntil = (until: number) => {
@@ -70,16 +64,15 @@ function write(
       written += count;
     }
   };
-  operations.forEach(({ code, live, firstChild }, i) => {
-    if (i === taper || code === RECOUNT || starts[section] === i) writeUntil(i);
+  operations.forEach(({ code, live }, i) => {
+    if (code === RECOUNT || starts[section] === i) writeUntil(i);
     while (starts[section] === i) section++;
-    if (i === taper) add({ kind: 'taper', stitches: stitches.length - firstChild });
     if (code !== RECOUNT) return;
     add({ kind: 'recount', liveStitches: live, operation: i });
     written = i + 1;
   });
   writeUntil(operations.length);
-  add(end === 'open' ? { kind: 'fasten-off' } : { kind: 'draw-closed', stitches: taperStitches });
+  if (end === 'closed') add({ kind: 'draw-closed', stitches: taperStitches });
   return sections;
 }
 
@@ -218,10 +211,6 @@ export function formatInstruction(instruction: Instruction, stitch: string): str
       return formatPhrases(instruction.phrases, stitch);
     case 'recount':
       return `Counted: ${instruction.liveStitches} live stitches`;
-    case 'taper':
-      return `Over the remaining ${instruction.stitches} stitches, reduce the height gradually to a slip stitch`;
-    case 'fasten-off':
-      return 'Fasten off';
     case 'draw-closed':
       return `Draw the yarn through the last ${instruction.stitches} stitches and pull closed`;
   }

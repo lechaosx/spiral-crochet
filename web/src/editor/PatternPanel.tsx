@@ -1,11 +1,12 @@
 import type { Design } from '@spiral-crochet/core';
 import { Check, Copy, Download, Printer } from 'lucide-react';
-import { useDeferredValue, useEffect, useState } from 'react';
+import { type ReactNode, useDeferredValue, useEffect, useState } from 'react';
 import type { Chosen } from '../pattern/chosen.ts';
 import type { PatternState, PatternSummary } from '../pattern/summary.ts';
 import { aboutMethod, aboutRounds, handednessOf, legendOf } from '../pattern/text.ts';
 import { fileNameOf } from '../projects/file.ts';
 import { download } from '../ui/download.ts';
+import { Help } from '../ui/Popup.tsx';
 import { usePreferences } from '../ui/preferences.ts';
 import { type Made, PatternLines } from './PatternLines.tsx';
 
@@ -21,13 +22,15 @@ interface PatternPanelProps {
   readonly made?: Made | null;
   /** Whether it is in view, which on a phone it may not be. */
   readonly isShown: boolean;
+  /** What there is to choose another pattern by, where that is done. */
+  readonly ways?: ReactNode;
   /** The pattern as text, to keep or to print. */
   readonly sheet: () => string;
 }
 
 export function PatternPanel(props: PatternPanelProps) {
   const { design, pattern, state, chosen, onChoose, onWalk, isShown, sheet } = props;
-  const { made = null } = props;
+  const { made = null, ways } = props;
   const [{ hasRounds }, setPreferences] = usePreferences();
   const [copying, setCopying] = useState<'done' | 'refused' | null>(null);
   const shown = useDeferredValue(pattern);
@@ -45,6 +48,9 @@ export function PatternPanel(props: PatternPanelProps) {
     >
       <div className="pattern-head">
         <h2 id="pattern-title">Pattern</h2>
+        {ways}
+      </div>
+      <div className="list-head">
         <label className="check" title="Starts a new line wherever a stitch marker is reached">
           <input
             type="checkbox"
@@ -53,11 +59,15 @@ export function PatternPanel(props: PatternPanelProps) {
           />
           Split by round
         </label>
+        {shown && (
+          <Help about="How to read it">
+            <HowToRead {...{ design, hasRounds }} pattern={shown} />
+          </Help>
+        )}
+        <span className="counts" aria-hidden="true">
+          {hasRounds ? 'Stitches' : 'Around'}
+        </span>
       </div>
-      <p className="columns" aria-hidden="true">
-        <span>{hasRounds ? 'Round' : 'Work'}</span>
-        <span>{hasRounds ? 'Stitches' : 'Around after it'}</span>
-      </p>
       <div className={`lines ${state === 'old' ? 'old' : ''} ${hasRounds ? 'by-round' : ''}`}>
         {state === 'old' && shown && (
           <p className="outdated" role="status">
@@ -67,23 +77,6 @@ export function PatternPanel(props: PatternPanelProps) {
         {shown ? (
           <>
             {handedness !== null && <p>{handedness}</p>}
-            <details>
-              <summary>How to read it</summary>
-              <p>
-                {shown.start === 'chain' && 'Chain and join. After that, '}
-                {shown.start === 'chain' ? 'work' : 'Work'} one continuous spiral, without joining
-                or turning. {aboutMethod[shown.method]}
-              </p>
-              {hasRounds && <p>{aboutRounds(shown)}</p>}
-              <dl>
-                {legendOf(design.generation.stitch).map(([code, meaning]) => (
-                  <div key={code}>
-                    <dt>{code}</dt>
-                    <dd>{meaning}</dd>
-                  </div>
-                ))}
-              </dl>
-            </details>
             <PatternLines
               sections={hasRounds ? shown.byRound : shown.sections}
               hasRounds={hasRounds}
@@ -145,3 +138,34 @@ export function PatternPanel(props: PatternPanelProps) {
     </section>
   );
 }
+
+interface HowToReadProps {
+  readonly design: Design;
+  readonly pattern: PatternSummary;
+  readonly hasRounds: boolean;
+}
+
+const HowToRead = ({ design, pattern, hasRounds }: HowToReadProps) => (
+  <>
+    <h3>How to read it</h3>
+    <dl>
+      {legendOf(design.generation.stitch).map(([code, meaning]) => (
+        <div key={code}>
+          <dt>{code}</dt>
+          <dd>{meaning}</dd>
+        </div>
+      ))}
+    </dl>
+    <p>
+      {hasRounds
+        ? 'The number at the end of a line counts the stitches of that round.'
+        : 'The number at the end of a line counts the stitches around the edge once it is worked.'}
+    </p>
+    <p>
+      {pattern.start === 'chain' && 'Chain and join. After that, '}
+      {pattern.start === 'chain' ? 'work' : 'Work'} one continuous spiral, without joining or
+      turning. {aboutMethod[pattern.method]}
+    </p>
+    {hasRounds && <p>{aboutRounds(pattern)}</p>}
+  </>
+);

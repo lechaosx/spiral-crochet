@@ -59,6 +59,8 @@ interface SideDrawingProps extends DrawingProps {
   readonly onFinding: (finding: Finding) => void;
   /** What the object would be with a problem solved. */
   readonly proposal: Shape | null;
+  /** The size that is typed from the beginning, by its key. */
+  readonly typedSize: string | null;
 }
 
 type Grip =
@@ -76,7 +78,7 @@ const HOLD = { least: 12, most: 22 };
 /** The object from the side, as large as it will be, to change its shape by hand. */
 export function Drawing(props: SideDrawingProps) {
   const { shape, startsAt, selection, onSelect, onPreview, onCommit, seenFrom } = props;
-  const { findings, activeFinding, proposal, begun } = props;
+  const { findings, activeFinding, proposal, begun, typedSize } = props;
   const [{ unit, measure, isSnapping }, setPreferences] = usePreferences();
   const [snap, setSnap] = useState<Snap | null>(null);
   /** Where a click on the chosen side would add a point, from 0 to 1 along it. */
@@ -84,6 +86,8 @@ export function Drawing(props: SideDrawingProps) {
   /** What a press would take where the pointer is. */
   const [over, setOver] = useState<Grip | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  /** The first click can have led here, and chosen what is to be drawn. */
+  const isSecondClick = useRef(false);
   /** What was chosen when the pointer came down. */
   const chosenBefore = useRef<Selection | null>(null);
 
@@ -132,7 +136,7 @@ export function Drawing(props: SideDrawingProps) {
       if (grip.kind !== 'handle') onSelect(grip);
     },
     onTap: (grip, _, event) => {
-      if (grip === null) onSelect(null);
+      if (grip === null && !isSecondClick.current) onSelect(null);
       if (pressed.current?.kind === 'point') onSelect(pressed.current);
       if (
         grip?.kind === 'section' &&
@@ -471,7 +475,13 @@ export function Drawing(props: SideDrawingProps) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: keys reach it from the points inside
     <div className="drawing" ref={root} tabIndex={-1} onKeyDown={pressKey}>
-      <svg ref={svg} {...sheet.handlers}>
+      <svg
+        ref={svg}
+        {...sheet.handlers}
+        onMouseDownCapture={({ detail }) => {
+          isSecondClick.current = detail > 1;
+        }}
+      >
         <title>Side of the object</title>
         <Grid view={view} size={size} startsAt={startsAt} />
         <path className="body" d={silhouetteOf(shape)} />
@@ -668,7 +678,7 @@ export function Drawing(props: SideDrawingProps) {
       >
         {unit} {measure}
       </button>
-      <SizeTags tags={tags} unit={unit} columns={columns} height={tagHeight} />
+      <SizeTags tags={tags} unit={unit} columns={columns} height={tagHeight} openKey={typedSize} />
       {!isRound && <p className="mat-note">The line is drawn as if it were round.</p>}
       <ViewButtons onZoom={(factor) => sheet.zoom(factor)} onShowAll={sheet.showAll} />
     </div>

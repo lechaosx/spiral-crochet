@@ -12,7 +12,6 @@ export const COLOURS = {
   spiral: '--spiral',
   marker: '--marker',
   ground: '--mat',
-  asDrawn: '--as-drawn',
   section: '--section',
   inside1: '--inside-1',
   inside2: '--inside-2',
@@ -29,7 +28,7 @@ export const tileUniforms = (colours: Colours) => ({
   ...Object.fromEntries(Object.entries(colours).map(([name, value]) => [name, { value }])),
   /** Takes away the side that its direction points to. */
   cut: { value: new Vector4(0, 0, 0, 1) },
-  isDifference: { value: false },
+  hasDrawn: { value: false },
   isOld: { value: false },
   /** Index of the chosen stitch, or -1. */
   chosen: { value: -1 },
@@ -84,7 +83,7 @@ export const tileMaterial = (uniforms: ReturnType<typeof tileUniforms>, isToCome
         .map((name) => `uniform vec3 ${name};`)
         .join('\n')}
       uniform vec4 cut;
-      uniform bool isDifference;
+      uniform bool hasDrawn;
       uniform bool isOld;
       uniform float chosen;
       uniform vec2 stretch;
@@ -105,7 +104,6 @@ export const tileMaterial = (uniforms: ReturnType<typeof tileUniforms>, isToCome
 
       vec3 differenceColour(float off) {
         float size = abs(off);
-        if (size <= 1.0) return asDrawn;
         if (off < 0.0) return size <= 2.0 ? inside1 : size <= 4.0 ? inside2 : inside3;
         return size <= 2.0 ? outside1 : size <= 4.0 ? outside2 : outside3;
       }
@@ -118,10 +116,11 @@ export const tileMaterial = (uniforms: ReturnType<typeof tileUniforms>, isToCome
 
         bool isIncrease = vLooks.y == ${TILES.increase}.0;
         bool isDecrease = vLooks.y == ${TILES.decrease}.0;
-        vec3 colour = isDifference
+        bool isFarOff = hasDrawn && abs(vLooks.z) > 1.0;
+        vec3 colour = isFarOff
           ? differenceColour(vLooks.z)
           : isIncrease ? increase : isDecrease ? decrease : fabric;
-        bool isPlain = isDifference || !(isIncrease || isDecrease);
+        bool isPlain = isFarOff || !(isIncrease || isDecrease);
         if (stitch >= stretch.x && stitch < stretch.y) colour = mix(colour, marker, 0.4);
         else if (stitch >= over.x && stitch < over.y) colour = mix(colour, marker, 0.18);
         if (isChosen) colour = marker;
@@ -133,8 +132,8 @@ export const tileMaterial = (uniforms: ReturnType<typeof tileUniforms>, isToCome
 
         vec4 perPixel = max(fwidth(vSides), 1e-5);
         // Lines closer than a few pixels would only make the object dark.
-        float rowRoom = smoothstep(1.5, 12.0, 1.0 / max(perPixel.y, perPixel.w));
-        float columnRoom = smoothstep(2.5, 12.0, 1.0 / max(perPixel.x, perPixel.z));
+        float rowRoom = smoothstep(1.0, 8.0, 1.0 / max(perPixel.y, perPixel.w));
+        float columnRoom = smoothstep(2.0, 9.0, 1.0 / max(perPixel.x, perPixel.z));
         float row = 0.85 * rowRoom;
         float column = 0.5 * min(columnRoom, rowRoom);
         vec4 strength = vec4(column, isDecrease ? column : row, column, isIncrease ? column : row);

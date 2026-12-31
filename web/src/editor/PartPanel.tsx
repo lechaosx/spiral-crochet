@@ -6,7 +6,7 @@ import {
   type SideCurve,
 } from '@spiral-crochet/core';
 import { Lock, Scissors, Trash2 } from 'lucide-react';
-import { useDeferredValue, useMemo } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
 import type { PatternSummary } from '../pattern/summary.ts';
 import { nameNode } from '../pattern/wording.ts';
 import type { KnownSize } from '../projects/material.ts';
@@ -36,8 +36,7 @@ import {
   whyNotJoined,
 } from '../shape/edits.ts';
 import { nodesOf, type Placement, type Shape, sketchOf } from '../shape/nodes.ts';
-import { rowAt } from '../shape/outline.ts';
-import { extentOf, isRoundOutline } from '../shape/view.ts';
+import { isRoundOutline } from '../shape/view.ts';
 import { Choice, LengthField, NameField, NumberField } from '../ui/fields.tsx';
 import { usePreferences } from '../ui/preferences.ts';
 import { formatLength } from '../units.ts';
@@ -74,7 +73,7 @@ const LOCKED =
 
 /** Everything about one part. All of it stays in its place whatever the part is like. */
 export function PartPanel(props: PartPanelProps) {
-  const { shape, part, chosen, onCommit, onTopic, around, isBusy } = props;
+  const { shape, part, chosen, onCommit, onTopic } = props;
   const [{ unit }] = usePreferences();
   const segment = shape.segments[part];
   const names = partNames(shape);
@@ -88,6 +87,13 @@ export function PartPanel(props: PartPanelProps) {
   const canBeEven = sizeOf(shape, part) > 0;
   const isLast = part === names.length - 1;
   const isLocked = part < props.begun;
+  const fields = useRef<HTMLFieldSetElement>(null);
+  const before = useRef(chosen);
+  useEffect(() => {
+    if (chosen === before.current) return;
+    before.current = chosen;
+    fields.current?.querySelector('.chosen')?.scrollIntoView({ block: 'nearest' });
+  }, [chosen]);
   return (
     <>
       <h2 className="visually-hidden">{names[part]}</h2>
@@ -122,41 +128,45 @@ export function PartPanel(props: PartPanelProps) {
           <span className="visually-hidden">Remove</span>
         </button>
       </div>
-      <Choice
-        label="What is chosen of it"
-        isLabelHidden
-        value={chosen}
-        options={[
-          { value: 'side', label: 'Its side' },
-          { value: 'end', label: 'Point at its end' },
-        ]}
-        onChange={(value) =>
-          onTopic(
-            value === 'side' ? { kind: 'section', index: part } : { kind: 'point', index: end },
-          )
-        }
-      />
-      <fieldset className="lockable" disabled={isLocked}>
+      <div className="which">
+        <Choice
+          label="What is chosen of it"
+          isLabelHidden
+          value={chosen}
+          options={[
+            { value: 'side', label: 'Its side' },
+            { value: 'end', label: 'Point at its end' },
+          ]}
+          onChange={(value) =>
+            onTopic(
+              value === 'side' ? { kind: 'section', index: part } : { kind: 'point', index: end },
+            )
+          }
+        />
+      </div>
+      <fieldset ref={fields} className="lockable" disabled={isLocked}>
         <section className={chosen === 'end' ? 'chosen' : undefined}>
-          <h3>At its end</h3>
-          <SizeFields {...{ shape, index: end, around, isBusy, onCommit: commit }} />
-          <label className="check even">
-            <input
-              type="checkbox"
-              disabled={!canBeEven}
-              checked={isEven(shape, part)}
-              onChange={(event) =>
-                commit(event.target.checked ? makeEven(shape, part) : letGo(shape, part))
-              }
-            />
-            <span>
-              As wide as where it begins
-              {!canBeEven && <small> (it begins closed)</small>}
-            </span>
-          </label>
+          <SizeFields {...{ shape, index: end, onCommit: commit }} />
+          {isLocked ? (
+            <p className="hint even">{LOCKED}</p>
+          ) : (
+            <label className="check even">
+              <input
+                type="checkbox"
+                disabled={!canBeEven}
+                checked={isEven(shape, part)}
+                onChange={(event) =>
+                  commit(event.target.checked ? makeEven(shape, part) : letGo(shape, part))
+                }
+              />
+              <span>
+                As wide as where it begins
+                {!canBeEven && <small> (it begins closed)</small>}
+              </span>
+            </label>
+          )}
         </section>
         <section className={chosen === 'side' ? 'chosen' : undefined}>
-          <h3>Length</h3>
           <div className="pair">
             <LengthField
               label={isFabric ? 'Along the fabric' : 'In height'}
@@ -181,14 +191,12 @@ export function PartPanel(props: PartPanelProps) {
               : `${formatLength(fabricMm, unit)} of fabric`}
             , {times} times around
           </p>
-        </section>
-        <WhatComesOut {...props} />
-        <section className={chosen === 'side' ? 'chosen' : undefined}>
           <SideFields {...props} onCommit={commit} />
         </section>
         <section className={chosen === 'end' ? 'chosen' : undefined}>
           <JoinField shape={shape} index={end} next={names[end] ?? null} onCommit={commit} />
         </section>
+        <WhatComesOut {...props} />
         <button
           type="button"
           onClick={() => {
@@ -223,13 +231,16 @@ export function StartPanel(props: PanelProps & { readonly start: PatternSummary[
       <fieldset className="lockable" disabled={begun > 0}>
         <section>
           <h3>Where the work begins</h3>
-          <SizeFields {...{ shape, index: 0, around, isBusy, onCommit: commit }} />
-          <p className="below lines-3">
+          <SizeFields {...{ shape, index: 0, onCommit: commit }} />
+          <p className={`below counted ${isBusy ? 'busy' : ''}`}>
+            {countText(around?.[0] ?? null)}
+          </p>
+          <p className="below lines-2">
             {begun > 0
               ? LOCKED
               : start === 'chain'
-                ? 'It is wide enough for a chain, joined into a ring. That leaves it open.'
-                : 'It is narrow enough for a magic ring, which pulls closed. A wider start begins with a chain and stays open.'}
+                ? 'It is wide enough for a chain, joined into a ring, which stays open.'
+                : 'It is narrow enough for a magic ring, which pulls closed.'}
           </p>
         </section>
         <PointDetails {...{ shape, index: 0, onCommit: commit, onPreview, isBegun: begun > 0 }} />
@@ -238,70 +249,49 @@ export function StartPanel(props: PanelProps & { readonly start: PatternSummary[
   );
 }
 
-interface SizeFieldsProps extends Omit<PanelProps, 'onPreview' | 'begun'> {
+const countText = (count: number | null) =>
+  count === null ? 'No stitches yet' : `${count.toLocaleString('en')} stitches around`;
+
+interface SizeFieldsProps extends Pick<PanelProps, 'shape' | 'onCommit'> {
   readonly index: number;
 }
 
-/** The size of a row, around and across at once, and the stitches that follow from it. */
-function SizeFields({ shape, index, around, isBusy, onCommit }: SizeFieldsProps) {
+/** The size of a row, around and across at once. */
+function SizeFields({ shape, index, onCommit }: SizeFieldsProps) {
   const [{ unit }] = usePreferences();
   const mm = sizeOf(shape, index);
   const isRound = isRoundOutline(nodesOf(shape)[index].section);
-  const row = rowAt(shape, index);
-  const [front, side] = [extentOf(row, shape, 'front'), extentOf(row, shape, 'side')];
-  const count = around?.[index];
   const resize = (next: number, joins?: string) => onCommit(resizeEven(shape, index, next), joins);
   return (
-    <>
-      <div className="pair">
-        <LengthField label="Around" mm={mm} unit={unit} min={0} onCommit={resize} />
-        <LengthField
-          label={isRound ? 'Across' : 'Across, if it were round'}
-          mm={mm / Math.PI}
-          unit={unit}
-          min={0}
-          onCommit={(across, joins) => resize(across * Math.PI, joins)}
-        />
-      </div>
-      <p className={`below counted ${isBusy ? 'busy' : ''}`}>
-        {count ? `${count.toLocaleString('en')} stitches around` : 'No stitches yet'}
-        {!isRound &&
-          `, ${formatLength(front.right - front.left, unit)} × ${formatLength(side.right - side.left, unit)}`}
-      </p>
-    </>
+    <div className="pair">
+      <LengthField label="Around" mm={mm} unit={unit} min={0} onCommit={resize} />
+      <LengthField
+        label={isRound ? 'Across' : 'Across, if it were round'}
+        mm={mm / Math.PI}
+        unit={unit}
+        min={0}
+        onCommit={(across, joins) => resize(across * Math.PI, joins)}
+      />
+    </div>
   );
 }
 
-/** The size that was asked for beside the one that whole stitches come to. */
-function WhatComesOut({ shape, part, around, isBusy, stitchWidth, begun }: PartPanelProps) {
+/** The size that whole stitches come to, and how far that is to be trusted. */
+function WhatComesOut({ part, around, isBusy, stitchWidth }: PartPanelProps) {
   const [{ unit }] = usePreferences();
   const count = around?.[part + 1] ?? null;
-  const stitched = count === null ? null : count * stitchWidth.mm;
   const { uncertainty } = stitchWidth;
-  const share = uncertainty === null ? null : Math.round(100 * uncertainty);
   return (
     <section className="comes-out" aria-label="What comes out">
-      <h3>What comes out, around its end</h3>
-      <dl className="table">
-        <dt>
-          <i className="drawn" />
-          Drawn
-        </dt>
-        <dd>{formatLength(sizeOf(shape, part + 1), unit)}</dd>
-        <dt>
-          <i className="stitched" />
-          Stitched
-        </dt>
-        <dd className={isBusy ? 'busy' : ''}>
-          {stitched === null ? '–' : formatLength(stitched, unit)}
-        </dd>
-      </dl>
+      <h3>What comes out</h3>
+      <p className={`counted ${isBusy ? 'busy' : ''}`}>
+        <b>{countText(count)}</b>
+        {count !== null && `, ${formatLength(count * stitchWidth.mm, unit)}`}
+      </p>
       <p className="hint">
-        {part < begun
-          ? LOCKED
-          : share === null
-            ? 'By the gauge that you set. Every piece turns out a little different, easily by a few per cent.'
-            : `Your stitches can easily be ${share} % wider or narrower than this gauge, which was not measured on your work.`}
+        {uncertainty === null
+          ? 'Every piece turns out a little different, easily by a few per cent.'
+          : `Yours can easily be ${Math.round(100 * uncertainty)} % off, as this gauge was not measured on your work.`}
       </p>
     </section>
   );
@@ -368,7 +358,7 @@ function SideFields(props: SideFieldsProps) {
         onChange={(kind) => onCommit(setCurve(shape, part, kind))}
         hint={about()}
       />
-      <div className="pair room">
+      <div className="pair">
         <Choice
           label="Bulges"
           value={canTurn ? bulges : null}

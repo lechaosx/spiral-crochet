@@ -1,7 +1,10 @@
 import { OPERATIONS, PLAIN, type Worked } from '@spiral-crochet/core';
 import type { Shape } from '../shape/nodes.ts';
 
-/** What is worked with one tap: a run of plain stitches and the increases or decreases after it. */
+/**
+ * What is worked with one tap: a run of plain stitches and the increases or decreases after it, or
+ * pulling the end closed.
+ */
 export interface Step {
   readonly kind: 'chain' | 'ring' | 'work' | 'end';
   /** Moves before it, and moves that it takes. */
@@ -18,8 +21,6 @@ export interface Step {
   readonly around: number;
   /** The round that it is part of, by the number of it and its stitches, and whether it ends there. */
   readonly round: { readonly number: number; readonly stitches: number; readonly isEnd: boolean };
-  /** It is in the last turn, whose height tapers off. */
-  readonly tapers: boolean;
 }
 
 interface Options {
@@ -29,12 +30,14 @@ interface Options {
   readonly hasRounds: boolean;
   /** Operations that the parts begin with. A step ends there as well, unless it does with rounds. */
   readonly starts: readonly number[];
+  readonly end: Shape['end'];
 }
 
 type Draft = { -readonly [Key in keyof Step]: Step[Key] };
 
 /** A whole pattern as the steps that it is worked in. */
-export function stepsOf(record: Worked, { piece, hasRounds, starts }: Options): readonly Step[] {
+export function stepsOf(record: Worked, options: Options): readonly Step[] {
+  const { piece, hasRounds, starts, end } = options;
   const { start, ringStitches, steps: runs } = record;
   const operations = runs.map((run) => {
     if (!('times' in run)) return { code: null, consumes: 0, produces: 0, times: 1, ...run };
@@ -46,13 +49,12 @@ export function stepsOf(record: Worked, { piece, hasRounds, starts }: Options): 
     total += liveStitches === null ? times * produces : Math.max(0, liveStitches - live);
     live = liveStitches ?? live + times * (produces - consumes);
   }
-  const untapered = total - live;
 
   const steps: Draft[] = [];
   const noRun = { before: 0, of: 0 };
   const nothing = {
     ...{ plain: 0, shaping: null, run: noRun },
-    ...{ stitch: 0, stitches: 0, tapers: false },
+    ...{ stitch: 0, stitches: 0 },
   } as const;
   const round = { number: 1, stitches: ringStitches, isEnd: false };
   if (start === 'chain') {
@@ -97,20 +99,19 @@ export function stepsOf(record: Worked, { piece, hasRounds, starts }: Options): 
         if (hasRounds) current = null;
       }
       if (breaks.has(made)) current = null;
-      const tapers = produced >= untapered;
       const isFull =
         current !== null &&
         (isPlain
           ? current.shaping !== null || current.plain >= piece
           : current.shaping !== null &&
             (current.shaping.code !== code || current.shaping.count >= piece));
-      if (current === null || isFull || current.tapers !== tapers) {
-        const goesOn = isPlain && current?.shaping === null && current.tapers === tapers;
+      if (current === null || isFull) {
+        const goesOn = isPlain && current?.shaping === null;
         const before: number = goesOn && current ? current.run.before + current.plain : 0;
         current = {
           ...{ kind: 'work', first: made, moves: 0, plain: 0, shaping: null },
           run: { before, of: 0 },
-          ...{ stitch: produced, stitches: 0, around, round, tapers },
+          ...{ stitch: produced, stitches: 0, around, round },
         };
         steps.push(current);
       }
@@ -131,10 +132,12 @@ export function stepsOf(record: Worked, { piece, hasRounds, starts }: Options): 
     step.run = { before, of: next?.run.before ? next.run.of : before + step.plain };
     return step;
   }, null);
-  steps.push({
-    ...{ ...nothing, kind: 'end', first: made, moves: 1, stitch: produced },
-    ...{ around, round: steps[steps.length - 1].round },
-  });
+  if (end === 'closed') {
+    steps.push({
+      ...{ ...nothing, kind: 'end', first: made, moves: 1, stitch: produced },
+      ...{ around, round: steps[steps.length - 1].round },
+    });
+  }
   return steps;
 }
 
@@ -151,9 +154,10 @@ export interface Place {
 
 export function placeAfter(steps: readonly Step[], made: number): Place {
   const next = steps.findIndex(({ first, moves }) => made < first + moves);
-  const last = steps[steps.length - 1];
-  if (next < 0)
-    return { index: steps.length, within: 0, stitches: last.stitch, around: last.around };
+  if (next < 0) {
+    const { stitch, stitches, around } = steps[steps.length - 1];
+    return { index: steps.length, within: 0, stitches: stitch + stitches, around };
+  }
   const step = steps[next];
   const within = made - step.first;
   const shaped = Math.max(0, within - step.plain) * (step.shaping?.code === 'INC' ? 1 : -1);
@@ -170,18 +174,12 @@ function stitchesIn({ kind, plain, shaping }: Step, moves: number): number {
   return Math.min(moves, plain) + shaped * (shaping?.code === 'INC' ? 2 : 1);
 }
 
-/** What the plain stitch is called, and what is done after the last one. */
-export interface Labels {
-  readonly abbreviation: string;
-  readonly end: Shape['end'];
-}
-
 /** A step as the pattern writes it. */
-export function textOf(step: Step, { abbreviation, end }: Labels): string {
+export function textOf(step: Step, abbreviation: string): string {
   const { kind, plain, shaping, stitches, around } = step;
   if (kind === 'chain') return `Chain ${around}`;
   if (kind === 'ring') return `${stitches}\u00a0${abbreviation}`;
-  if (kind === 'end') return end === 'open' ? 'Fasten off' : 'Pull closed';
+  if (kind === 'end') return 'Pull closed';
   return [plain > 0 && `${plain}\u00a0${abbreviation}`, shaping && shapingText(shaping)]
     .filter(Boolean)
     .join(', ');

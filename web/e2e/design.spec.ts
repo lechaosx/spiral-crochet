@@ -448,7 +448,7 @@ test('another stitch starts over from an estimated gauge, and says so', async ({
   await expect(page.locator('.yarn')).toContainText('estimated');
   await expect(field(page, 'Height of 10 rows')).toHaveValue('8');
   await type(page, 'Height of 10 rows', '15');
-  await expect(page.getByText('Belongs to this project')).toHaveCount(1);
+  await expect(page.getByText('Height is set for this project.')).toBeVisible();
   await settled(page);
   expect(await patternLines(page)).toMatch(/\d TR/);
   await kind.fill('half double crochet (US)');
@@ -663,9 +663,8 @@ test('an outline is stretched and shifted from above, and keeps its size around'
     await page.mouse.up();
   };
   await drag('[data-testid="handle-width"] rect', 50, 0);
-  await expect(page.locator('.counted')).toContainText(' × ');
   await expect(field(page, 'Around')).toHaveValue(around);
-  await expect(page.locator('summary', { hasText: 'Outline' })).toContainText('Not round');
+  await expect(page.locator('summary', { hasText: 'Outline' })).toContainText(' × ');
 
   const outline = await page.getByTestId('outline-3').locator('.line').boundingBox();
   if (outline === null) throw new Error('The outline is not in view');

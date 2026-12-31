@@ -78,7 +78,7 @@
   border-radius: 0;
   background: none;
   color: var(--ink-soft);
-  font-size: 15.5px;
+  font-size: 16px;
 }
 
 .stages button[aria-pressed="true"] {
@@ -181,12 +181,6 @@
   width: var(--edit);
 }
 
-.mode-bar .hint {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .mode-bar .options label > span {
   padding: 0 10px;
 }
@@ -256,7 +250,7 @@
 
 .saving p {
   color: var(--ink-faint);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.25;
 }
 
@@ -410,7 +404,7 @@
 
 .line text {
   fill: var(--ink-faint);
-  font: 500 12.5px var(--font-narrow);
+  font: 500 13px var(--font-narrow);
 }
 
 .stretch-of {
@@ -549,10 +543,6 @@ button.stretch-of.chosen {
     display: none;
   }
 
-  .mode-bar .hint {
-    display: none;
-  }
-
   .editor {
     grid-template-columns: 180px minmax(0, 1fr) 264px;
   }
@@ -599,7 +589,7 @@ button.stretch-of.chosen {
   }
 
   .totals strong {
-    font-size: 15px;
+    font-size: 14.5px;
   }
 
   .totals p small {
@@ -785,10 +775,6 @@ button.stretch-of.chosen {
     padding: 4px 14px;
   }
 
-  .right > .method {
-    padding: 6px 14px;
-  }
-
   .cut-controls > button {
     grid-area: 1 / 2;
     width: var(--control);
@@ -812,7 +798,7 @@ button.stretch-of.chosen {
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 0 12px;
-    font: 15px var(--font-narrow);
+    font: 14.5px var(--font-narrow);
   }
 
   .cut-controls > .cut-sizes > div {
@@ -829,26 +815,6 @@ button.stretch-of.chosen {
       display: block;
       grid-area: 1 / 3;
     }
-  }
-}
-
-/* What the choice is about can be read above it, as soon as there is a line to spare. */
-@media (width < 760px) and (height < 700px), (height < 480px) {
-  .method {
-    /* Otherwise the legend, which is still read aloud, makes the page longer. */
-    position: relative;
-  }
-
-  .method legend {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-}
-
-/* The pattern has the same choice at its top, and nothing here has room for it. */
-@media (width < 760px), (height < 480px) {
-  .method .check {
-    display: none;
   }
 }
 
@@ -886,7 +852,7 @@ button.stretch-of.chosen {
 
   .stages button {
     padding-inline: clamp(4px, (100vw - 346px) / 6, 9px);
-    font-size: clamp(14px, 4vw, 15.5px);
+    font-size: 14.5px;
   }
 
   .editor > .top :is(.icon, .chip) {
@@ -966,10 +932,6 @@ button.stretch-of.chosen {
     padding: 0 6px;
   }
 
-  .mode-bar .hint {
-    display: none;
-  }
-
   .mode-bar .options label > span {
     padding: 0 7px;
   }
@@ -984,7 +946,7 @@ button.stretch-of.chosen {
 
   [data-stage="stitches"] .mode-bar > button {
     padding: 0 6px;
-    font-size: 13.5px;
+    font-size: 13px;
   }
 
   .editor[data-stage="stitches"] {

@@ -1,16 +1,14 @@
-import type { PatternSummary } from '../pattern/summary.ts';
 import { METHOD_NAMES } from '../pattern/text.ts';
 import type { ProjectContent } from '../projects/project.ts';
 import { fabricOf, sizeOf } from '../shape/edits.ts';
 import { sizesOf } from '../shape/view.ts';
 import { Choice, RangeField } from '../ui/fields.tsx';
+import { Help } from '../ui/Popup.tsx';
 import { usePreferences } from '../ui/preferences.ts';
 import { formatLength } from '../units.ts';
 
 interface WholePanelProps {
   readonly content: ProjectContent;
-  readonly pattern: PatternSummary | null;
-  readonly isBusy: boolean;
   /** A part of it is crocheted already. */
   readonly isBegun: boolean;
   readonly onPreview: (content: ProjectContent) => void;
@@ -22,7 +20,7 @@ const CLOSABLE = 30;
 
 /** What holds for the object as a whole. */
 export function WholePanel(props: WholePanelProps) {
-  const { content, pattern, isBusy, isBegun, onPreview, onCommit } = props;
+  const { content, isBegun, onPreview, onCommit } = props;
   const [{ unit }, setPreferences] = usePreferences();
   const { design, startsAt } = content;
   const { shape, generation } = design;
@@ -37,7 +35,18 @@ export function WholePanel(props: WholePanelProps) {
   const isDeep = formatLength(width, unit) !== formatLength(depth, unit);
   return (
     <>
-      <h2>Whole object</h2>
+      <div className="heading">
+        <h2>Whole object</h2>
+        <Help about="About these settings">
+          <h3>Spread of increases</h3>
+          <p>
+            Increases right above each other form visible lines. More of this scatters them, and
+            single rounds meet their size a little less exactly. Even rounds are always scattered.
+          </p>
+          <h3>Sizes</h3>
+          <p>You can type cm, mm and inches everywhere, such as 4.5 in.</p>
+        </Help>
+      </div>
       <dl className="table">
         <dt>High</dt>
         <dd>{formatLength(height, unit)}</dd>
@@ -48,10 +57,6 @@ export function WholePanel(props: WholePanelProps) {
         </dd>
         <dt>Along the fabric</dt>
         <dd>{formatLength(fabric, unit)}</dd>
-        <dt>Stitches</dt>
-        <dd className={isBusy ? 'busy' : ''}>
-          {pattern === null ? '–' : pattern.stitches.toLocaleString('en')}
-        </dd>
       </dl>
       <Choice
         label="On the drawing, the work starts"
@@ -62,6 +67,39 @@ export function WholePanel(props: WholePanelProps) {
         ]}
         onChange={(value) => onCommit({ ...content, startsAt: value })}
       />
+      <RangeField
+        label="Spread of increases"
+        value={generation.ridgeAvoidance}
+        suffix=""
+        min={0}
+        max={4}
+        step={0.25}
+        digits={2}
+        onPreview={(value) => onPreview(setSpread(value))}
+        onCommit={(value, joins) => onCommit(setSpread(value), joins)}
+        isDisabled={isInRounds}
+        hint={
+          isInRounds ? (
+            `Only for “${METHOD_NAMES.spiral}”`
+          ) : (
+            <span className="ends" aria-hidden="true">
+              <span>none</span>
+              <span>a lot</span>
+            </span>
+          )
+        }
+      />
+      <Choice
+        label="Show sizes in"
+        value={unit}
+        options={[
+          { value: 'cm', label: 'cm' },
+          { value: 'mm', label: 'mm' },
+          { value: 'in', label: 'inches' },
+        ]}
+        onChange={(value) => setPreferences({ unit: value })}
+      />
+      {/* At the end, where nothing is below what it comes to. */}
       <Choice
         label="The last round is"
         value={shape.end}
@@ -78,35 +116,6 @@ export function WholePanel(props: WholePanelProps) {
             : ''
         }
         lines={2}
-      />
-      <RangeField
-        label="Spread of increases"
-        value={generation.ridgeAvoidance}
-        suffix=""
-        min={0}
-        max={4}
-        step={0.25}
-        digits={2}
-        onPreview={(value) => onPreview(setSpread(value))}
-        onCommit={(value, joins) => onCommit(setSpread(value), joins)}
-        isDisabled={isInRounds}
-        hint={
-          isInRounds
-            ? `Only for “${METHOD_NAMES.spiral}”. Even rounds are always scattered.`
-            : 'Increases right above each other form visible lines. More of this scatters them, and single rounds meet their size a little less exactly.'
-        }
-        lines={3}
-      />
-      <Choice
-        label="Show sizes in"
-        value={unit}
-        options={[
-          { value: 'cm', label: 'cm' },
-          { value: 'mm', label: 'mm' },
-          { value: 'in', label: 'inches' },
-        ]}
-        onChange={(value) => setPreferences({ unit: value })}
-        hint="You can type any of them everywhere, such as 4.5 in."
       />
     </>
   );

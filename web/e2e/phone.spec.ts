@@ -370,6 +370,29 @@ test('a cut leaves what is said about the stitch where it is', async ({ page }) 
   }
 });
 
+test('every colour of the stitches is explained on the smallest screens', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await page.locator('.parts').getByRole('button', { name: 'Neck' }).tap();
+  await page.locator('summary', { hasText: 'Sideways shift' }).tap();
+  await type(page, 'To the right', '4');
+  await goTo(page, 'Stitches');
+  await placeBy(page, 'Even rounds');
+  await page.getByRole('button', { name: 'Drawn shape' }).tap();
+  const colours = page.getByRole('list', { name: 'Stitches that are off the drawn shape' });
+  for (const [width, height] of [
+    [375, 553],
+    [390, 844],
+    [740, 360],
+    [320, 568],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const text of ['over 3.3 mm outside', 'over 3.3 mm inside']) {
+      const colour = colours.getByRole('listitem').filter({ hasText: text });
+      await expect(colour, `${width} × ${height}`).toBeInViewport({ ratio: 1 });
+    }
+  }
+});
+
 test('the way to place increases is chosen by touch at every size', async ({ page }) => {
   await startWith(page, 'Ball');
   await goTo(page, 'Stitches');
@@ -381,8 +404,9 @@ test('the way to place increases is chosen by touch at every size', async ({ pag
       const before = await controls(page);
       const choice = page.getByRole('radio', { name: way });
       await expect(choice, at).toBeInViewport({ ratio: 1 });
-      expect((await boxOf(choice)).height, at).toBeGreaterThanOrEqual(42);
-      await choice.tap();
+      const target = page.locator('label', { has: choice });
+      expect((await boxOf(target)).height, at).toBeGreaterThanOrEqual(42);
+      await target.tap();
       await placeBy(page, way);
       const now = await controls(page);
       // The way to the stitch that is furthest off stands in a sentence.
@@ -403,6 +427,7 @@ test('the chosen step is seen in the pattern while the bars of the browser show'
   const step = page.locator('.lines [aria-current="step"]');
   for (const [width, height] of [...WITH_BARS, [740, 300], [1000, 300]] as const) {
     await page.setViewportSize({ width, height });
+    await type(page, 'Stitch', '1');
     const tab = page.getByRole('radio', { name: 'Pattern' });
     if (await tab.isVisible()) await tab.check();
     for (const isSplit of [false, true]) {

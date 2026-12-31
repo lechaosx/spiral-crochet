@@ -149,7 +149,7 @@ svg.lucide {
 .hint,
 small {
   color: var(--ink-soft);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 400;
 }
 
@@ -166,6 +166,70 @@ small {
   white-space: nowrap;
 }
 
+/* What opens over the rest */
+
+.popup-place {
+  display: contents;
+}
+
+.popup {
+  --width: min(320px, 100vw - 16px);
+  position: fixed;
+  inset: auto;
+  left: clamp(8px, var(--from-left, 8px), 100vw - var(--width) - 8px);
+  width: var(--width);
+  margin: 0;
+  padding: 14px 16px;
+  overflow-y: auto;
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+}
+
+.popup > * + * {
+  margin-top: 8px;
+}
+
+.popup dl {
+  display: grid;
+  gap: 4px;
+}
+
+.popup dl > div {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+}
+
+.popup dt {
+  font-weight: 650;
+}
+
+.help-button {
+  position: relative;
+  width: 24px;
+  min-height: 24px;
+  flex: none;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--ink-soft);
+}
+
+.help-button svg {
+  width: 18px;
+}
+
+/* A finger needs more than what is seen. */
+@media (pointer: coarse) {
+  .help-button::before {
+    content: "";
+    position: absolute;
+    inset: calc((24px - var(--control)) / 2);
+  }
+}
+
 /* Fields */
 
 .field {
@@ -178,7 +242,7 @@ small {
   padding: 0;
   margin-bottom: 3px;
   color: var(--ink-soft);
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -234,7 +298,7 @@ input:not([type]):focus {
   padding: 0 0 0 9px;
   background: none;
   outline: none;
-  font-size: 15.5px;
+  font-size: 14.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -264,6 +328,36 @@ input[aria-invalid="true"] {
   display: none;
 }
 
+/* In the place of the label, where nothing has to move for it. */
+.field:has(> .over) {
+  position: relative;
+}
+
+.over.error {
+  position: absolute;
+  inset: auto 0 calc(var(--control) + 1px);
+  margin: 0;
+  background: var(--panel);
+}
+
+/* Two beside each other have more room together. */
+.pair > .field:has(> .over) {
+  position: static;
+}
+
+/* Goes over the line below the pair. */
+.pair:not(.room) > .field > .over.error {
+  inset: 100% 0 auto;
+  margin-top: 4px;
+}
+
+/* Under a slider, which is half as wide */
+.ends {
+  display: flex;
+  justify-content: space-between;
+  margin-left: calc(50% + 5px);
+}
+
 @media (pointer: coarse), (width < 760px) {
   .number > .stepper {
     display: inline-flex;
@@ -284,7 +378,7 @@ input[aria-invalid="true"] {
   .number input[type="text"] {
     padding: 0;
     text-align: right;
-    font-size: 18px;
+    font-size: 16px;
   }
 
   /* Two numbers beside each other would leave no room for either. */
@@ -311,6 +405,14 @@ input[aria-invalid="true"] {
       flex-basis: 100%;
       height: var(--control);
     }
+
+    .ends {
+      margin-left: 0;
+    }
+
+    .pair.room > .field:has(> .over) {
+      position: relative;
+    }
   }
 }
 
@@ -327,10 +429,6 @@ input[aria-invalid="true"] {
   min-height: 38px;
 }
 
-.below.lines-3 {
-  min-height: 57px;
-}
-
 /* What has no certain length scrolls rather than move the rest. */
 .below.lines-4 {
   height: 76px;
@@ -339,18 +437,6 @@ input[aria-invalid="true"] {
 
 .below.error {
   color: var(--bad);
-}
-
-/* Goes over the line below the pair, which is as wide as both. */
-.pair > .field > .below.error {
-  position: absolute;
-  inset: 100% 0 auto;
-  background: var(--panel);
-}
-
-/* Where no other line is below it */
-.pair.room {
-  margin-bottom: 23px;
 }
 
 input[type="range"],
@@ -397,7 +483,7 @@ input[type="radio"] {
   gap: 5px;
   min-height: calc(var(--control) - 2px);
   padding: 0 8px;
-  font-size: 13.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -420,7 +506,7 @@ input[type="radio"] {
   flex-direction: column;
   gap: 1px;
   padding: 5px 2px 4px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .options.pictured svg {
@@ -497,6 +583,21 @@ summary .result {
   margin-left: auto;
   color: var(--ink-soft);
   font-weight: 400;
+}
+
+.details {
+  position: relative;
+}
+
+/* What explains it comes beside it, clear of what was just pressed. */
+.details summary {
+  margin-right: var(--control);
+}
+
+.details .help-button {
+  position: absolute;
+  top: calc((var(--control) - 24px) / 2);
+  right: calc((var(--control) - 24px) / 2);
 }
 
 .weight {

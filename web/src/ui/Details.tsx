@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useState } from 'react';
+import { Help } from './Popup.tsx';
 
 const Opened = createContext<{
   readonly titles: readonly string[];
@@ -20,20 +21,25 @@ interface DetailsProps {
   readonly title: string;
   /** What is set in it, in view while it is closed. */
   readonly summary: string;
+  /** What it is for, to whoever has opened it and asks. */
+  readonly help: ReactNode;
   readonly children: ReactNode;
 }
 
 /** Settings that few objects need. */
-export function Details({ title, summary, children }: DetailsProps) {
+export function Details({ title, summary, help, children }: DetailsProps) {
   const { titles, set } = useContext(Opened);
   const isOpen = titles.includes(title);
   return (
-    <details open={isOpen} onToggle={(event) => set(title, event.currentTarget.open)}>
-      <summary>
-        {title}
-        <span className="result">{summary}</span>
-      </summary>
-      {isOpen && <div className="details-body">{children}</div>}
-    </details>
+    <div className="details">
+      <details open={isOpen} onToggle={(event) => set(title, event.currentTarget.open)}>
+        <summary>
+          {title}
+          <span className="result">{summary}</span>
+        </summary>
+        {isOpen && <div className="details-body">{children}</div>}
+      </details>
+      {isOpen && <Help about={`About ${title.toLowerCase()}`}>{help}</Help>}
+    </div>
   );
 }

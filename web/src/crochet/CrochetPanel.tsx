@@ -4,14 +4,14 @@ import { Choice, NumberField } from '../ui/fields.tsx';
 import { type Preferences, usePreferences } from '../ui/preferences.ts';
 import { parseCount } from '../units.ts';
 import { StepView } from './StepView.tsx';
-import { type Labels, type Place, pieceOf, type Step, textOf } from './steps.ts';
+import { type Place, pieceOf, type Step, textOf } from './steps.ts';
 
 interface CrochetPanelProps {
   readonly steps: readonly Step[];
   readonly place: Place;
   /** Stitches of the whole piece. */
   readonly total: number;
-  readonly labels: Labels;
+  readonly abbreviation: string;
   /** Something else to read or to answer, in the place of what is done now. */
   readonly instead: ReactNode;
   readonly isCounting: boolean;
@@ -36,7 +36,8 @@ const whole = (count: number) => count.toLocaleString('en');
  * the buttons are found without looking.
  */
 export function CrochetPanel(props: CrochetPanelProps) {
-  const { steps, place, total, labels, instead, isCounting, onCounting, onDone, onBack } = props;
+  const { steps, place, total, abbreviation, instead, isCounting, onCounting, onDone, onBack } =
+    props;
   const { isListed, onListed } = props;
   const { index, within, stitches } = place;
   const step = steps[index];
@@ -57,7 +58,7 @@ export function CrochetPanel(props: CrochetPanelProps) {
                   <>
                     <Check aria-hidden="true" />
                     <span className="visually-hidden">Made: </span>
-                    {withPiece(before, labels)}
+                    {withPiece(before, abbreviation)}
                   </>
                 ) : (
                   'Begun already? Choose the stitch you are at.'
@@ -65,14 +66,17 @@ export function CrochetPanel(props: CrochetPanelProps) {
               </p>
               <div className="step" aria-live="polite">
                 {step ? (
-                  <StepView {...{ step, within, labels }} hasChain={steps[0].kind === 'chain'} />
+                  <StepView
+                    {...{ step, within, abbreviation }}
+                    hasChain={steps[0].kind === 'chain'}
+                  />
                 ) : (
                   <p className="to-do">
                     <strong>All done</strong>
                   </p>
                 )}
               </div>
-              <Next {...{ steps, place, labels }} />
+              <Next {...{ steps, place, abbreviation }} />
             </>
           ))}
       </div>
@@ -102,14 +106,14 @@ export function CrochetPanel(props: CrochetPanelProps) {
       </div>
       <button type="button" className="solid done" disabled={step === undefined} onClick={onDone}>
         <Check aria-hidden="true" />
-        <span>Done {step && isAway && <small>with {textOf(step, labels)}</small>}</span>
+        <span>Done {step && isAway && <small>with {textOf(step, abbreviation)}</small>}</span>
       </button>
     </section>
   );
 }
 
-const withPiece = (step: Step, labels: Labels) =>
-  [textOf(step, labels), pieceOf(step)].filter(Boolean).join(', ');
+const withPiece = (step: Step, abbreviation: string) =>
+  [textOf(step, abbreviation), pieceOf(step)].filter(Boolean).join(', ');
 
 /** Lights up whenever the place changes, which one step and the next may not show by themselves. */
 function Taken({ made }: { readonly made: number | null }) {
@@ -130,20 +134,24 @@ const Progress = ({ made, total }: { readonly made: number; readonly total: numb
 );
 
 /** What follows, and what can be counted once the step is made. */
-function Next({ steps, place, labels }: Pick<CrochetPanelProps, 'steps' | 'place' | 'labels'>) {
+function Next({
+  steps,
+  place,
+  abbreviation,
+}: Pick<CrochetPanelProps, 'steps' | 'place' | 'abbreviation'>) {
   const [{ hasRounds }] = usePreferences();
   const step = steps[place.index];
   if (step === undefined) return <p className="then">Every stitch of the piece is made.</p>;
   const next = steps[place.index + 1];
-  const { round, around, tapers } = step;
+  const { round, around } = step;
   return (
     <>
-      <p className="then">{next ? `Then ${withPiece(next, labels)}` : 'That is the last step.'}</p>
+      <p className="then">
+        {next ? `Then ${withPiece(next, abbreviation)}` : 'That is the last step.'}
+      </p>
       <p className="after">
         {step.kind === 'end' ? (
           `${around} stitches around`
-        ) : tapers ? (
-          'Last time around: lower, down to a slip stitch'
         ) : (
           <>
             Afterwards <strong>{around}</strong> stitches around
@@ -211,19 +219,19 @@ interface LookingAtProps {
   readonly steps: readonly Step[];
   /** The place that the chosen stitch would be. */
   readonly place: Place;
-  readonly labels: Labels;
+  readonly abbreviation: string;
   readonly onHere: () => void;
   readonly onReturn: () => void;
 }
 
 /** Another place of the piece, which is where the work goes on if the user says so. */
-export function LookingAt({ steps, place, labels, onHere, onReturn }: LookingAtProps) {
+export function LookingAt({ steps, place, abbreviation, onHere, onReturn }: LookingAtProps) {
   const step = steps[place.index];
   return (
     <div className="looking">
       <p className="hint">Looking at stitch {whole(place.stitches + 1)}</p>
       <p className="there">
-        <strong>{textOf(step, labels)}</strong>
+        <strong>{textOf(step, abbreviation)}</strong>
         {place.within > 0 && ` after ${place.within} of ${step.moves}`}
       </p>
       <p className="around-there">

@@ -61,6 +61,8 @@ export function Proposal(props: ProposalProps) {
   const { before, after, made, madeThen, counted, state, findings, onKeep, onUse } = props;
   const isPossible = state !== 'old' && after !== null && before !== null;
   const [old, next] = isPossible ? [countAhead(before, made), countAhead(after, madeThen)] : [];
+  const hasIncreases = [old, next].some((plan) => plan !== undefined && plan.increases > 0);
+  const hasDecreases = [old, next].some((plan) => plan !== undefined && plan.decreases > 0);
   return (
     <div className="proposal-text" aria-busy={state === 'updating'}>
       {old === undefined || next === undefined ? (
@@ -87,8 +89,8 @@ export function Proposal(props: ProposalProps) {
                 <th>To come</th>
                 <th scope="col">Stitches</th>
                 <th scope="col">Around</th>
-                <th scope="col">INC</th>
-                <th scope="col">DEC</th>
+                {hasIncreases && <th scope="col">INC</th>}
+                {hasDecreases && <th scope="col">DEC</th>}
               </tr>
             </thead>
             <tbody>
@@ -102,14 +104,20 @@ export function Proposal(props: ProposalProps) {
                   <th scope="row">{name}</th>
                   <td>{whole(stitches)}</td>
                   <td>{rounds} ×</td>
-                  <td>{increases}</td>
-                  <td>{decreases}</td>
+                  {hasIncreases && <td>{increases}</td>}
+                  {hasDecreases && <td>{decreases}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
           {findings.length > 0 && (
-            <p className="hint">Good to know: {findings.map(({ title }) => title).join('. ')}.</p>
+            <p className="hint">
+              Good to know:{' '}
+              {findings
+                .map(({ title, where }) => (where === null ? title : `${title} (${where})`))
+                .join('. ')}
+              .
+            </p>
           )}
         </>
       )}

@@ -262,8 +262,20 @@ function Words(
         data-step={operation}
         aria-current={operation === step ? 'step' : undefined}
       >
-        {unbroken(text)}
+        <Coloured text={unbroken(text)} />
       </span>
     ),
   );
 }
+
+/** Increases and decreases have the colours that they have on the object. */
+const Coloured = ({ text }: { readonly text: string }) =>
+  text.split(/((?:\d+\u00a0)?(?:INC|DEC))$/).map((words, i) =>
+    i === 1 ? (
+      <span key={i} className={words.endsWith('INC') ? 'inc' : 'dec'}>
+        {words}
+      </span>
+    ) : (
+      words
+    ),
+  );

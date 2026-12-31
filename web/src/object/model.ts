@@ -86,6 +86,8 @@ export interface DrawnShape {
   readonly triangles: Uint32Array<ArrayBuffer>;
   /** Lines around it and along it, as pairs of places. */
   readonly net: Float32Array<ArrayBuffer>;
+  /** How many lines of the net, from the first on, make a coarser one. */
+  readonly coarse: number;
   /** The row through every point of the design, as a closed line. */
   readonly points: readonly Float32Array<ArrayBuffer>[];
   /** The side that is edited, from every point to the next. */
@@ -305,6 +307,8 @@ function describeStitches(pattern: Pattern, surface: Surface): StitchTable {
 /** Rows and columns of the drawn shape as it is shown, whatever the size of the object. */
 const MOST_ROWS = 220;
 const NET = { rows: 24, columns: 16 };
+/** Those that are left where the object is small. */
+const COARSE_NET = { rows: 4, columns: 4 };
 
 function describeDrawn(surface: Surface, show: (at: Vec3) => Vec3): DrawnShape {
   const around = surface.isRevolution ? 72 : Math.min(240, surface.rowSamples);
@@ -345,17 +349,25 @@ function describeDrawn(surface: Surface, show: (at: Vec3) => Vec3): DrawnShape {
       net.push(a.x, a.y, a.z, b.x, b.y, b.z);
     }
   };
-  for (let i = 0; i <= NET.rows; i++) {
-    join(ring(rowAt(surface, (surface.length * i) / NET.rows).value, around));
-  }
-  for (let i = 0; i < NET.columns; i++) {
-    const angle = (2 * Math.PI * i) / NET.columns;
-    join(rows.map(({ value }) => show(rowPoint(value, surface.lobes, angle))));
-  }
+  const joinSome = (isWanted: (i: number, every: number) => boolean) => {
+    for (let i = 0; i <= NET.rows; i++) {
+      if (!isWanted(i, NET.rows / COARSE_NET.rows)) continue;
+      join(ring(rowAt(surface, (surface.length * i) / NET.rows).value, around));
+    }
+    for (let i = 0; i < NET.columns; i++) {
+      if (!isWanted(i, NET.columns / COARSE_NET.columns)) continue;
+      const angle = (2 * Math.PI * i) / NET.columns;
+      join(rows.map(({ value }) => show(rowPoint(value, surface.lobes, angle))));
+    }
+  };
+  joinSome((i, every) => i % every === 0);
+  const coarse = net.length / 6;
+  joinSome((i, every) => i % every !== 0);
   return {
     positions,
     triangles,
     net: Float32Array.from(net),
+    coarse,
     points: surface.nodeDistances.map((distance) => flat(ring(rowAt(surface, distance).value, 96))),
     sides: surface.segments.map(({ rows: own }) =>
       flat(own.map(({ value }) => show(rowPoint(value, surface.lobes, 0)))),

@@ -1,39 +1,62 @@
 import type { Design, Method } from '@spiral-crochet/core';
-import type { PatternMeasures } from '../pattern/summary.ts';
-import { METHOD_NAMES } from '../pattern/text.ts';
+import { useId, useMemo } from 'react';
+import { countAhead } from '../crochet/ahead.ts';
+import type { PatternMeasures, PatternSummary } from '../pattern/summary.ts';
+import { METHOD_BRIEFS, METHOD_NAMES, summaryOf } from '../pattern/text.ts';
 import type { LatestComparison } from '../pattern/use-comparison.ts';
 import { verdictOn } from '../pattern/wording.ts';
-import { Choice } from '../ui/fields.tsx';
+import { Popup } from '../ui/Popup.tsx';
 import { usePreferences } from '../ui/preferences.ts';
 import { formatLength, type Unit } from '../units.ts';
 
 const METHODS: readonly Method[] = ['spiral', 'even-rounds'];
 
-interface MethodChoiceProps {
+interface WaysProps {
   readonly method: Method;
   readonly onChange: (method: Method) => void;
+  readonly both: LatestComparison;
+  readonly pattern: PatternSummary | null;
+  readonly design: Design;
+  readonly unit: Unit;
 }
 
-/** How the increases and decreases of the object are placed, and how that is read as rounds. */
-export function MethodChoice({ method, onChange }: MethodChoiceProps) {
-  const [{ hasRounds }, setPreferences] = usePreferences();
+/** The two patterns that there are for an object, one of which is the one that is shown and made. */
+export function Ways({ method, onChange, both, pattern, design, unit }: WaysProps) {
+  const name = useId();
+  const shaping = useMemo(
+    () => (pattern === null ? { increases: 0, decreases: 0 } : countAhead(pattern, 0)),
+    [pattern],
+  );
   return (
-    <section className="method" aria-label="How the pattern is made">
-      <Choice
-        label="Increases and decreases"
-        value={method}
-        options={METHODS.map((value) => ({ value, label: METHOD_NAMES[value] }))}
-        onChange={onChange}
-      />
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={hasRounds}
-          onChange={(event) => setPreferences({ hasRounds: event.target.checked })}
-        />
-        Split the pattern by round
-      </label>
-    </section>
+    <div className="ways">
+      <fieldset>
+        <legend className="visually-hidden">Which pattern to crochet by</legend>
+        {METHODS.map((one) => (
+          <label key={one}>
+            <input
+              type="radio"
+              name={name}
+              checked={one === method}
+              onChange={() => onChange(one)}
+            />
+            <span>
+              {METHOD_NAMES[one]} <small className="brief">{METHOD_BRIEFS[one]}</small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {/* Both have their room, so that the pattern below stays where it is. */}
+      <p className="about-way">
+        {METHODS.map((one) => (
+          <span key={one} aria-hidden={one !== method}>
+            {summaryOf(one, shaping)}
+          </span>
+        ))}
+      </p>
+      <Popup label="The two patterns compared" className="compare" opener="Compare">
+        <MethodTable {...both} design={design} unit={unit} />
+      </Popup>
+    </div>
   );
 }
 
@@ -48,7 +71,7 @@ interface Row {
 }
 
 /** What both ways come to for this object, side by side. */
-export function MethodTable(props: MethodTableProps) {
+function MethodTable(props: MethodTableProps) {
   const { comparison, isCurrent, hasFailed, design, unit } = props;
   const [{ hasRounds }] = usePreferences();
   const { method } = design.generation;
@@ -85,7 +108,7 @@ export function MethodTable(props: MethodTableProps) {
   ];
   return (
     <section className="methods" aria-busy={!isCurrent}>
-      <h3 id="methods-title">The two ways compared</h3>
+      <h3 id="methods-title">The two patterns compared</h3>
       <table aria-labelledby="methods-title" className={isCurrent ? '' : 'busy'}>
         <thead>
           <tr>
@@ -121,8 +144,8 @@ export function MethodTable(props: MethodTableProps) {
       </table>
       {hasFailed ? (
         <p className="hint" role="alert">
-          The two ways could not be compared because of a fault in the app. The pattern itself is
-          not affected.
+          The two patterns could not be compared because of a fault in the app. The pattern itself
+          is not affected.
         </p>
       ) : (
         <p className="hint">

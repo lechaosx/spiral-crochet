@@ -231,7 +231,7 @@ function toRounds(
   const groups = inRounds(pattern, starts);
   const contents = names.map((_, i) => groups.filter(({ section }) => section === i));
   return withNames(names, contents, ({ from, to, stitches, instructions }) => {
-    // What is left to do once the round is worked says nothing about its stitches.
+    // Pulling the end closed says nothing about the stitches of the round before it.
     const last = instructions.findLastIndex(({ kind }) => kind === 'work' || kind === 'ring');
     return instructions.map((instruction, i) => ({
       ...toLine(pattern, instruction),
@@ -258,10 +258,7 @@ function stitchesOf(instruction: Instruction, { operations, stitches }: Pattern)
       const { firstChild, live } = operations[instruction.operation];
       return until(firstChild, Math.min(total, firstChild + live));
     }
-    case 'taper':
     case 'draw-closed':
       return until(total - instruction.stitches, total);
-    case 'fasten-off':
-      return until(total - 1, total);
   }
 }

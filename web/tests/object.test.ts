@@ -2,6 +2,7 @@ import { type Design, generate, OPERATIONS, type Phrase, type Run } from '@spira
 import { describe, expect, it } from 'vitest';
 import { planeOf, startingCut } from '../src/object/CutControls.tsx';
 import { cutThrough, isCutAway, workedPairs } from '../src/object/cut.ts';
+import { bandsOf, colouredFrom } from '../src/object/difference.ts';
 import { CORNERS, middleOf, type ObjectModel, radiusOfStitch } from '../src/object/model.ts';
 import { partOfStitch, stitchesOfParts } from '../src/object/parts.ts';
 import { type PatternSummary, workOut } from '../src/pattern/summary.ts';
@@ -262,6 +263,11 @@ it('does not hide how far a shape that stitches cannot follow is off', () => {
   expect(outside[object.furthest]).toBeLessThan(-5);
   expect(surplus[object.furthest]).toBeLessThan(-20);
   expect(object.closeShare).toBeLessThan(0.95);
+  // What the colours mean is only said for those that there are.
+  const bands = bandsOf(object);
+  expect(bands.map(({ name }) => name)).toEqual(['outside-1', 'inside-1', 'inside-2', 'inside-3']);
+  expect(bands[1].from).toBeCloseTo(colouredFrom(object), 6);
+  expect(bandsOf(patternOf(contentOf('ball').design, 'bottom').object)).toEqual([]);
 });
 
 describe('the parts of an object', () => {

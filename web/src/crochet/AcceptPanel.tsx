@@ -1,4 +1,4 @@
-import type { FindingEntry } from '../editor/Findings.tsx';
+import { type FindingEntry, FindingTitle } from '../editor/Findings.tsx';
 import { WeightIcon } from '../editor/WeightIcon.tsx';
 import type { Finding, PatternState, PatternSummary } from '../pattern/summary.ts';
 import { countAhead } from './ahead.ts';
@@ -25,7 +25,14 @@ export function AcceptPanel(props: AcceptPanelProps) {
         <p className={state === 'updating' ? 'busy' : ''}>
           {ahead === null
             ? 'There is no pattern yet.'
-            : `${ahead.stitches.toLocaleString('en')} stitches, ${ahead.rounds} times around, ${ahead.increases} INC, ${ahead.decreases} DEC`}
+            : [
+                `${ahead.stitches.toLocaleString('en')} stitches`,
+                `${ahead.rounds} times around`,
+                ahead.increases > 0 && `${ahead.increases} INC`,
+                ahead.decreases > 0 && `${ahead.decreases} DEC`,
+              ]
+                .filter(Boolean)
+                .join(', ')}
         </p>
         <button type="button" className="solid" disabled={!isReady} onClick={onAccept}>
           Start crocheting
@@ -41,11 +48,11 @@ export function AcceptPanel(props: AcceptPanelProps) {
           <>
             <h3>Good to know before</h3>
             <ul>
-              {findings.map(({ finding, weight, title }, i) => (
+              {findings.map((entry, i) => (
                 <li key={i}>
-                  <button type="button" className="quiet" onClick={() => onFinding(finding)}>
-                    <WeightIcon weight={weight} />
-                    {title}
+                  <button type="button" className="quiet" onClick={() => onFinding(entry.finding)}>
+                    <WeightIcon weight={entry.weight} />
+                    <FindingTitle {...entry} />
                   </button>
                 </li>
               ))}

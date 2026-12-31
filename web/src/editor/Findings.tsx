@@ -1,11 +1,33 @@
 import type { Finding, PatternState } from '../pattern/summary.ts';
 import type { Explanation } from '../pattern/wording.ts';
 import type { Shape } from '../shape/nodes.ts';
+import type { Topic } from './selection.ts';
 import { WeightIcon } from './WeightIcon.tsx';
 
 export interface FindingEntry extends Explanation {
   readonly finding: Finding;
+  /** The name of the part that it is about, or null if that is the whole object. */
+  readonly where: string | null;
 }
+
+/** What is found, and where. */
+export const FindingTitle = ({ title, where }: FindingEntry) => (
+  <span>
+    {title} {where !== null && <small>{where}</small>}
+  </span>
+);
+
+/** What there is to change for a finding, which is where it leads. */
+export const topicOf = ({ spots: [spot] }: Finding): Topic => {
+  if (spot === undefined) return null;
+  const { segment, at } = spot;
+  return at === 0 || at === 1
+    ? { kind: 'point', index: segment + at }
+    : { kind: 'section', index: segment };
+};
+
+/** Whether something should be done about it, or decided. */
+export const isUrgent = ({ weight }: FindingEntry): boolean => weight !== 'note';
 
 interface FindingsProps {
   readonly entries: readonly FindingEntry[];
@@ -49,7 +71,7 @@ export function Findings(props: FindingsProps) {
       aria-busy={isBusy}
     >
       {entries.map((entry, i) => {
-        const { weight, title, what, help, remedy, finding } = entry;
+        const { weight, what, help, remedy, finding } = entry;
         const isOpen = entry === open;
         return (
           <li key={i}>
@@ -60,7 +82,7 @@ export function Findings(props: FindingsProps) {
               onClick={() => onChoose(finding)}
             >
               <WeightIcon weight={weight} />
-              {title}
+              <FindingTitle {...entry} />
             </button>
             {isOpen && (
               <>

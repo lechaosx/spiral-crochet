@@ -225,7 +225,12 @@ describe('a change ahead', () => {
 describe('a count of the live stitches', () => {
   const begun = goOn(taken(cone, null), 80);
   const live = (work: Work) => {
-    const steps = stepsOf(followed(work).record, { piece: 1, hasRounds: false, starts: [] });
+    const steps = stepsOf(followed(work).record, {
+      piece: 1,
+      hasRounds: false,
+      starts: [],
+      end: 'open',
+    });
     return placeAfter(steps, work.made).around;
   };
 
@@ -290,7 +295,7 @@ it('never changes a stitch that is worked, whatever is done in whatever order', 
         const content = drawn[drawn.length - 1];
         const before = work;
         const { record } = followed(work);
-        const steps = stepsOf(record, { piece: 7, hasRounds: false, starts: [] });
+        const steps = stepsOf(record, { piece: 7, hasRounds: false, starts: [], end: 'open' });
         const { index, within } = placeAfter(steps, work.made);
         if (one.kind === 'done' && index < steps.length) {
           work = goOn(work, steps[index].first + steps[index].moves);

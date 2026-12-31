@@ -29,6 +29,8 @@ interface SizeTagsProps {
   /** Where the columns begin, from the left. */
   readonly columns: { readonly left: number; readonly right: number };
   readonly height: number;
+  /** The one that is being typed from the beginning. */
+  readonly openKey: string | null;
 }
 
 export const TAG_WIDTH = 58;
@@ -42,8 +44,12 @@ interface Typing {
   readonly problem: string | null;
 }
 
-export function SizeTags({ tags, unit, columns, height }: SizeTagsProps) {
-  const [typing, setTyping] = useState<Typing | null>(null);
+export function SizeTags({ tags, unit, columns, height, openKey }: SizeTagsProps) {
+  const [typing, setTyping] = useState<Typing | null>(() =>
+    tags.some(({ key, isLocked }) => key === openKey && !isLocked)
+      ? { key: openKey ?? '', text: null, problem: null }
+      : null,
+  );
   const input = useRef<HTMLInputElement>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   /** The tag that gets the focus back once its field is gone. */

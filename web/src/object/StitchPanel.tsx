@@ -3,8 +3,9 @@ import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Chosen } from '../pattern/chosen.ts';
 import type { Line, PatternSummary } from '../pattern/summary.ts';
+import { Help } from '../ui/Popup.tsx';
 import { formatLength, type Unit } from '../units.ts';
-import { offAt } from './difference.ts';
+import { colouredFrom, offAt } from './difference.ts';
 
 interface StitchPanelProps {
   readonly pattern: PatternSummary | null;
@@ -15,7 +16,7 @@ interface StitchPanelProps {
   readonly unit: Unit;
   /** It is that of an earlier shape. */
   readonly isOld: boolean;
-  /** What holds for the pattern as a whole, whichever stitch is chosen. */
+  /** What needs attention, while no stitch does. */
   readonly children: ReactNode;
 }
 
@@ -33,9 +34,32 @@ export function StitchPanel(props: StitchPanelProps) {
     <>
       <div className="heading">
         <h2>
-          {stitch === null ? 'All stitches' : `Stitch ${whole(stitch + 1)} `}
-          {stitch !== null && <small>of {whole(pattern.stitches)}</small>}
+          {stitch === null ? (
+            'All stitches'
+          ) : (
+            // As wide for every stitch
+            <span className="either">
+              <Title stitch={stitch} of={pattern.stitches} />
+              <Title stitch={pattern.stitches - 1} of={pattern.stitches} isHidden />
+            </span>
+          )}
         </h2>
+        <Help about="About the stitches">
+          <h3>About the stitches</h3>
+          <p>
+            Choose one on the object, in the pattern or on the line along the bottom. The other two
+            follow.
+          </p>
+          <p>
+            Arrow keys: ← → one stitch, ↑ ↓ once around, or one line in the list. Esc lets go of the
+            stitch.
+          </p>
+          <p>
+            The object shows every stitch where its size and the counts put it. An increase or
+            decrease adds a triangle. Stretch, drape, stuffing and corners that soften are not
+            shown.
+          </p>
+        </Help>
         {stitch !== null && (
           <button
             type="button"
@@ -53,7 +77,7 @@ export function StitchPanel(props: StitchPanelProps) {
           {children}
         </All>
       ) : (
-        <One {...{ pattern, stitch, place, unit, onChoose }}>{children}</One>
+        <One {...{ pattern, stitch, place, unit, onChoose }} />
       )}
       <p className="visually-hidden" role="status">
         {stitch !== null &&
@@ -63,6 +87,12 @@ export function StitchPanel(props: StitchPanelProps) {
     </>
   );
 }
+
+const Title = (props: { stitch: number; of: number; isHidden?: true }) => (
+  <span aria-hidden={props.isHidden}>
+    Stitch {whole(props.stitch + 1)} <small>of {whole(props.of)}</small>
+  </span>
+);
 
 interface PlaceInLine {
   /** What is worked there, as the pattern writes it. */
@@ -105,10 +135,9 @@ interface OneProps {
   readonly place: PlaceInLine;
   readonly unit: Unit;
   readonly onChoose: (chosen: Chosen) => void;
-  readonly children: ReactNode;
 }
 
-function One({ pattern, stitch, place, unit, onChoose, children }: OneProps) {
+function One({ pattern, stitch, place, unit, onChoose }: OneProps) {
   const { start, object } = pattern;
   const { stitches, rounds } = object;
   const below = Array.from(
@@ -169,11 +198,6 @@ function One({ pattern, stitch, place, unit, onChoose, children }: OneProps) {
           ]}
         />
       </section>
-      <p className="hint keys">
-        Arrow keys: ← → one stitch, ↑ ↓ once around, or one line in the list. Esc lets go of the
-        stitch.
-      </p>
-      {children}
     </>
   );
 }
@@ -199,44 +223,30 @@ interface AllProps {
 
 function All({ pattern: { object }, unit, onChoose, children }: AllProps) {
   const furthest = offAt(object, object.furthest);
-  const share = Math.floor(object.closeShare * 100);
+  const isAll = object.closeShare === 1;
+  const said = (mm: number) => formatLength(mm, small(unit), 1);
   return (
     <>
-      <p className="hint">
-        Choose one on the object, in the pattern or on the line along the bottom. The other two
-        follow.
+      <p>
+        {isAll ? 'Every stitch is' : `${Math.floor(object.closeShare * 100)} % of the stitches are`}{' '}
+        within {said(colouredFrom(object))} of your drawing, less than one stitch in a round.
+        {furthest !== null && (
+          <>
+            {' '}
+            The furthest is {said(furthest.mm)} {furthest.side} it.{' '}
+            {onChoose && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => onChoose({ stitch: object.furthest })}
+              >
+                Show it
+              </button>
+            )}
+          </>
+        )}
       </p>
       {children}
-      <section>
-        <h3>What the object shows</h3>
-        <p className="hint">
-          Every stitch, where its size and the counts put it. An increase or decrease adds a
-          triangle. Stretch, drape, stuffing and corners that soften are not shown.
-        </p>
-      </section>
-      <section>
-        <h3>How close they come to the drawing</h3>
-        <p>
-          {object.closeShare === 1 ? 'All stitches are' : `${share} % of the stitches are`} off by
-          less than one more stitch in a row would make.
-          {furthest !== null && (
-            <>
-              {' '}
-              The furthest is {formatLength(furthest.mm, small(unit), 1)} {furthest.side} the drawn
-              shape.{' '}
-              {onChoose && (
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => onChoose({ stitch: object.furthest })}
-                >
-                  Show it
-                </button>
-              )}
-            </>
-          )}
-        </p>
-      </section>
     </>
   );
 }

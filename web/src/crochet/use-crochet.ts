@@ -18,6 +18,7 @@ const UNSPLIT = { piece: Number.POSITIVE_INFINITY, hasRounds: false, starts: [] 
 export function useCrochet(content: ProjectContent, work: Work | null, counted: number | null) {
   const [{ hasRounds, piece }] = usePreferences();
   const { design, startsAt } = content;
+  const { end } = design.shape;
   const plan = work && followed(work);
   const plans = work?.plans ?? null;
   const isApart = useMemo(
@@ -37,8 +38,8 @@ export function useCrochet(content: ProjectContent, work: Work | null, counted: 
 
   const offer = isCurrent ? (result?.offer ?? null) : null;
   const stitchesThen = useMemo(
-    () => offer && placeAfter(stepsOf(offer.record, UNSPLIT), offer.made).stitches,
-    [offer],
+    () => offer && placeAfter(stepsOf(offer.record, { ...UNSPLIT, end }), offer.made).stitches,
+    [offer, end],
   );
 
   const namesText = JSON.stringify(partNames(design.shape));
@@ -60,14 +61,19 @@ export function useCrochet(content: ProjectContent, work: Work | null, counted: 
 
   const starts = useMemo(() => (plan ? partStartsOf(plan) : []), [plan]);
   const steps = useMemo(
-    () => plan && stepsOf(plan.record, { piece: Number(piece), hasRounds, starts }),
+    () =>
+      plan &&
+      stepsOf(plan.record, {
+        ...{ piece: Number(piece), hasRounds, starts },
+        end: plan.content.design.shape.end,
+      }),
     [plan, piece, hasRounds, starts],
   );
   if (work === null || planned === null || steps === null)
     return { asked, latest, state, now: null };
 
   const place = placeAfter(steps, work.made);
-  const total = steps[steps.length - 1].stitch;
+  const total = placeAfter(steps, Number.POSITIVE_INFINITY).stitches;
   // Once a new plan is taken, its pattern is at hand before it is worked out again.
   const drawn = planResult.isCurrent
     ? planResult.pattern

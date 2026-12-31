@@ -49,20 +49,25 @@ const written = (phrases: readonly Phrase[]): string[] =>
     const isShaped = next && 'code' in next && next.code !== 'PLAIN';
     return [isShaped ? `${count} + ${next.count} ${next.code}` : `${count}`];
   });
-const apart = { piece: 50, hasRounds: false, starts: [] };
+const apart = { piece: 50, hasRounds: false, starts: [], end: 'open' } as const;
 
 describe('steps', () => {
   it('are a run and the shaping after it, and long runs come in pieces', () => {
     const worked = record(6, '6 INC, 3 PLAIN, INC, DEC, 120 PLAIN, INC, 4 PLAIN');
     const steps = stepsOf(worked, apart);
-    // The last turn is announced, so a step begins with it.
     expect(steps.map(said)).toEqual([
-      ...['ring', '6 INC', '3 + 1 INC', '1 DEC', '50', '50', '13'],
-      ...['7 + 1 INC', '4', 'end'],
+      ...['ring', '6 INC', '3 + 1 INC', '1 DEC', '50', '50', '20 + 1 INC', '4'],
     ]);
     expect(stepsOf(record(6, '30 PLAIN', 'chain'), apart).map(said)).toEqual([
-      ...['chain', 'ring', '24', '6', 'end'],
+      ...['chain', 'ring', '30'],
     ]);
+  });
+
+  it('go on after the last stitch only where the piece is pulled closed', () => {
+    const worked = record(6, '30 PLAIN');
+    const last = (end: 'open' | 'closed') => stepsOf(worked, { ...apart, end }).at(-1)!;
+    expect(last('open')).toMatchObject({ kind: 'work', stitch: 6, stitches: 30 });
+    expect(last('closed')).toMatchObject({ kind: 'end', moves: 1, around: 6 });
   });
 
   it('say how many stitches are around after them, also where those were counted', () => {
@@ -75,7 +80,7 @@ describe('steps', () => {
     const steps = stepsOf(record(6, '6 INC, 103 PLAIN, INC, 20 PLAIN'), apart);
     expect(steps.map(pieceOf)).toEqual([
       ...[null, null, '1–50 of 103', '51–100 of 103', '101–103 of 103'],
-      ...[null, null, null],
+      null,
     ]);
     expect(stepsOf(record(6, '51 PLAIN, INC, 9 PLAIN'), apart).map(pieceOf)[2]).toBe('51 of 51');
   });
@@ -92,11 +97,7 @@ describe('steps', () => {
       hasRounds: true,
     });
     // Three stitches are missing, so there are that many fewer to work into in the round under way.
-    expect(steps.map(said)).toEqual([
-      ...['ring', '6 INC', '3', '6', '9', '9'],
-      // The last turn begins within a round.
-      ...['7', '2', '7', 'end'],
-    ]);
+    expect(steps.map(said)).toEqual([...['ring', '6 INC', '3', '6', '9', '9', '9', '7']]);
   });
 
   it('end with every round if the pattern is split by them', () => {
@@ -127,27 +128,28 @@ describe.each(STARTING_SHAPES.map(({ id, content }) => [id, content] as const))(
     if (!generation.ok) throw new Error('refused');
     const { pattern } = generation;
     const worked = recorded(generation);
+    const { end } = design.shape;
+    /** What an open piece ends with is not part of the pattern. */
+    const moves = movesIn(worked) - (end === 'open' ? 1 : 0);
 
-    it.each([apart, { piece: 10, hasRounds: true, starts: [] }])(
-      'cover all of it: %o',
-      (options) => {
-        const steps = stepsOf(worked, options);
-        expect(steps.reduce((sum, { moves }) => sum + moves, 0)).toBe(movesIn(worked));
-        expect(steps.reduce((sum, { stitches }) => sum + stitches, 0)).toBe(
-          pattern.stitches.length,
-        );
-        expect(Math.max(...steps.map(({ plain }) => plain))).toBeLessThanOrEqual(options.piece);
-        for (const [i, step] of steps.entries()) {
-          expect(step.first).toBe(i === 0 ? 0 : steps[i - 1].first + steps[i - 1].moves);
-          if (step.kind !== 'work') continue;
-          const operation = step.first + step.moves - (pattern.start === 'chain' ? 3 : 2);
-          expect(step.around).toBe(pattern.operations[operation].live);
-        }
-      },
-    );
+    it.each([
+      { ...apart, end },
+      { ...apart, end, piece: 10, hasRounds: true },
+    ])('cover all of it: %o', (options) => {
+      const steps = stepsOf(worked, options);
+      expect(steps.reduce((sum, { moves }) => sum + moves, 0)).toBe(moves);
+      expect(steps.reduce((sum, { stitches }) => sum + stitches, 0)).toBe(pattern.stitches.length);
+      expect(Math.max(...steps.map(({ plain }) => plain))).toBeLessThanOrEqual(options.piece);
+      for (const [i, step] of steps.entries()) {
+        expect(step.first).toBe(i === 0 ? 0 : steps[i - 1].first + steps[i - 1].moves);
+        if (step.kind !== 'work') continue;
+        const operation = step.first + step.moves - (pattern.start === 'chain' ? 3 : 2);
+        expect(step.around).toBe(pattern.operations[operation].live);
+      }
+    });
 
     it('have the rounds that the pattern is split into', () => {
-      const ends = stepsOf(worked, { ...apart, hasRounds: true }).filter(
+      const ends = stepsOf(worked, { ...apart, end, hasRounds: true }).filter(
         ({ kind, round }) => kind !== 'end' && round.isEnd,
       );
       const rounds = roundsOf(pattern);
@@ -158,7 +160,7 @@ describe.each(STARTING_SHAPES.map(({ id, content }) => [id, content] as const))(
     });
 
     it('lead to every stitch and back', () => {
-      const steps = stepsOf(worked, apart);
+      const steps = stepsOf(worked, { ...apart, end });
       const ring = pattern.ringStitches;
       for (let stitch = ring; stitch < pattern.stitches.length; stitch++) {
         const operation = pattern.stitches[stitch].operation!;
@@ -168,10 +170,13 @@ describe.each(STARTING_SHAPES.map(({ id, content }) => [id, content] as const))(
         expect(stitches).toBe(pattern.operations[operation].firstChild);
         expect(around).toBe(pattern.operations[operation - 1]?.live ?? ring);
       }
-      expect(placeAfter(steps, movesIn(worked))).toEqual({
-        ...{ index: steps.length, within: 0 },
-        ...{ stitches: pattern.stitches.length, around: pattern.operations.at(-1)?.live },
-      });
+      // Work that was finished while fastening off still was a move has one more.
+      for (const made of [moves, movesIn(worked)]) {
+        expect(placeAfter(steps, made)).toEqual({
+          ...{ index: steps.length, within: 0 },
+          ...{ stitches: pattern.stitches.length, around: pattern.operations.at(-1)?.live },
+        });
+      }
     });
   },
 );
@@ -188,6 +193,7 @@ describe.each(
   const { offer, pattern } = workOut(content);
   const { record } = offer!;
   const starts = partStartsOf({ content, record, kept: null });
+  const { end } = content.design.shape;
 
   it.each([false, true])('have the runs of the list, by round: %s', (hasRounds) => {
     const listed = (hasRounds ? pattern!.byRound : pattern!.sections)
@@ -197,7 +203,7 @@ describe.each(
       );
     const worked: string[] = [];
     let plain = 0;
-    for (const step of stepsOf(record, { ...apart, hasRounds, starts })) {
+    for (const step of stepsOf(record, { ...apart, end, hasRounds, starts })) {
       if (step.kind !== 'work') continue;
       expect(step.run.before).toBe(plain);
       plain += step.plain;
@@ -210,7 +216,7 @@ describe.each(
   });
 
   it.each([false, true])('differ from the one before to the eye, by round: %s', (hasRounds) => {
-    const steps = stepsOf(record, { ...apart, hasRounds, starts });
+    const steps = stepsOf(record, { ...apart, end, hasRounds, starts });
     const seen = steps.map((step) =>
       [said(step), pieceOf(step), step.around, hasRounds && step.round.number].join(),
     );

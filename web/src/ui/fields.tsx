@@ -4,10 +4,13 @@ import { formatNumber, parseLength, parseNumber, UNITS, type Unit } from '../uni
 interface FieldProps {
   readonly label: string;
   readonly isLabelHidden?: boolean;
-  /** What to say below it. A string of any length, also none, keeps its room free for an error. */
+  /**
+   * What to say below it. A string of any length, also none, keeps its room free for an error, which
+   * else stands in the place of the label.
+   */
   readonly hint?: ReactNode;
   /** Lines that the hint can take, for which room is kept. */
-  readonly lines?: 1 | 2 | 3 | 4;
+  readonly lines?: 1 | 2 | 4;
 }
 
 /** What follows from a field, or what is wrong with it, always in the same place. */
@@ -23,7 +26,11 @@ function Below({
       {hint}
     </p>
   ) : (
-    <p id={id} className={`below lines-${lines} error`} role="alert">
+    <p
+      id={id}
+      className={`below lines-${lines} error ${hint === undefined ? 'over' : ''}`}
+      role="alert"
+    >
       {error}
     </p>
   );

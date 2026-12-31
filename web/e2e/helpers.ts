@@ -167,7 +167,7 @@ export const controls = (page: Page, within = 'body') =>
   page.locator(within).evaluate((root) => {
     const places: Record<string, string> = {};
     for (const element of root.querySelectorAll('button, input, select, summary, h3, legend')) {
-      if (element.closest('.mat, .line, .chip, .findings, .lines')) continue;
+      if (element.closest('.mat, .line, .chip, .findings, .lines, .popup')) continue;
       const { x, y, width, height } = element.getBoundingClientRect();
       const kind = [...(element.closest('[class]')?.classList ?? [])].join('.');
       const name = `${element.tagName}.${kind} ${Object.keys(places).length}`;

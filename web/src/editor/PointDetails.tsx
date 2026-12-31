@@ -13,7 +13,7 @@ import { extentOf, isRoundOutline } from '../shape/view.ts';
 import { Details } from '../ui/Details.tsx';
 import { LengthField, NumberField, RangeField } from '../ui/fields.tsx';
 import { usePreferences } from '../ui/preferences.ts';
-import { formatLength } from '../units.ts';
+import { formatLength, type Unit } from '../units.ts';
 
 interface PointDetailsProps {
   readonly shape: Shape;
@@ -36,7 +36,11 @@ export function PointDetails(props: PointDetailsProps) {
   const isShifted = offset.x !== 0 || offset.y !== 0;
   return (
     <div className="more">
-      <Details title="Extra fabric" summary={`${Math.round(fullness * 100)} %`}>
+      <Details
+        title="Extra fabric"
+        summary={`${Math.round(fullness * 100)} %`}
+        help={<p>Makes an edge wave or gather. It fades out towards the next ends.</p>}
+      >
         <RangeField
           label="More stitches than lie flat"
           value={fullness * 100}
@@ -46,18 +50,27 @@ export function PointDetails(props: PointDetailsProps) {
           slider={{ min: 0, max: 100 }}
           onPreview={(percent) => onPreview(setFullness(shape, index, percent / 100))}
           onCommit={(percent, joins) => onCommit(setFullness(shape, index, percent / 100), joins)}
-          hint="Makes an edge wave or gather. It fades out towards the next ends."
-          lines={2}
+          hint=""
         />
       </Details>
-      <Details title="Outline" summary={isRoundOutline(section) ? 'Round' : 'Not round'}>
+      <Details
+        title="Outline"
+        summary={isRoundOutline(section) ? 'Round' : extentText(shape, index, unit)}
+        help={
+          <>
+            <p>The row at this point from above. The size around stays the same.</p>
+            <p>Lobes stand out like petals.</p>
+            <p>The object twists if the ends next to this one are turned less.</p>
+          </>
+        }
+      >
         <OutlineFields {...{ shape, index, onPreview, onCommit, isBegun }} />
       </Details>
       <Details
         title="Sideways shift"
         summary={isShifted ? formatLength(Math.hypot(offset.x, offset.y), unit) : 'None'}
+        help={<p>Moves this row off the centre line, for shapes that tilt or bend.</p>}
       >
-        <p className="hint">Moves this row off the centre line, for shapes that tilt or bend.</p>
         <div className="pair room">
           <LengthField
             label="To the right"
@@ -79,12 +92,14 @@ export function PointDetails(props: PointDetailsProps) {
       </Details>
       <Details
         title="Direction of the curve"
-        summary={handles.length > 0 ? `${Math.round(handles[0].angle)}°` : 'No free side'}
+        summary={handles.length > 0 ? `${Math.round(handles[0].angle)}°` : 'None'}
+        help={
+          <p>
+            What the square handles of a free side do in the drawing. 0° runs along the centre line,
+            90° straight outward and −90° straight inward.
+          </p>
+        }
       >
-        <p className="hint">
-          What the square handles of a free side do in the drawing. 0° runs along the centre line,
-          90° straight outward and −90° straight inward.
-        </p>
         {handles.map(({ side }) => (
           <HandleFields key={side} {...{ shape, index, side, onCommit }} />
         ))}
@@ -137,8 +152,6 @@ function HandleFields({ shape, index, side, onCommit }: HandleFieldsProps) {
 function OutlineFields({ shape, index, onPreview, onCommit, isBegun }: PointDetailsProps) {
   const [{ unit }] = usePreferences();
   const { section } = nodesOf(shape)[index];
-  const row = rowAt(shape, index);
-  const [front, side] = [extentOf(row, shape, 'front'), extentOf(row, shape, 'side')];
   const isRound = isRoundOutline(section);
   const range = (
     label: string,
@@ -147,7 +160,6 @@ function OutlineFields({ shape, index, onPreview, onCommit, isBegun }: PointDeta
     rest: { min: number; max: number; suffix: string; step?: number; digits?: number } & Partial<{
       slider: { min: number; max: number };
       hint: string;
-      lines: 2;
       isDisabled: boolean;
     }>,
   ) => (
@@ -164,11 +176,8 @@ function OutlineFields({ shape, index, onPreview, onCommit, isBegun }: PointDeta
   return (
     <>
       <div className="outline">
-        <OutlinePicture row={row} lobes={shape.lobes} />
-        <p className="hint">
-          From above. {formatLength(front.right - front.left, unit)} wide and{' '}
-          {formatLength(side.right - side.left, unit)} deep. The size around stays the same.
-        </p>
+        <OutlinePicture row={rowAt(shape, index)} lobes={shape.lobes} />
+        <p>{extentText(shape, index, unit)}</p>
       </div>
       {range('Width to depth', 'aspect', 1, {
         min: 0.1,
@@ -189,7 +198,7 @@ function OutlineFields({ shape, index, onPreview, onCommit, isBegun }: PointDeta
         min: 0,
         max: 90,
         suffix: '%',
-        hint: 'How far they stand out, like petals.',
+        hint: '',
       })}
       <NumberField
         label="Number of lobes on the whole object"
@@ -206,8 +215,7 @@ function OutlineFields({ shape, index, onPreview, onCommit, isBegun }: PointDeta
         max: 720,
         slider: { min: -180, max: 180 },
         suffix: '°',
-        hint: 'The object twists if the ends next to this one are turned less.',
-        lines: 2,
+        hint: '',
         isDisabled: isRound,
       })}
       <button
@@ -222,6 +230,15 @@ function OutlineFields({ shape, index, onPreview, onCommit, isBegun }: PointDeta
       </button>
     </>
   );
+}
+
+/** How wide and how deep the row at a point is. */
+function extentText(shape: Shape, index: number, unit: Unit): string {
+  const row = rowAt(shape, index);
+  return (['front', 'side'] as const)
+    .map((seenFrom) => extentOf(row, shape, seenFrom))
+    .map(({ left, right }) => formatLength(right - left, unit))
+    .join(' × ');
 }
 
 function OutlinePicture({ row, lobes }: { readonly row: RowProfile; readonly lobes: number }) {

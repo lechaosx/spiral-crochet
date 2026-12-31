@@ -1,19 +1,18 @@
 import type { ReactNode } from 'react';
-import { type Labels, pieceOf, type Step } from './steps.ts';
+import { pieceOf, type Step } from './steps.ts';
 
 interface StepViewProps {
   readonly step: Step;
   /** Moves of it that are made. */
   readonly within: number;
-  readonly labels: Labels;
+  readonly abbreviation: string;
   /** The work begins with a chain, and not with a magic ring. */
   readonly hasChain: boolean;
 }
 
 /** What to do now, to be read from an arm's length away. */
-export function StepView({ step, within, labels, hasChain }: StepViewProps) {
+export function StepView({ step, within, abbreviation, hasChain }: StepViewProps) {
   const { kind, plain, shaping, around, stitches } = step;
-  const { abbreviation, end } = labels;
   if (kind === 'chain') {
     return <Row icon="none" text={`Chain ${around}`} note="joined into a ring, not twisted" />;
   }
@@ -22,11 +21,7 @@ export function StepView({ step, within, labels, hasChain }: StepViewProps) {
     return <Row icon="plain" text={`${stitches} ${abbreviation}`} note={note} />;
   }
   if (kind === 'end') {
-    return end === 'open' ? (
-      <Row icon="none" text="Fasten off" note="" />
-    ) : (
-      <Row icon="none" text="Pull closed" note={`yarn through the last ${around} stitches`} />
-    );
+    return <Row icon="none" text="Pull closed" note={`yarn through the last ${around} stitches`} />;
   }
   const piece = pieceOf(step);
   const plainLeft = plain - Math.min(plain, within);

@@ -160,7 +160,6 @@ test('no control moves in the stage for stitches', async ({ page }) => {
   await type(page, 'Stitch', '700');
   const before = await controls(page);
   const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
-  const show = (name: string) => page.getByRole('radio', { name, exact: true }).check();
   const line = page.getByRole('slider', { name: 'Follow the spiral' });
   const steps: Record<string, () => Promise<void>> = {
     'the next stitch': () => press('Next stitch'),
@@ -168,8 +167,8 @@ test('no control moves in the stage for stitches', async ({ page }) => {
     'an increase or decrease': () => press('Next increase or decrease'),
     'the magic ring': () => line.press('Home'),
     'the last stitch': () => line.press('End'),
-    'off the shape': () => show('Off the shape'),
-    stitches: () => show('Stitches'),
+    'the drawn shape': () => press('Drawn shape'),
+    'without the drawn shape': () => press('Drawn shape'),
     'the spiral': () => press('Spiral'),
     'up to here': () => press('Up to here'),
     'even rounds': () => placeBy(page, 'Even rounds'),
@@ -190,9 +189,18 @@ test('no control moves in the stage for stitches', async ({ page }) => {
   expect(withoutLinks(await controls(page))).toEqual(withoutLinks(open));
 });
 
-test('comparing the two ways moves nothing, whichever is chosen', async ({ page }) => {
+test('choosing the other pattern moves nothing, nor what it is compared by', async ({ page }) => {
   await startWith(page, 'Ball');
   await goTo(page, 'Stitches');
+  const table = page.getByRole('table', { name: 'The two patterns compared' });
+  const compare = page.getByRole('button', { name: 'Compare' });
+  const look = async () => {
+    await compare.click();
+    const seen = { text: await table.textContent(), height: (await table.boundingBox())!.height };
+    await page.keyboard.press('Escape');
+    await expect(table).toBeHidden();
+    return seen;
+  };
   for (const [width, height] of [
     [1440, 900],
     [1280, 720],
@@ -201,28 +209,23 @@ test('comparing the two ways moves nothing, whichever is chosen', async ({ page 
   ]) {
     await page.setViewportSize({ width, height });
     await placeBy(page, 'Stitch by stitch');
-    const table = page.getByRole('table', { name: 'The two ways compared' });
-    const [before, numbers] = [await controls(page), await table.textContent()];
-    const { height: high } = (await table.boundingBox())!;
+    const [before, numbers] = [await controls(page), await look()];
     await page.getByRole('radio', { name: 'Even rounds' }).dblclick();
     await settled(page);
     await compared(page);
     // The way to the stitch that is furthest off stands in a sentence.
     expect(withoutLinks(await controls(page))).toEqual(withoutLinks(before));
-    expect(await table.textContent()).toBe(numbers);
-    expect((await table.boundingBox())!.height).toBe(high);
+    expect(await look()).toEqual(numbers);
   }
 });
 
-test('rounds are asked for beside the way to place increases, and never come by themselves', async ({
+test('the pattern is split by round only once that is asked for, and what is said follows', async ({
   page,
 }) => {
   await startWith(page, 'Cone');
   await goTo(page, 'Stitches');
   const split = page.getByRole('checkbox', { name: 'Split by round' });
-  const beside = page.getByRole('checkbox', { name: 'Split the pattern by round' });
-  const right = page.getByRole('complementary', { name: 'The chosen stitch' });
-  const verdict = right.locator('.methods .hint');
+  const verdict = page.locator('.methods .hint');
   for (const [width, height] of [
     [1440, 900],
     [768, 1024],
@@ -231,25 +234,48 @@ test('rounds are asked for beside the way to place increases, and never come by 
     await placeBy(page, 'Even rounds');
     await expect(split).not.toBeChecked();
     await expect(verdict).toContainText('stitch by stitch takes fewer steps');
-    const places = () =>
-      right
-        .locator('h3, table, input, button')
-        .evaluateAll((all) => all.map((one) => JSON.stringify(one.getBoundingClientRect())));
-    const before = await places();
-    await beside.check();
-    await expect(split).toBeChecked();
+    const before = await controls(page);
+    await split.check();
     await expect(verdict).toContainText('Split by round');
-    expect(await places()).toEqual(before);
+    expect(await controls(page)).toEqual(before);
     await split.uncheck();
-    await expect(beside).not.toBeChecked();
-    expect(await places()).toEqual(before);
   }
 });
 
-test('it is said if the two ways could not be compared', async ({ page }) => {
+test('help opens over the rest, and closing it leaves the chosen stitch', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await goTo(page, 'Stitches');
+  await settled(page);
+  await type(page, 'Stitch', '700');
+  const before = await controls(page);
+  const help = page.getByRole('button', { name: 'How to read it' });
+  const text = page.getByText('two HDC into the same stitch');
+  for (const open of [() => help.click(), () => help.press('Enter')]) {
+    await open();
+    await expect(text).toBeInViewport({ ratio: 1 });
+    expect(await controls(page)).toEqual(before);
+    await page.keyboard.press('Escape');
+    await expect(text).toBeHidden();
+    await expect(field(page, 'Stitch')).toHaveValue('700');
+  }
+  // Keys go to what was clicked in it, and to nothing behind it.
+  await help.click();
+  await text.click();
+  await page.keyboard.press('ArrowDown');
+  await expect(field(page, 'Stitch')).toHaveValue('700');
+  await page.keyboard.press('Escape');
+  await expect(text).toBeHidden();
+  await expect(field(page, 'Stitch')).toHaveValue('700');
+  await expect(help).toBeFocused();
+  await help.press('Escape');
+  await expect(field(page, 'Stitch')).toHaveValue('');
+});
+
+test('it is said if the two patterns could not be compared', async ({ page }) => {
   await page.route('**/*compare-worker*', (route) => route.abort());
   await startWith(page, 'Ball');
   await goTo(page, 'Stitches');
+  await page.getByRole('button', { name: 'Compare' }).click();
   await expect(page.locator('.methods').getByRole('alert')).toContainText('could not be compared');
 });
 
@@ -297,6 +323,89 @@ test('a second click on the way into the drawing changes nothing', async ({ page
     [1024, 768],
     [940, 700],
   ]);
+});
+
+test('a size on the object leads to where it is typed', async ({ page }) => {
+  const typed = page.locator('.drawing [data-typing]');
+  const press = async (what: string) => {
+    const size = page.locator('.sizes').getByRole('button', { name: what });
+    const [value] = (await size.innerText()).split(' ');
+    await size.click();
+    await expect(typed).toBeFocused();
+    await expect(typed).toHaveValue(value);
+  };
+  await startWith(page, 'Mushroom hat');
+  await objectShown(page);
+  await press('wide');
+  await typed.fill('27');
+  await typed.press('Enter');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.locator('.row.whole').click();
+  await expect(page.locator('.sizes')).toContainText('27 cm wide');
+
+  await page.goto('/');
+  await startWith(page, 'Vase');
+  await objectShown(page);
+  await page.locator('.parts').getByRole('button', { name: 'Neck' }).click();
+  await press('across');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await press('long');
+  await expect(typed).toHaveAccessibleName('Length of Neck along the fabric, in cm');
+  await typed.fill('9');
+  await typed.press('Enter');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('.sizes')).toContainText('9 cm long');
+
+  // A second click in the same place leaves the part chosen that the first one was about.
+  await page.locator('.sizes').getByRole('button', { name: 'across' }).dblclick();
+  await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
+  await expect(field(page, 'Name of the part')).toHaveValue('Neck');
+});
+
+test('what belongs to a side or to a point comes into view when it is chosen', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await startWith(page, 'Vase');
+  await page.locator('.parts').getByRole('button', { name: 'Neck' }).click();
+  const panel = page.locator('.panel');
+  const isSeen = (label: string) =>
+    expect(page.getByLabel(label, { exact: true })).toBeInViewport({ ratio: 1 });
+  for (const [choice, label] of [
+    ['Point at its end', 'Around'],
+    ['Its side', 'In height'],
+  ]) {
+    const option = page.getByRole('radio', { name: choice });
+    await panel.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+    const before = await option.boundingBox();
+    await option.check();
+    await isSeen(label);
+    expect(await option.boundingBox(), choice).toEqual(before);
+  }
+});
+
+test('the side and the join of a part are in view beside a problem', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await page.locator('.parts').getByRole('button', { name: 'Shoulder' }).click();
+  await type(page, 'Across', '48');
+  await expect(page.locator('.findings .what')).toBeVisible();
+  const [side, join] = ['Free', 'Extra smooth'].map((name) =>
+    page.locator('.panel label', { hasText: name }),
+  );
+  await expect(side).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(side).toBeInViewport({ ratio: 1 });
+  await expect(join).toBeInViewport({ ratio: 1 });
+});
+
+test('what is good to know about another part takes a line until it is asked for', async ({
+  page,
+}) => {
+  await startWith(page, 'Mushroom hat');
+  const note = page.locator('.findings').getByRole('button', { name: 'The fabric will wave' });
+  await expect(note).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.chip')).toBeEmpty();
+  await note.click();
+  await expect(note).toHaveAttribute('aria-expanded', 'true');
+  await expect(field(page, 'Name of the part')).toHaveValue('Edge');
 });
 
 test('panels keep their places whatever is chosen, wrong or seen', async ({ page }) => {
