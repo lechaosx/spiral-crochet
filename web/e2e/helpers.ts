@@ -3,15 +3,26 @@ import { expect, type Page } from '@playwright/test';
 export async function startWith(page: Page, name: string): Promise<void> {
   await page.goto('/');
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
-  await expect(page.getByLabel('Name of the object')).toHaveValue(name);
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeAttached();
   await settled(page);
 }
 
 /** Waits for the pattern of the shape as it is, and for it to be saved. */
 export async function settled(page: Page): Promise<void> {
-  await expect(page.locator('.pattern[aria-busy="false"]')).toBeAttached();
-  await expect(page.locator('.findings[aria-busy="false"]')).toBeAttached();
+  await expect(page.locator(':is(.findings, .pattern)[aria-busy="false"]')).toBeAttached();
   await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeAttached();
+}
+
+export const goTo = (page: Page, stage: 'Shape' | 'Stitches') =>
+  page.getByRole('button', { name: stage, exact: true }).click();
+
+/** Goes to the drawing, unless that is where it is. */
+export async function draw(page: Page): Promise<void> {
+  const edit = page.getByRole('button', { name: 'Edit drawing' });
+  const done = page.getByRole('button', { name: 'Done' });
+  await expect(edit.or(done)).toBeVisible();
+  if (await edit.isVisible()) await edit.click();
+  await expect(page.getByTestId('point-1')).toBeAttached();
 }
 
 export async function objectShown(page: Page): Promise<void> {
@@ -25,13 +36,15 @@ export async function centreOf(page: Page, testId: string, part: string) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-export const pointAt = (page: Page, number: number) => centreOf(page, `point-${number}`, '.ring');
+export const pointAt = (page: Page, number: number) =>
+  centreOf(page, `point-${number}`, '.body-mark');
 
 export async function dragPoint(
   page: Page,
   number: number,
   by: { readonly x: number; readonly y: number },
 ): Promise<void> {
+  await draw(page);
   const from = await pointAt(page, number);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -39,13 +52,50 @@ export async function dragPoint(
   await page.mouse.up();
 }
 
-export const choosePoint = (page: Page, number: number) =>
-  page.getByTestId(`point-${number}`).focus();
-
-export async function type(page: Page, label: string, value: string): Promise<void> {
-  const field = page.getByRole('textbox', { name: label, exact: true });
-  await field.fill(value);
-  await field.press('Enter');
+export async function choosePoint(page: Page, number: number): Promise<void> {
+  await draw(page);
+  await page.getByTestId(`point-${number}`).focus();
 }
 
-export const patternLines = (page: Page) => page.locator('.lines').evaluate((e) => e.textContent);
+export const field = (page: Page, label: string) =>
+  page.getByRole('textbox', { name: label, exact: true });
+
+export async function type(page: Page, label: string, value: string): Promise<void> {
+  await field(page, label).fill(value);
+  await field(page, label).press('Enter');
+}
+
+/** What the pattern says, which is read in the stage for stitches. */
+export async function patternLines(page: Page) {
+  await goTo(page, 'Stitches');
+  await settled(page);
+  const text = await page.locator('.lines').evaluate((element) => element.textContent);
+  await goTo(page, 'Shape');
+  return text;
+}
+
+/** Looks for anything that acts where "Edit drawing" was, once it has been pressed. */
+export async function expectNothingUnderEdit(
+  page: Page,
+  sizes: readonly (readonly [number, number])[],
+): Promise<void> {
+  const edit = page.getByRole('button', { name: 'Edit drawing' });
+  const done = page.getByRole('button', { name: 'Done' });
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    const box = await edit.boundingBox();
+    if (box === null) throw new Error('"Edit drawing" is not in view');
+    await edit.click();
+    await expect(done).toBeVisible();
+    const met = await page.evaluate(({ x, y, width: wide, height: high }) => {
+      const found = Array.from({ length: 41 }, (_, i) =>
+        document
+          .elementFromPoint(x + 1 + ((wide - 2) * i) / 40, y + high / 2)
+          ?.closest('button, input, label, select, svg'),
+      );
+      return [...new Set(found.map((one) => one?.textContent ?? null))];
+    }, box);
+    expect(met, `${width} × ${height}`).toEqual([null]);
+    await done.click();
+  }
+}

@@ -1,25 +1,38 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import { showTheme } from './theme.ts';
 
 /** Choices of how things are shown, which belong to the browser and not to a project. */
 export interface Preferences {
   readonly unit: 'cm' | 'mm' | 'in';
-  readonly measure: 'across' | 'around' | 'radius';
+  /** How the drawing says how large a row is. */
+  readonly measure: 'across' | 'around';
   readonly hasRounds: boolean;
   readonly isSnapping: boolean;
+  /** Null follows the system. */
+  readonly theme: 'light' | 'dark' | null;
 }
 
 const KEY = 'spiral-crochet-preferences';
-const DEFAULTS: Preferences = { unit: 'cm', measure: 'across', hasRounds: false, isSnapping: true };
+const DEFAULTS: Preferences = {
+  unit: 'cm',
+  measure: 'around',
+  hasRounds: false,
+  isSnapping: true,
+  theme: null,
+};
 
 function read(): Preferences {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    const kept = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    // Earlier versions could also show the radius.
+    return kept.measure === 'radius' ? { ...kept, measure: DEFAULTS.measure } : kept;
   } catch {
     return DEFAULTS;
   }
 }
 
 let preferences = read();
+showTheme(preferences.theme);
 const listeners = new Set<() => void>();
 
 const subscribe = (listener: () => void) => {
@@ -31,6 +44,7 @@ export function usePreferences() {
   const current = useSyncExternalStore(subscribe, () => preferences);
   const change = useCallback((changed: Partial<Preferences>) => {
     preferences = { ...preferences, ...changed };
+    showTheme(preferences.theme);
     try {
       localStorage.setItem(KEY, JSON.stringify(preferences));
     } catch {

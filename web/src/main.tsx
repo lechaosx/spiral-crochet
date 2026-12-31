@@ -1,10 +1,11 @@
-import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
-import '@fontsource/caprasimo/latin.css';
+import '@fontsource-variable/sofia-sans/wght.css';
+import '@fontsource-variable/sofia-sans-extra-condensed/wght.css';
 import './styles/tokens.css';
 import './styles/base.css';
+import './styles/frame.css';
+import './styles/mat.css';
+import './styles/panels.css';
 import './styles/start.css';
-import './styles/editor.css';
-import './styles/object.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
@@ -23,7 +24,7 @@ openStorage().then(
     ),
   () =>
     show.render(
-      <main className="start">
+      <main className="message">
         <h1>Spiral Crochet needs storage</h1>
         <p>
           This browser does not let the page keep anything, so your work would be lost. Allow

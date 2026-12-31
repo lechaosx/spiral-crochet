@@ -29,6 +29,15 @@ export const nodesOf = ({ tip, segments }: Shape): readonly DesignNode[] => [
   ...segments.map(({ to }) => to),
 ];
 
+/** A round row without anything special, by its radius. */
+export const nodeOfSize = (mm: number, join: DesignNode['join'] = 'corner'): DesignNode => ({
+  size: { kind: 'circumference', mm: mm * 2 * Math.PI },
+  join,
+  section: { aspect: 1, squareness: 0, lobeDepth: 0, twist: 0 },
+  offset: { x: 0, y: 0 },
+  fullness: 0,
+});
+
 /** Radius and height of every node. */
 export function positionsOf(shape: Shape): readonly MeridianPoint[] {
   const sketch = sketchOf(shape);

@@ -15,13 +15,12 @@ interface StitchBarProps {
   readonly unit: Unit;
   /** It is that of an earlier shape. */
   readonly isOld: boolean;
-  readonly children?: ReactNode;
 }
 
 const whole = (count: number) => count.toLocaleString('en');
 
 /** Goes along the spiral, stitch by stitch, and says what is known about the one it is at. */
-export function StitchBar({ pattern, chosen, onChoose, unit, isOld, children }: StitchBarProps) {
+export function StitchBar({ pattern, chosen, onChoose, unit, isOld }: StitchBarProps) {
   const { stitches: count, lines } = pattern;
   const stitch = chosen?.stitch ?? null;
   const go = (index: number) =>
@@ -101,7 +100,6 @@ export function StitchBar({ pattern, chosen, onChoose, unit, isOld, children }: 
           </button>
         </div>
       )}
-      {children}
       <p className="visually-hidden" role="status">
         {stitch !== null && summaryOf(pattern, stitch)}
       </p>

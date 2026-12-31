@@ -93,6 +93,8 @@ const segment = z.strictObject({
   name: z.string().nullable(),
   placement: placementSchema,
   curve,
+  /** False if the ends may differ in size, even while they are of one size. */
+  keepsWidth: z.literal(false).optional(),
   to: node,
 });
 

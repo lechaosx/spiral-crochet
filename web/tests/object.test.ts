@@ -2,6 +2,7 @@ import { type Design, generate, OPERATIONS } from '@spiral-crochet/core';
 import { describe, expect, it } from 'vitest';
 import { cutThrough } from '../src/object/cut.ts';
 import { CORNERS, type ObjectModel, radiusOfStitch } from '../src/object/model.ts';
+import { partOfStitch, stitchesOfParts } from '../src/object/parts.ts';
 import { type PatternSummary, workOut } from '../src/pattern/summary.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import { resizeNode, setFullness, setOffset, setSection, spaceNodes } from '../src/shape/edits.ts';
@@ -196,4 +197,24 @@ it('does not hide how far a shape that stitches cannot follow is off', () => {
   expect(outside[object.furthest]).toBeLessThan(-5);
   expect(surplus[object.furthest]).toBeLessThan(-20);
   expect(object.closeShare).toBeLessThan(0.95);
+});
+
+describe('the parts of an object', () => {
+  const withPlaces = (...places: number[]) =>
+    ({
+      stitches: { place: Float32Array.from(places), count: places.length },
+    }) as unknown as ObjectModel;
+
+  it.each([
+    ['from where one begins', withPlaces(0, 0.5, 1, 1.5, 2, 2.5), [2, 2, 2]],
+    ['up to the very end', withPlaces(0.5, 1.5, 2.5, 3), [1, 1, 2]],
+    ['also where a part is too short for one', withPlaces(0.5, 0.9, 2.1), [2, 0, 1]],
+    ['also where the last one is', withPlaces(0.5, 1.5), [1, 1, 0]],
+  ])('have the stitches %s', (_, model, counts) => {
+    const parts = stitchesOfParts(model, 3);
+    expect(parts.map(({ count }) => count)).toEqual(counts);
+    parts.forEach(({ first, count }, part) => {
+      for (let i = first; i < first + count; i++) expect(partOfStitch(model, i, 3)).toBe(part);
+    });
+  });
 });

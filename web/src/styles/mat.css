@@ -1,0 +1,632 @@
+/* The mat with the object on it, in 3D and as a flat sheet */
+.mat {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--mat);
+  color: var(--on-mat);
+}
+
+.mat :focus-visible {
+  outline-color: var(--tape);
+}
+
+.object-view,
+.drawing {
+  position: absolute;
+  inset: 0;
+  outline: none;
+  isolation: isolate;
+}
+
+.object-view[hidden] {
+  display: none;
+}
+
+.views {
+  position: absolute;
+  z-index: 1;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 6px;
+}
+
+.views button {
+  color: var(--ink);
+  border-color: transparent;
+}
+
+.mat-note {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  max-width: min(420px, 100% - 160px);
+  padding: 6px 10px;
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+/* The object stands near the lower edge. */
+.mat-note.old-note {
+  top: 12px;
+  bottom: auto;
+}
+
+/* Only shows where it takes a while. */
+.mat-note.waiting {
+  animation: appear 0.2s 0.6s backwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* In 3D */
+
+.turntable {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.turntable:active {
+  cursor: grabbing;
+}
+
+.turntable:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Its size comes from its place on the page and never the other way round. */
+.turntable canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.flag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.start-flag {
+  margin: -30px 0 0 10px;
+  padding: 1px 8px;
+  border-radius: 3px;
+  background: var(--spiral);
+  color: #fff;
+  font-size: 13px;
+}
+
+.start-flag.is-behind {
+  opacity: 0.45;
+}
+
+/* A ring around the stitch, so that it is found at any size */
+.stitch-flag {
+  width: 28px;
+  height: 28px;
+  margin: -14px;
+  border: 3px solid var(--marker);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #fff,
+    inset 0 0 0 2px #fff;
+}
+
+.stitch-flag.is-behind {
+  border-style: dashed;
+  opacity: 0.6;
+}
+
+/* As a flat sheet */
+
+.drawing > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.drawing > svg:active {
+  cursor: grabbing;
+}
+
+.drawing > svg.setting {
+  cursor: crosshair;
+}
+
+.grid path {
+  fill: none;
+  stroke: var(--mat-line);
+}
+
+.grid .strong {
+  stroke: var(--mat-line-strong);
+}
+
+.grid text {
+  fill: var(--on-mat);
+  font: 500 12.5px var(--font-narrow);
+}
+
+.grid .axis {
+  stroke: var(--on-mat);
+  stroke-dasharray: 12 4 2 4;
+}
+
+.body {
+  fill: var(--fabric);
+  fill-opacity: 0.88;
+}
+
+.hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.side {
+  cursor: pointer;
+  outline: none;
+}
+
+.side .hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 20;
+  pointer-events: stroke;
+}
+
+.side .line {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  margin: 0;
+}
+
+.side:hover .line {
+  stroke-width: 4.5;
+}
+
+.side.chosen .line {
+  stroke: var(--marker);
+  stroke-width: 4.5;
+}
+
+.side:focus-visible .line {
+  stroke: var(--tape);
+  stroke-width: 5;
+}
+
+.side.chosen:focus-visible .line {
+  stroke: var(--marker);
+  filter: drop-shadow(0 0 1.5px var(--tape)) drop-shadow(0 0 1.5px var(--tape));
+}
+
+.adding {
+  pointer-events: none;
+}
+
+.adding circle {
+  fill: var(--marker);
+  stroke: #fff;
+}
+
+.adding path {
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.point {
+  cursor: move;
+  outline: none;
+}
+
+.body-mark,
+.pen-point {
+  fill: #fff;
+  stroke: #10332a;
+  stroke-width: 1.8;
+}
+
+.point .ring {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.8;
+}
+
+.point:hover .body-mark {
+  stroke-width: 3;
+}
+
+.point.chosen .body-mark {
+  fill: var(--marker);
+  stroke: #fff;
+}
+
+.point.unmet .body-mark {
+  stroke: var(--bad);
+  stroke-width: 2.5;
+  stroke-dasharray: 4 2.5;
+}
+
+.point:focus-visible .hit {
+  stroke: var(--tape);
+  stroke-width: 2.5;
+}
+
+.grips {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.grips g {
+  pointer-events: auto;
+}
+
+.grips > svg {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.handle {
+  cursor: move;
+}
+
+.to-handle,
+.handle line {
+  stroke: var(--marker);
+  stroke-width: 1.5;
+}
+
+.handle rect {
+  fill: #fff;
+  stroke: var(--marker);
+  stroke-width: 2;
+}
+
+.stretch {
+  fill: none;
+  stroke: var(--bad);
+  stroke-width: 14;
+  stroke-linecap: round;
+  stroke-opacity: 0.35;
+}
+
+.stretch.active {
+  stroke-opacity: 0.65;
+}
+
+.stretch.note {
+  stroke: var(--on-mat);
+}
+
+.proposal {
+  fill: none;
+  stroke: var(--tape);
+  stroke-width: 2.5;
+  stroke-dasharray: 7 5;
+  pointer-events: none;
+}
+
+.mark {
+  cursor: pointer;
+}
+
+.mark line {
+  stroke: #fff;
+}
+
+.mark .back {
+  fill: var(--panel);
+}
+
+.snap line {
+  stroke: var(--tape);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.leads path {
+  pointer-events: none;
+  fill: none;
+  stroke: var(--on-mat);
+  stroke-opacity: 0.55;
+}
+
+.leads .chosen {
+  stroke: var(--tape);
+  stroke-opacity: 1;
+}
+
+/* Sizes on the mat */
+
+.tag,
+.tag-head {
+  position: absolute;
+  font-family: var(--font-narrow);
+}
+
+.tag {
+  width: max-content;
+  min-height: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--tape);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+/* Numbers of any length end or begin at the line that leads to them. */
+button.tag.in-left {
+  translate: calc(58px - 100%);
+}
+
+/* A finger takes all of the column, up to halfway to the sizes above and below. */
+@media (pointer: coarse), (width < 760px) {
+  button.tag::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--spare)) auto;
+    width: 58px;
+  }
+
+  button.tag.in-left::before {
+    right: 0;
+  }
+
+  button.tag.in-right::before {
+    left: 0;
+  }
+
+  button.tag-head::before {
+    content: "";
+    position: absolute;
+    inset: -8px 0 -6px;
+  }
+}
+
+button.tag:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tape) 25%, var(--mat));
+}
+
+button.tag.chosen {
+  background: var(--tape);
+  color: var(--on-tape);
+}
+
+button.tag.wrong {
+  background: #c81e28;
+  color: #fff;
+}
+
+.tag.typing {
+  width: 58px;
+  padding: 0;
+  z-index: 2;
+}
+
+.tag.typing input {
+  width: 100%;
+  height: 100%;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--tape);
+  color: var(--on-tape);
+  outline: 2px solid var(--marker);
+  font: inherit;
+}
+
+.tag.in-left input {
+  text-align: right;
+}
+
+.tag-problem {
+  position: absolute;
+  top: calc(100% + 6px);
+  width: max-content;
+  max-width: 180px;
+  padding: 5px 9px;
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--bad);
+  font: 400 13px / 1.35 var(--font);
+  white-space: normal;
+}
+
+.tag.in-right .tag-problem {
+  right: 0;
+}
+
+.tag-head {
+  top: 8px;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--on-mat);
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+span.tag-head {
+  line-height: 24px;
+}
+
+button.tag-head {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+button.tag-head:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tape) 25%, var(--mat));
+}
+
+/* Drawing something new */
+
+.pen-line {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.pen-line.mirror {
+  stroke-opacity: 0.5;
+}
+
+.upcoming {
+  stroke-dasharray: 6 5;
+  pointer-events: none;
+}
+
+.pen-point.upcoming {
+  fill: none;
+  stroke: #fff;
+}
+
+.next-side {
+  position: absolute;
+  left: 12px;
+  top: 56px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 284px;
+  padding: 10px;
+  border-radius: 3px;
+  background: var(--panel);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.3);
+}
+
+.next-side > :is(.field, .solid, .below),
+.next-side > .number:only-of-type {
+  grid-column: 1 / -1;
+}
+
+.next-side .number > span:first-child {
+  padding: 0 0 0 9px;
+}
+
+.next-side .number input {
+  text-align: right;
+  padding: 0;
+}
+
+.next-side .field > legend {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.next-side .below {
+  margin: 0;
+}
+
+.next-side .below:empty {
+  display: none;
+}
+
+.editor.pen {
+  grid-template:
+    "top" 48px
+    "middle" minmax(0, 1fr)
+    / minmax(0, 1fr);
+}
+
+/* How the stitches are drawn, over the object */
+
+.stitch-legend {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: grid;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.stitch-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #fff;
+  font: 600 16px / 20px var(--font-narrow);
+}
+
+.stitch-legend svg {
+  width: 20px;
+  height: 20px;
+  background: var(--fabric);
+}
+
+.stitch-legend path {
+  fill: none;
+  stroke: var(--spiral);
+  stroke-width: 2;
+}
+
+.stitch-legend.from-top svg {
+  rotate: 180deg;
+}
+
+.stitch-legend .increase {
+  background: var(--increase);
+}
+
+.stitch-legend .increase path {
+  stroke: #fff;
+}
+
+.stitch-legend .decrease {
+  background: var(--decrease);
+}
+
+@media (width < 760px) and (height >= 480px), (width < 560px) {
+  .editor.pen .middle {
+    grid-template-rows: 48px minmax(0, 1fr) auto;
+  }
+
+  .next-side {
+    position: static;
+    width: auto;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .mat-note {
+    font-size: 12.5px;
+    max-width: calc(100% - 170px);
+  }
+
+  .stitch-legend {
+    top: 6px;
+    left: 6px;
+  }
+
+  .views {
+    right: 6px;
+    bottom: 6px;
+  }
+}

@@ -3,8 +3,63 @@ import { formatNumber, parseLength, parseNumber, UNITS, type Unit } from '../uni
 
 interface FieldProps {
   readonly label: string;
-  readonly hint?: ReactNode;
   readonly isLabelHidden?: boolean;
+  /** What to say below it. A string of any length, also none, keeps its room free for an error. */
+  readonly hint?: ReactNode;
+  /** Lines that the hint can take, for which room is kept. */
+  readonly lines?: 1 | 2 | 3 | 4;
+}
+
+/** What follows from a field, or what is wrong with it, always in the same place. */
+function Below({
+  id,
+  hint,
+  error,
+  lines = 1,
+}: { id: string; error: string | null } & Omit<FieldProps, 'label'>) {
+  if (hint === undefined && error === null) return null;
+  return error === null ? (
+    <p id={id} className={`below lines-${lines}`}>
+      {hint}
+    </p>
+  ) : (
+    <p id={id} className={`below lines-${lines} error`} role="alert">
+      {error}
+    </p>
+  );
+}
+
+/** Text that takes effect once it is confirmed or left, unless it is refused. */
+function useTyping(text: string, take: (typed: string) => string | null) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const stop = () => {
+    setTyped(null);
+    setError(null);
+  };
+  const finish = () => {
+    if (typed === null || typed === text) return stop();
+    const problem = take(typed);
+    if (problem === null) stop();
+    else setError(problem);
+  };
+  const press = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') finish();
+    if (event.key === 'Escape' && typed !== null) {
+      event.stopPropagation();
+      stop();
+    }
+  };
+  const input = {
+    type: 'text',
+    autoComplete: 'off',
+    'data-typing': typed !== null || undefined,
+    value: typed ?? text,
+    'aria-invalid': error !== null,
+    onChange: (event: { target: { value: string } }) => setTyped(event.target.value),
+    onBlur: finish,
+  } as const;
+  return { input, error, press, isTyping: typed !== null };
 }
 
 interface TextNumberProps extends FieldProps {
@@ -14,6 +69,7 @@ interface TextNumberProps extends FieldProps {
   /** What to say about a value that cannot be taken, or null. */
   readonly refuse: (value: number) => string | null;
   readonly example: string;
+  readonly isDisabled?: boolean;
   readonly onCommit: (value: number) => void;
   /** Goes up or down by steps from the keyboard. */
   readonly onStep: (steps: number) => void;
@@ -21,73 +77,58 @@ interface TextNumberProps extends FieldProps {
 }
 
 function TextNumber(props: TextNumberProps) {
-  const { label, isLabelHidden, hint, text, suffix, parse, refuse, example, onCommit, onStep } =
-    props;
+  const { label, isLabelHidden, hint, lines, text, suffix, parse, refuse, example } = props;
+  const { isDisabled = false, onCommit, onStep } = props;
   const id = useId();
-  const [typed, setTyped] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const finish = () => {
-    if (typed === null || typed === text) {
-      setTyped(null);
-      setError(null);
-      return;
-    }
+  const { input, error, press, isTyping } = useTyping(text, (typed) => {
     const value = parse(typed);
-    const problem = value === null ? `Type a number, such as ${example}` : refuse(value);
-    setError(problem);
-    if (problem !== null || value === null) return;
-    setTyped(null);
-    onCommit(value);
-  };
-  const press = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') finish();
-    if (event.key === 'Escape' && typed !== null) {
-      event.stopPropagation();
-      setTyped(null);
-      setError(null);
-    }
-    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && typed === null) {
+    if (value === null) return `Type a number, such as ${example}`;
+    const problem = refuse(value);
+    if (problem === null) onCommit(value);
+    return problem;
+  });
+  const pressKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    press(event);
+    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !isTyping) {
       event.preventDefault();
       onStep((event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 10 : 1));
     }
   };
-  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
+  const stepper = (sign: '−' | '+') => (
+    <button
+      type="button"
+      className="stepper"
+      tabIndex={-1}
+      disabled={isDisabled}
+      aria-label={`${label}, ${sign === '+' ? 'more' : 'less'}`}
+      onClick={() => onStep(sign === '+' ? 1 : -1)}
+    >
+      {sign}
+    </button>
+  );
   return (
     <div className="field">
       <label htmlFor={id} className={isLabelHidden ? 'visually-hidden' : undefined}>
         {label}
       </label>
       <div className="field-row">
-        <span className="number">
+        <div className="number">
+          {stepper('−')}
           <input
+            {...input}
             id={id}
-            type="text"
             inputMode="decimal"
-            autoComplete="off"
-            data-typing={typed !== null || undefined}
-            value={typed ?? text}
-            aria-invalid={error !== null}
-            aria-describedby={described || undefined}
-            onChange={(event) => setTyped(event.target.value)}
+            disabled={isDisabled}
+            aria-describedby={hint !== undefined || error ? `${id}-below` : undefined}
             onFocus={(event) => event.target.select()}
-            onBlur={finish}
-            onKeyDown={press}
+            onKeyDown={pressKey}
           />
           <span aria-hidden="true">{suffix}</span>
-        </span>
+          {stepper('+')}
+        </div>
         {props.children}
       </div>
-      {error && (
-        <p id={`${id}-error`} className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {hint && (
-        <p id={`${id}-hint`} className="hint">
-          {hint}
-        </p>
-      )}
+      <Below id={`${id}-below`} {...{ hint, error, lines }} />
     </div>
   );
 }
@@ -101,44 +142,25 @@ interface TextFieldProps extends FieldProps {
 }
 
 export function TextField(props: TextFieldProps) {
-  const { label, isLabelHidden, hint, text, suggestions, refuse, onCommit } = props;
+  const { label, isLabelHidden, hint, lines, text, suggestions, refuse, onCommit } = props;
   const id = useId();
-  const [typed, setTyped] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const finish = () => {
-    const value = (typed ?? text).trim();
-    const problem = value === text ? null : (refuse?.(value) ?? null);
-    setError(problem);
-    if (problem !== null) return;
-    setTyped(null);
-    if (value !== text) onCommit(value);
-  };
-  const press = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') finish();
-    if (event.key === 'Escape' && typed !== null) {
-      event.stopPropagation();
-      setTyped(null);
-      setError(null);
-    }
-  };
-  const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
+  const { input, error, press } = useTyping(text, (typed) => {
+    const value = typed.trim();
+    if (value === text) return null;
+    const problem = refuse?.(value) ?? null;
+    if (problem === null) onCommit(value);
+    return problem;
+  });
   return (
     <div className="field">
       <label htmlFor={id} className={isLabelHidden ? 'visually-hidden' : undefined}>
         {label}
       </label>
       <input
+        {...input}
         id={id}
-        type="text"
-        autoComplete="off"
         list={suggestions && `${id}-suggestions`}
-        data-typing={typed !== null || undefined}
-        value={typed ?? text}
-        aria-invalid={error !== null}
-        aria-describedby={described || undefined}
-        onChange={(event) => setTyped(event.target.value)}
-        onBlur={finish}
+        aria-describedby={hint !== undefined || error ? `${id}-below` : undefined}
         onKeyDown={press}
       />
       {suggestions && (
@@ -148,17 +170,33 @@ export function TextField(props: TextFieldProps) {
           ))}
         </datalist>
       )}
-      {error && (
-        <p id={`${id}-error`} className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {hint && (
-        <p id={`${id}-hint`} className="hint">
-          {hint}
-        </p>
-      )}
+      <Below id={`${id}-below`} {...{ hint, error, lines }} />
     </div>
+  );
+}
+
+/** A name that is a heading at the same time. */
+export function NameField(props: {
+  readonly label: string;
+  readonly name: string;
+  readonly onRename: (name: string) => void;
+}) {
+  const { label, name, onRename } = props;
+  const { input, press } = useTyping(name, (typed) => {
+    onRename(typed);
+    return null;
+  });
+  return (
+    <input
+      {...input}
+      className="name"
+      aria-label={label}
+      title={name}
+      onKeyDown={(event) => {
+        press(event);
+        if (event.key === 'Enter') event.currentTarget.blur();
+      }}
+    />
   );
 }
 
@@ -172,21 +210,31 @@ interface LengthFieldProps extends FieldProps {
   readonly max?: number;
   /** More digits than suit the size of an object. */
   readonly extraDigits?: number;
+  readonly isDisabled?: boolean;
   readonly onCommit: Commit;
   readonly children?: ReactNode;
 }
 
 /** Longer than anything crocheted in one piece. */
-const LONGEST = 10_000;
+export const LONGEST = 10_000;
+
+/** What is wrong with a length that was typed, or null. */
+export function refuseLength(mm: number, unit: Unit, min: number, max: number, extraDigits = 0) {
+  const show = (value: number) => `${formatNumber(value, unit, extraDigits)} ${unit}`;
+  if (mm < min) return `At least ${show(min)}`;
+  return mm > max ? `At most ${show(max)}` : null;
+}
+
+export const lengthExample = (unit: Unit) => (unit === 'in' ? '4.5 or 12 cm' : '12 or 4.5 in');
+
+/** A length moved by steps of its last digit. */
+export function stepLength(mm: number, unit: Unit, steps: number, extraDigits = 0): number {
+  const step = UNITS[unit].mm / 10 ** (UNITS[unit].digits + extraDigits);
+  return (Math.round(mm / step) + steps) * step;
+}
 
 export function LengthField(props: LengthFieldProps) {
   const { mm, unit, min, max = LONGEST, extraDigits = 0, label, onCommit, ...rest } = props;
-  const show = (value: number) => `${formatNumber(value, unit, extraDigits)} ${unit}`;
-  const refuse = (value: number) => {
-    if (value < min) return `At least ${show(min)}`;
-    return value > max ? `At most ${show(max)}` : null;
-  };
-  const step = UNITS[unit].mm / 10 ** (UNITS[unit].digits + extraDigits);
   return (
     <TextNumber
       {...rest}
@@ -194,12 +242,12 @@ export function LengthField(props: LengthFieldProps) {
       text={formatNumber(mm, unit, extraDigits)}
       suffix={unit}
       parse={(text) => parseLength(text, unit)}
-      refuse={refuse}
-      example={unit === 'in' ? '4.5 or 12 cm' : '12 or 4.5 in'}
+      refuse={(value) => refuseLength(value, unit, min, max, extraDigits)}
+      example={lengthExample(unit)}
       onCommit={(value) => onCommit(value)}
       onStep={(steps) => {
-        const next = Math.min(max, Math.max(min, (Math.round(mm / step) + steps) * step));
-        onCommit(next, `${label} by steps`);
+        const next = stepLength(mm, unit, steps, extraDigits);
+        onCommit(Math.min(max, Math.max(min, next)), `${label} by steps`);
       }}
     />
   );
@@ -213,6 +261,7 @@ interface NumberFieldProps extends FieldProps {
   readonly max: number;
   readonly step?: number;
   readonly digits?: number;
+  readonly isDisabled?: boolean;
   readonly onCommit: Commit;
   readonly children?: ReactNode;
 }
@@ -250,7 +299,7 @@ interface RangeFieldProps extends Omit<NumberFieldProps, 'children' | 'value'> {
 
 /** A number with a slider beside it. */
 export function RangeField({ slider, onPreview, ...field }: RangeFieldProps) {
-  const { label, value, min, max, step = 1, onCommit } = field;
+  const { label, value, min, max, step = 1, isDisabled, onCommit } = field;
   const input = useRef<HTMLInputElement>(null);
   const commit = useRef(onCommit);
   commit.current = onCommit;
@@ -275,6 +324,7 @@ export function RangeField({ slider, onPreview, ...field }: RangeFieldProps) {
         max={slider?.max ?? max}
         step={step}
         value={value}
+        disabled={isDisabled}
         onPointerDown={() => {
           isKeyed.current = false;
         }}
@@ -293,6 +343,7 @@ interface ChoiceProps<T extends string> extends FieldProps {
   readonly options: readonly {
     readonly value: T;
     readonly label: string;
+    readonly picture?: ReactNode;
     readonly isDisabled?: boolean;
   }[];
   readonly onChange: (value: T) => void;
@@ -300,26 +351,30 @@ interface ChoiceProps<T extends string> extends FieldProps {
 
 /** One of a few options, all in view. */
 export function Choice<T extends string>(props: ChoiceProps<T>) {
-  const { label, isLabelHidden, hint, value, options, onChange } = props;
-  const name = useId();
+  const { label, isLabelHidden, hint, lines, value, options, onChange } = props;
+  const id = useId();
+  const isPictured = options.some(({ picture }) => picture !== undefined);
   return (
-    <fieldset className="field choice">
+    <fieldset className="field" aria-describedby={hint !== undefined ? `${id}-below` : undefined}>
       <legend className={isLabelHidden ? 'visually-hidden' : undefined}>{label}</legend>
-      <div className="options">
+      <div className={isPictured ? 'options pictured' : 'options'}>
         {options.map((option) => (
           <label key={option.value}>
             <input
               type="radio"
-              name={name}
+              name={id}
               checked={value === option.value}
               disabled={option.isDisabled}
               onChange={() => onChange(option.value)}
             />
-            <span>{option.label}</span>
+            <span>
+              {option.picture}
+              {option.label}
+            </span>
           </label>
         ))}
       </div>
-      {hint && <p className="hint">{hint}</p>}
+      <Below id={`${id}-below`} error={null} {...{ hint, lines }} />
     </fieldset>
   );
 }

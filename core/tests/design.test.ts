@@ -7,6 +7,10 @@ import { cylinder, GAUGE } from '../validation/shapes.ts';
 it('reads back a saved design', () => {
   const design = cylinder(12, 100);
   expect(parseDesign(JSON.parse(JSON.stringify(design)))).toEqual({ ok: true, design });
+  const { segments, ...shape } = design.shape;
+  const loose = segments.map((segment) => ({ ...segment, keepsWidth: false as const }));
+  const changed = { ...design, shape: { ...shape, segments: loose } };
+  expect(parseDesign(JSON.parse(JSON.stringify(changed)))).toEqual({ ok: true, design: changed });
 });
 
 it.each([

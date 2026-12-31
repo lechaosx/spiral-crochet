@@ -12,7 +12,7 @@ export const COLOURS = {
   drawnLine: '--drawn-line',
   spiral: '--spiral',
   marker: '--marker',
-  ground: '--ground',
+  ground: '--mat',
   asDrawn: '--as-drawn',
   inside1: '--inside-1',
   inside2: '--inside-2',

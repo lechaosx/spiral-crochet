@@ -1,6 +1,11 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import {
+  centreOf,
   choosePoint,
+  draw,
+  expectNothingUnderEdit,
+  field,
+  goTo,
   objectShown,
   patternLines,
   pointAt,
@@ -9,122 +14,405 @@ import {
   type,
 } from './helpers.ts';
 
+type Places = readonly { x: number; y: number }[];
+
+async function fingers(page: Page) {
+  const session = await page.context().newCDPSession(page);
+  return (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Places) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: [...touchPoints] });
+}
+
 test('a shape is dragged by touch and its pattern read on a phone', async ({ page }) => {
   await startWith(page, 'Cone');
-  await expect(page.locator('.pattern')).toBeHidden();
+  await choosePoint(page, 2);
+  const touch = await fingers(page);
   const at = await pointAt(page, 2);
-  const touch = await page.context().newCDPSession(page);
-  const send = (
-    type: 'touchStart' | 'touchMove' | 'touchEnd',
-    points: { x: number; y: number }[],
-  ) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: points });
-  await send('touchStart', [at]);
-  for (const x of [10, 20, 30, 40]) await send('touchMove', [{ x: at.x + x, y: at.y }]);
-  await send('touchEnd', []);
+  await touch('touchStart', [at]);
+  for (const x of [10, 20, 30, 40]) await touch('touchMove', [{ x: at.x + x, y: at.y }]);
+  await touch('touchEnd', []);
   await settled(page);
-  const size = page.getByRole('textbox', { name: 'Size', exact: true });
-  expect(Number(await size.inputValue())).toBeGreaterThan(11);
+  expect(Number(await field(page, 'Across').inputValue())).toBeGreaterThan(11);
+  expect(await patternLines(page)).toContain('Magic ring');
+});
+
+test('fingers beside the points move and zoom the sheet and leave the shape alone', async ({
+  page,
+}) => {
+  await startWith(page, 'Cone');
+  await draw(page);
+  const touch = await fingers(page);
+  const [top, bottom] = [await pointAt(page, 1), await pointAt(page, 2)];
+  // A side is only dragged once it is chosen.
+  const middle = { x: (top.x + bottom.x) / 2, y: (top.y + bottom.y) / 2 };
+  await touch('touchStart', [middle]);
+  for (const x of [10, 20, 30]) await touch('touchMove', [{ x: middle.x + x, y: middle.y }]);
+  await touch('touchEnd', []);
+  expect((await pointAt(page, 1)).x - top.x).toBeCloseTo(30, 0);
 
   const spread = async () => (await pointAt(page, 2)).y - (await pointAt(page, 1)).y;
   const before = await spread();
-  await send('touchStart', [{ x: 60, y: 200 }]);
-  await send('touchStart', [
-    { x: 60, y: 200 },
-    { x: 60, y: 300 },
-  ]);
-  await send('touchMove', [
-    { x: 60, y: 180 },
-    { x: 60, y: 330 },
-  ]);
-  await send('touchEnd', []);
+  const { x, y } = (await page.locator('.drawing > svg').boundingBox()) ?? { x: 0, y: 0 };
+  const down = (from: number) => ({ x: x + 30, y: y + from });
+  await touch('touchStart', [down(60)]);
+  await touch('touchStart', [down(60), down(160)]);
+  await touch('touchMove', [down(40), down(190)]);
+  await touch('touchEnd', []);
   expect((await spread()) / before).toBeCloseTo(1.5, 1);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+});
 
-  await page.getByRole('button', { name: 'Pattern', exact: true }).tap();
-  expect(await patternLines(page)).toContain('Magic ring');
+test('a new object is drawn by touch', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'New object' }).tap();
+  const sheet = page.locator('.drawing > svg');
+  const { width } = (await sheet.boundingBox()) ?? { width: 0 };
+  await sheet.tap({ position: { x: width / 2, y: 60 } });
+  await sheet.tap({ position: { x: width / 2 + 100, y: 160 } });
+  await field(page, 'Length cm').fill('8');
+  await page.getByRole('button', { name: 'Add this side' }).tap();
+  await expect(page.getByTestId('pen-point')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Done' }).tap();
+  await settled(page);
+  await expect(page.getByTestId('point-3')).toBeVisible();
 });
 
 test('nothing sticks out sideways', async ({ page }) => {
   await startWith(page, 'Mushroom hat');
   const width = () => page.evaluate(() => document.documentElement.scrollWidth);
   expect(await width()).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  await goTo(page, 'Stitches');
+  expect(await width()).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
   await page.goto('/');
   expect(await width()).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
 });
 
-test('the drawing keeps most of the height on a phone held sideways', async ({ page }) => {
-  await page.setViewportSize({ width: 863, height: 360 });
-  await startWith(page, 'Mushroom hat');
-  const drawing = await page.locator('.drawing').boundingBox();
-  expect(drawing?.height).toBeGreaterThan(280);
-  await expect(page.getByText('The fabric will wave')).toBeInViewport();
-  await choosePoint(page, 7);
-  const size = page.getByRole('textbox', { name: 'Size', exact: true });
-  await size.scrollIntoViewIfNeeded();
-  // The drawing stays beside the fields while they scroll.
-  await expect(page.getByTestId('point-7')).toBeInViewport({ ratio: 1 });
-});
-
 test('the drawing is there at every size where the layout changes', async ({ page }) => {
   await startWith(page, 'Mushroom hat');
+  await draw(page);
   for (const [width, height] of [
-    [600, 511],
-    [600, 512],
-    [704, 512],
-    [705, 512],
-    [576, 511],
-    [575, 511],
-    [1120, 511],
+    [863, 360],
+    [759, 480],
+    [760, 480],
+    [759, 479],
+    [560, 479],
+    [559, 479],
+    [940, 479],
+    [320, 640],
   ]) {
     await page.setViewportSize({ width, height });
     const drawing = await page.locator('.drawing').boundingBox();
-    expect(drawing?.height, `${width} × ${height}`).toBeGreaterThan(200);
-    expect(drawing?.width, `${width} × ${height}`).toBeGreaterThan(250);
-    await expect(page.getByTestId('point-7')).toBeInViewport({ ratio: 1 });
+    const share = (drawing?.height ?? 0) / height;
+    expect(share, `${width} × ${height}`).toBeGreaterThan(0.36);
+    expect(drawing?.width, `${width} × ${height}`).toBeGreaterThan(180);
+    await expect(page.getByTestId('point-7')).toBeInViewport({ ratio: 0.99 });
+    await choosePoint(page, 7);
+    await field(page, 'Around').scrollIntoViewIfNeeded();
+    // The drawing stays in view while the fields scroll.
+    await expect(page.getByTestId('point-7')).toBeInViewport({ ratio: 0.99 });
   }
 });
 
-test('the buttons of the drawing can all be pressed on the narrowest phone', async ({ page }) => {
+test('all buttons can be pressed on the narrowest phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  await startWith(page, 'Cone');
+  await startWith(page, 'Mushroom hat');
   await choosePoint(page, 2);
-  await page.getByText('Outline').click();
-  await type(page, 'Square', '50');
-  await page.getByLabel('Side', { exact: true }).check();
-  for (const name of ['Zoom in', 'Zoom out', 'Show all of it', 'Snap to other points']) {
-    await page.getByRole('button', { name }).click({ trial: true });
+  for (const name of ['Zoom in', 'Zoom out', 'Show all of it', 'Snap', 'Undo', 'Redo', 'Done']) {
+    const button = page.getByRole('button', { name, exact: true });
+    await expect(button).toBeInViewport({ ratio: 1 });
   }
+  await page.getByRole('button', { name: 'Name, colours and file' }).tap();
+  await type(page, 'Name of the object', 'Beak');
+  await expect(page.getByRole('heading', { name: 'Beak' })).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Export' })).toBeInViewport({ ratio: 1 });
 });
 
-test('nothing sticks out of the cards on the start page', async ({ page }) => {
+test('what can be done with an object is in reach on the first page', async ({ page }) => {
   await startWith(page, 'Cone');
   await page.goto('/');
-  const card = await page.getByRole('link', { name: /^Cone/ }).boundingBox();
-  const last = await page.getByRole('button', { name: 'Delete Cone' }).boundingBox();
-  const right = (box: typeof card) => (box ? box.x + box.width : Number.NaN);
-  expect(right(last)).toBeLessThanOrEqual(right(card) + 0.5);
-});
-
-test('the mark of a wide rim is not hidden by the buttons', async ({ page }) => {
-  await startWith(page, 'Basket');
-  await choosePoint(page, 3);
-  await page.getByText('Extra fabric').click();
-  await type(page, 'More stitches than lie flat', '300');
-  await expect(page.getByText('The fabric will wave')).toBeVisible();
-  const marks = await page
-    .locator('.mark .weight')
-    .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON()));
-  const [mark] = marks.sort((a, b) => a.y - b.y);
-  const buttons = await page.locator('.drawing-tools').boundingBox();
-  expect(mark.y).toBeGreaterThan((buttons?.y ?? 0) + (buttons?.height ?? 0));
+  await expect(page.getByRole('link', { name: 'New object' })).toBeInViewport({ ratio: 1 });
+  for (const name of ['Rename Cone', 'Delete Cone']) {
+    await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test('a stitch tapped on the object is found in the pattern and back', async ({ page }) => {
   await startWith(page, 'Vase');
-  await page.getByRole('button', { name: 'Object', exact: true }).tap();
+  await goTo(page, 'Stitches');
   await objectShown(page);
   await page.getByRole('application').tap();
-  await page.getByRole('button', { name: 'Find it in the pattern' }).tap();
+  await expect(page.locator('.facts')).toBeVisible();
+  await page.getByRole('radio', { name: 'Pattern' }).check();
   await expect(page.locator('.lines').getByRole('option', { selected: true })).toBeInViewport();
-  await page.getByRole('button', { name: 'Find it on the object' }).tap();
   await expect(page.getByRole('application')).toBeInViewport();
+});
+
+const TOUCHED = [
+  [390, 844],
+  [320, 640],
+  [844, 390],
+  [600, 440],
+  [768, 1024],
+  [863, 1100],
+  [932, 1100],
+  [1024, 768],
+  [1280, 800],
+  [1366, 1024],
+] as const;
+
+test('numbers can be read and typed at every size of a touch screen', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await draw(page);
+  const row = (name: string) => page.locator('.parts').getByRole('button', { name });
+  await row('Neck').tap();
+  await page.getByRole('radio', { name: 'Round' }).check();
+  const details = page.locator('.panel summary');
+  for (const summary of await details.all()) await summary.tap();
+  await type(page, 'Around', '123.4');
+  await type(page, 'Width to depth', '1.25');
+  await type(page, 'Lobes', '12');
+  await page.locator('.row.whole').tap();
+  await type(page, 'Spread of increases', '1.25');
+  for (const [width, height] of TOUCHED) {
+    await page.setViewportSize({ width, height });
+    for (const [name, count] of [
+      ['Whole object', 1],
+      ['Start', 10],
+      ['Belly', 14],
+      ['Neck', 14],
+      ['hook', 4],
+    ] as const) {
+      // What is asked for here is room, and a row can be out of view.
+      await row(name).evaluate((button: HTMLElement) => button.click());
+      if (name !== 'Whole object' && name !== 'hook') await expect(details).toHaveCount(4);
+      const fields = page.locator('.panel .number input');
+      await expect(fields).toHaveCount(count);
+      for (const input of await fields.all()) {
+        const { room, needed, label } = await input.evaluate((one: HTMLInputElement) => ({
+          room: one.clientWidth,
+          needed: one.scrollWidth,
+          label: one.labels?.[0]?.textContent ?? one.ariaLabel,
+        }));
+        const what = `${label} in ${name} at ${width} × ${height}`;
+        expect(room, what).toBeGreaterThan(44);
+        expect(needed, what).toBeLessThanOrEqual(room);
+      }
+    }
+    const [done, bar] = await Promise.all([
+      page.getByRole('button', { name: 'Done' }).boundingBox(),
+      page.locator('.mode-bar').boundingBox(),
+    ]);
+    const right = (box: typeof bar) => (box === null ? Number.NaN : box.x + box.width);
+    expect(right(done), `Done at ${width} × ${height}`).toBeLessThanOrEqual(right(bar));
+  }
+});
+
+test('handles are held where they are seen, and so are the points beside them', async ({
+  page,
+}) => {
+  await startWith(page, 'Vase');
+  await draw(page);
+  const touch = await fingers(page);
+  const row = (name: string) => page.locator('.parts').getByRole('button', { name });
+  const undo = page.getByRole('button', { name: 'Undo' });
+  await row('Rim').tap();
+  await page.getByRole('radio', { name: 'Free' }).check();
+  await settled(page);
+  const drag = async ({ x, y }: { x: number; y: number }) => {
+    await touch('touchStart', [{ x, y }]);
+    for (const by of [6, 12, 18]) await touch('touchMove', [{ x: x + by, y: y - by }]);
+    await touch('touchEnd', []);
+  };
+  for (const [width, height] of [
+    [390, 844],
+    [768, 1024],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.locator('.drawing').getByRole('button', { name: 'Show all of it' }).tap();
+    for (const [index, name] of ['Belly', 'Neck', 'Rim'].entries()) {
+      await row(name).tap();
+      const around = await field(page, 'Around').inputValue();
+      const handles = page.locator('.handle');
+      await expect(handles).toHaveCount(2);
+      for (const id of [`handle-${index + 2}-out`, `handle-${index + 3}-in`]) {
+        const before = await centreOf(page, id, 'rect');
+        await drag(before);
+        await expect
+          .poll(async () => {
+            const { x, y } = await centreOf(page, id, 'rect');
+            return Math.hypot(x - before.x, y - before.y);
+          }, `${id} at ${width}`)
+          .toBeGreaterThan(5);
+        await expect(field(page, 'Around'), id).toHaveValue(around);
+        await expect(undo).toBeEnabled();
+        await undo.tap();
+      }
+      await drag(await pointAt(page, index + 3));
+      await expect(field(page, 'Around'), name).not.toHaveValue(around);
+      await undo.tap();
+    }
+  }
+});
+
+test('what is typed is kept when the object is tapped', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await objectShown(page);
+  const belly = page.locator('.parts').getByRole('button', { name: /^Belly/ });
+  await belly.tap();
+  await field(page, 'Around').fill('50');
+  await page.getByRole('application').tap({ position: { x: 20, y: 20 } });
+  await expect(page.getByRole('heading', { name: 'Whole object' })).toBeVisible();
+  await belly.tap();
+  await expect(field(page, 'Around')).toHaveValue('50');
+});
+
+test('the sign of a problem leads to what it says and what helps', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await page.locator('.parts').getByRole('button', { name: /^Brim/ }).tap();
+  await type(page, 'Along the fabric', '1');
+  const sign = page.locator('.chip button');
+  await sign.tap();
+  await expect(page.locator('.findings .what')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.findings .remedy')).toBeInViewport({ ratio: 1 });
+  await page.locator('.row.whole').tap();
+  await sign.tap();
+  await expect(page.locator('.findings .remedy')).toBeInViewport({ ratio: 1 });
+});
+
+test('the row of parts keeps its places and shows the one that is chosen', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await draw(page);
+  const tabs = page.locator('.parts .row');
+  const widths = () =>
+    tabs.evaluateAll((all) => all.map((tab) => tab.getBoundingClientRect().width));
+  const before = await widths();
+  await choosePoint(page, 7);
+  await expect(tabs.filter({ hasText: 'Edge' })).toBeInViewport({ ratio: 1 });
+  await choosePoint(page, 2);
+  await expect(tabs.filter({ hasText: 'Antenna' })).toBeInViewport({ ratio: 1 });
+  await choosePoint(page, 6);
+  await type(page, 'Along the fabric', '1');
+  await expect(tabs.locator('.weight.stop')).toHaveCount(1);
+  expect(await widths()).toEqual(before);
+});
+
+test('a size is tapped with a finger, and nothing lies over it', async ({ page }) => {
+  await startWith(page, 'Cone');
+  await draw(page);
+  const tag = page.locator('.drawing').getByRole('button', { name: /^Length of Side/ });
+  const box = await tag.boundingBox();
+  if (box === null) throw new Error('The size is not in view');
+  for (const [x, y] of [
+    [-20, 0],
+    [0, -20],
+    [0, 20],
+  ]) {
+    await page.touchscreen.tap(box.x + box.width - 20 + x, box.y + box.height / 2 + y);
+    await expect(page.locator('.drawing').getByRole('textbox')).toBeFocused();
+    await page.keyboard.press('Escape');
+  }
+
+  await startWith(page, 'Mushroom hat');
+  await draw(page);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.locator('.drawing').getByRole('button', { name: 'Show all of it' }).tap();
+  const isFree = (element: Element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    const middle = document.elementFromPoint(x + width / 2, y + height / 2);
+    return element.contains(middle);
+  };
+  for (const size of await page.locator('.drawing .tag').all()) {
+    expect(await size.evaluate(isFree), (await size.textContent()) ?? '').toBe(true);
+  }
+});
+
+async function boxOf(shown: Locator) {
+  const box = await shown.boundingBox();
+  if (box === null) throw new Error(`${shown} is not in view`);
+  return box;
+}
+
+test('two taps on the button for a new part add one', async ({ page }) => {
+  await startWith(page, 'Vase');
+  const add = page.getByRole('button', { name: 'Add a part at the end' });
+  for (const share of [0.1, 0.5, 0.9]) {
+    await add.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await boxOf(add);
+    const count = await page.locator('.parts li').count();
+    const seen = Math.min(x + width, page.viewportSize()?.width ?? 0) - x;
+    for (let i = 0; i < 2; i++) await page.touchscreen.tap(x + share * seen, y + height / 2);
+    await settled(page);
+    await expect(page.locator('.parts li')).toHaveCount(count + 1);
+  }
+});
+
+test('a second tap in the panel of a part does not meet another control', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await startWith(page, 'Vase');
+  const undo = page.getByRole('button', { name: 'Undo' });
+  for (const part of ['Bottom', 'Belly', 'Neck', 'Rim']) {
+    for (const name of ['Split in two', 'Remove']) {
+      await page.locator('.parts').getByRole('button', { name: part }).tap();
+      const direction = page.locator('details', { hasText: 'Direction of the curve' });
+      if (!(await direction.evaluate((details: HTMLDetailsElement) => details.open))) {
+        await direction.locator('summary').tap();
+      }
+      const button = page.locator('.panel').getByRole('button', { name });
+      await button.evaluate((element) => element.scrollIntoView({ block: 'end' }));
+      const { x, y, width, height } = await boxOf(button);
+      const places = [0.1, 0.5, 0.9].map((share) => [x + share * width, y + height / 2]);
+      await page.touchscreen.tap(places[1][0], places[1][1]);
+      await expect(undo).toBeEnabled();
+      const met = await page.evaluate(
+        (all) =>
+          all.map(([left, top]) => {
+            const met = document.elementFromPoint(left, top);
+            const control = met?.closest('button, input, summary, label');
+            return control ? control.textContent || control.outerHTML : null;
+          }),
+        places,
+      );
+      for (const one of met) expect([null, name], `${name} of ${part}`).toContain(one);
+      await undo.tap();
+      await expect(undo).toBeDisabled();
+    }
+  }
+});
+
+test('a second tap on the way into the drawing changes nothing', async ({ page }) => {
+  await startWith(page, 'Basket');
+  await objectShown(page);
+  await expectNothingUnderEdit(page, [...TOUCHED, [360, 740], [560, 320], [667, 375], [820, 1180]]);
+});
+
+test('the row of parts shows that more follows the one that is chosen', async ({ page }) => {
+  await startWith(page, 'Vase');
+  const parts = page.locator('.parts li');
+  const items = page.locator('.parts :is(li, .add)');
+  for (const name of ['Bottom', 'Belly', 'Neck', 'Rim']) {
+    await parts.getByRole('button', { name }).tap();
+    const next = items.nth(['Bottom', 'Belly', 'Neck', 'Rim'].indexOf(name) + 2);
+    await expect
+      .poll(async () => (page.viewportSize()?.width ?? 0) - (await boxOf(next)).x, name)
+      .toBeGreaterThan(40);
+  }
+
+  // What only shows at the edge can be tapped as well, and twice.
+  const count = await parts.count();
+  for (const name of ['Rim', 'Neck', 'Start']) {
+    const tab = parts.getByRole('button', { name });
+    for (const edge of ['left', 'right'] as const) {
+      await parts.getByRole('button', { name: 'Belly' }).tap();
+      const at = await tab.evaluate((element, isLeft) => {
+        const list = element.closest('.parts') as HTMLElement;
+        const { left, right } = element.getBoundingClientRect();
+        list.scrollLeft += isLeft ? right - 30 : left - list.clientWidth + 30;
+        const seen = element.getBoundingClientRect();
+        return isLeft ? Math.max(seen.right - 15, 5) : Math.min(seen.left + 15, innerWidth - 5);
+      }, edge === 'left');
+      const { y, height } = await boxOf(tab);
+      for (let i = 0; i < 2; i++) await page.touchscreen.tap(at, y + height / 2);
+      await expect(tab, `${name} at the ${edge}`).toHaveAttribute('aria-pressed', 'true');
+      await expect(parts).toHaveCount(count);
+    }
+  }
 });

@@ -1,24 +1,13 @@
 import { type Design, parseDesign, type SideCurve } from '@spiral-crochet/core';
 import mushroomHat from '@spiral-crochet/core/examples/mushroom-hat.json' with { type: 'json' };
-import type { Shape } from '../shape/nodes.ts';
+import { nodeOfSize, type Shape } from '../shape/nodes.ts';
 import { EARLIER_HAT, withSetGauge } from './material.ts';
 import type { ProjectContent } from './project.ts';
 
 export interface StartingShape {
   readonly id: string;
-  readonly hint: string;
   readonly content: ProjectContent;
 }
-
-type Node = Shape['tip'];
-
-const node = (acrossMm: number, join: Node['join'] = 'corner'): Node => ({
-  size: { kind: 'circumference', mm: acrossMm * Math.PI },
-  join,
-  section: { aspect: 1, squareness: 0, lobeDepth: 0, twist: 0 },
-  offset: { x: 0, y: 0 },
-  fullness: 0,
-});
 
 interface Part {
   readonly name: string;
@@ -40,12 +29,12 @@ const BELLY: SideCurve = {
 };
 
 const shape = (tipAcross: number, end: Shape['end'], parts: readonly Part[]): Shape => ({
-  tip: node(tipAcross),
+  tip: nodeOfSize(tipAcross / 2),
   segments: parts.map(({ name, rise, across, curve, isSmooth }) => ({
     name,
     placement: { kind: 'rise', mm: rise },
     curve,
-    to: node(across, isSmooth ? 'smooth' : 'corner'),
+    to: nodeOfSize(across / 2, isSmooth ? 'smooth' : 'corner'),
   })),
   lobes: 6,
   end,
@@ -76,15 +65,34 @@ function example(): ProjectContent {
   return withSetGauge(inEarlierYarn(design, 'top'), design.gauge);
 }
 
+/** An object of its own shape, in the yarn of an object that was worked on, or else the earlier hat's. */
+export function drawnFromScratch(
+  made: Shape,
+  startsAt: ProjectContent['startsAt'],
+  recent: ProjectContent | undefined,
+): ProjectContent {
+  const content = inEarlierYarn(design('New object', made), startsAt);
+  if (recent === undefined) return content;
+  const { gauge, generation } = recent.design;
+  return {
+    ...content,
+    design: {
+      ...content.design,
+      gauge,
+      generation: { ...content.design.generation, stitch: generation.stitch },
+    },
+    material: recent.material,
+    setGauges: recent.setGauges,
+  };
+}
+
 export const STARTING_SHAPES: readonly StartingShape[] = [
   {
     id: 'mushroom-hat',
-    hint: 'A finished example: long antenna, round crown and wavy brim',
     content: example(),
   },
   {
     id: 'ball',
-    hint: 'Closed at both ends, for toys and ornaments',
     content: inEarlierYarn(
       design(
         'Ball',
@@ -98,7 +106,6 @@ export const STARTING_SHAPES: readonly StartingShape[] = [
   },
   {
     id: 'round-hat',
-    hint: 'A dome that runs into a straight wall',
     content: inEarlierYarn(
       design(
         'Round hat',
@@ -112,7 +119,6 @@ export const STARTING_SHAPES: readonly StartingShape[] = [
   },
   {
     id: 'basket',
-    hint: 'A flat bottom with an upright wall',
     content: inEarlierYarn(
       design(
         'Basket',
@@ -126,7 +132,6 @@ export const STARTING_SHAPES: readonly StartingShape[] = [
   },
   {
     id: 'vase',
-    hint: 'A belly, a narrow neck and a flared rim',
     content: inEarlierYarn(
       design(
         'Vase',
@@ -142,7 +147,6 @@ export const STARTING_SHAPES: readonly StartingShape[] = [
   },
   {
     id: 'cone',
-    hint: 'One straight side, the simplest shape to start from',
     content: inEarlierYarn(
       design('Cone', shape(8, 'open', [{ name: 'Side', rise: 180, across: 100, curve: STRAIGHT }])),
       'top',

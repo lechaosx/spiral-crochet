@@ -4,12 +4,17 @@ import { workOut } from '../src/pattern/summary.ts';
 import { fileNameOf, readProjectFile, writeProjectFile } from '../src/projects/file.ts';
 import { knownGauge, withMaterial } from '../src/projects/material.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
+import { letGo } from '../src/shape/edits.ts';
 
 const [{ content }] = STARTING_SHAPES;
 const file = () => JSON.parse(writeProjectFile(content));
 
 it('reads back what it wrote', () => {
-  expect(readProjectFile(writeProjectFile(content))).toEqual({ ok: true, content });
+  const { design } = content;
+  const loose = { ...content, design: { ...design, shape: letGo(design.shape, 4) } };
+  for (const one of [content, loose]) {
+    expect(readProjectFile(writeProjectFile(one))).toEqual({ ok: true, content: one });
+  }
 });
 
 it.each([
@@ -17,7 +22,7 @@ it.each([
   ['a cut-off file', writeProjectFile(content).slice(0, 500), 'damaged'],
   ['another JSON file', '{"name": "x"}', 'not a project file'],
   ['a list', '[]', 'not a project file'],
-  ['a newer version', JSON.stringify({ ...file(), version: 4 }), 'newer version'],
+  ['a newer version', JSON.stringify({ ...file(), version: 5 }), 'newer version'],
   ['a missing part', JSON.stringify({ ...file(), startsAt: undefined }), 'damaged'],
   ['a hook without a size', JSON.stringify({ ...file(), material: { yarn: '' } }), 'damaged'],
 ])('refuses %s with a reason', (_, text, reason) => {
@@ -69,6 +74,10 @@ describe('a file from before', () => {
     expect(read.material).toEqual(cone.material);
   });
 
+  it('parts could be let go of has the same content', () => {
+    expect(opened({ ...file(), version: 3 })).toEqual(content);
+  });
+
   it('the yarn was noted keeps its own gauge, also once the yarn and the hook are', () => {
     const gauge = { stitchWidth: 4.1, rowHeight: 5, thickness: 3 };
     const read = opened(old(2, cone.design.generation.stitch, gauge));
@@ -84,7 +93,7 @@ it('says where a wrong value is', () => {
   changed.design.shape.segments[2].to.size.mm = -4;
   expect(readProjectFile(JSON.stringify(changed))).toEqual({
     ok: false,
-    reason: expect.stringContaining('point 4, size'),
+    reason: expect.stringContaining('part 3, size'),
   });
 });
 
@@ -97,7 +106,7 @@ it('describes damage in the words of the app', () => {
   expect(read).toEqual({
     ok: false,
     reason:
-      'It is damaged. What it says about point 2, outline, lobes is missing or makes no sense. The same goes for 2 more.',
+      'It is damaged. What it says about part 1, outline, lobes is missing or makes no sense. The same goes for 2 more.',
   });
 });
 

@@ -1,223 +1,316 @@
-.start {
-  --gutter: max(var(--space-4), (100vw - 72rem) / 2);
+/* A page that only says something */
+.message {
   display: grid;
-  gap: var(--space-6);
-  padding-bottom: var(--space-6);
-}
-
-.start > * {
-  margin-inline: var(--gutter);
-}
-
-/* Cloth with a chart printed on it, which runs off its edge */
-.start > header {
-  position: relative;
-  overflow: hidden;
-  display: grid;
+  gap: 16px;
   justify-items: start;
-  align-content: center;
-  gap: var(--space-4);
-  min-height: 21rem;
-  margin: 0;
-  padding: var(--space-6) var(--gutter);
-  background: var(--cloth);
-  color: var(--on-cloth);
+  max-width: 560px;
+  padding: 48px 24px;
 }
 
-.start > header > :not(.spiral-chart) {
-  position: relative;
+.message h1 {
+  font-size: 24px;
 }
 
-.start > header p {
-  max-width: 27rem;
-  font-size: var(--text-l);
-}
-
-button.open-file {
-  border-color: var(--on-cloth);
-  background: none;
-}
-
-button.open-file:hover {
-  background: var(--on-cloth);
-  color: var(--cloth);
-}
-
-.spiral-chart {
-  position: absolute;
-  top: 50%;
-  right: var(--gutter);
-  width: 38rem;
-  translate: 12% -46%;
-  fill: none;
-  stroke: var(--on-cloth);
-  stroke-width: 1.6;
-  stroke-opacity: 0.55;
-  stroke-linecap: round;
-}
-
-.spiral-chart :is(.increases, circle) {
-  stroke: var(--cloth-thread);
-  stroke-width: 2.2;
-  stroke-opacity: 1;
-}
-
-.start section {
+.start {
+  height: 100dvh;
   display: grid;
-  gap: var(--space-4);
+  grid-template-rows: 48px minmax(0, 1fr);
 }
 
-.start > div:empty {
-  display: none;
+.start > .top {
+  grid-area: auto;
+  gap: 10px;
+}
+
+.start .top h1 {
+  width: auto;
+  margin-right: auto;
+}
+
+.app-mark {
+  width: 16px;
+  height: 20px;
+  margin-left: 6px;
+  fill: var(--ink);
+}
+
+.app-mark .up {
+  fill: var(--marker);
+}
+
+.start > main {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(320px, 4fr);
+}
+
+.start > main > section {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* What was made stands on the mat, all of it at one scale. */
+.yours {
+  --room: 320px;
+  /* Pixels for a millimetre: a quarter of true size, unless something is too large for that. */
+  --mm: min(0.92px, var(--room) / var(--tallest), 300px / var(--widest));
+  --square: calc(100 * var(--mm));
+  position: relative;
+  padding-top: 28px;
+  background:
+    linear-gradient(var(--mat-line) 1px, transparent 1px) 0 72px / 100% calc(var(--square) / 2),
+    linear-gradient(90deg, var(--mat-line) 1px, transparent 1px) 24px 0 / calc(var(--square) / 2)
+    100%,
+    var(--mat);
+  color: #fff;
+}
+
+.yours h2,
+.new h2 {
+  font-size: 24px;
+}
+
+.yours h2 {
+  padding: 0 24px;
+}
+
+.scale-bar {
+  width: calc(100 * var(--mm));
+  min-width: 40px;
+  margin: 18px 0 0 24px;
+  border: solid var(--tape);
+  border-width: 0 1px 1px;
+  color: var(--tape);
+  font: 600 15px / 18px var(--font-narrow);
+  text-align: center;
+}
+
+.objects {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 16px 8px 24px;
+}
+
+.objects > li {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 148px;
+  max-width: 100%;
+  margin-bottom: 24px;
+}
+
+/* The ground runs on to the edge behind the last one. */
+.objects > li:last-child {
+  flex: 1;
+  justify-items: start;
+}
+
+.objects > li:last-child > * {
+  min-width: 148px;
+}
+
+.object {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+}
+
+.object .thumbnail {
+  box-sizing: content-box;
+  width: calc(var(--width) * var(--mm));
+  height: calc(var(--height) * var(--mm));
+  padding: calc((var(--tallest) - var(--height)) * var(--mm)) 16px 0;
+  overflow: visible;
+}
+
+.object .thumbnail polygon {
+  fill: var(--fabric);
+  stroke: var(--fabric);
+  stroke-width: 2px;
+}
+
+.object > :nth-child(2) {
+  box-sizing: border-box;
+  width: 100%;
+  border-top: 2px solid #fff;
+}
+
+.object strong {
+  max-width: 260px;
+  padding: 8px 10px 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.object span {
+  color: var(--on-mat);
+  font-size: 13px;
+}
+
+.object .error {
+  padding: 0 6px;
+  background: var(--panel);
+  color: var(--bad);
+}
+
+.object input {
+  max-width: 220px;
+  margin-top: 6px;
+  color: var(--ink);
+}
+
+.object-actions {
+  display: flex;
+  justify-content: center;
+}
+
+.object-actions button:hover:not(:disabled) {
+  background: var(--mat-line-strong);
+}
+
+.yours :focus-visible {
+  outline-color: var(--tape);
+}
+
+.yours button:not(.icon) {
+  color: var(--ink);
+}
+
+.nothing {
+  max-width: 400px;
+  padding: 16px 24px;
+  font-size: 16px;
 }
 
 .banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-left: 4px solid currentcolor;
+  gap: 12px;
+  margin: 12px 24px 0;
+  padding: 8px 12px;
+  border-radius: 3px;
   background: var(--panel);
-  font-size: var(--text-m);
+  color: var(--ink);
 }
 
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
-  gap: var(--space-5) 0;
+.banner.error {
+  color: var(--bad);
 }
 
-/* Pictures, names and what is below them are in line with those beside them. */
-.cards > li,
-.card {
-  display: grid;
-  grid-template-rows: subgrid;
-  grid-row: span 4;
-  row-gap: 0;
-}
-
-.card {
-  grid-row: span 3;
-  align-items: start;
-  justify-content: stretch;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: inherit;
-  text-align: left;
-  text-decoration: none;
-}
-
-.card:is(button, a):hover {
-  background: none;
-}
-
-.card > :not(.thumbnail) {
-  margin-inline: 0 var(--space-4);
-}
-
-.card strong {
-  margin-top: var(--space-3);
-  font-size: var(--text-l);
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-.card:hover strong {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.2em;
-}
-
-.card input {
-  width: calc(100% - var(--space-4));
-  margin-top: var(--space-2);
-}
-
-/* All of them stand on one shelf. */
-.thumbnail {
-  align-self: end;
-  width: 100%;
-  height: 8.5rem;
-  padding-inline: 0 var(--space-4);
-  border-bottom: 6px solid var(--edge-strong);
-  overflow: visible;
-}
-
-.thumbnail polygon {
-  fill: var(--yarn);
-  stroke: var(--yarn-edge);
-  stroke-width: 2px;
-  stroke-linejoin: round;
-}
-
-.thumbnail path {
-  fill: none;
-  stroke: var(--yarn-edge);
-  stroke-width: 1px;
-  stroke-opacity: 0.45;
-}
-
-/* The starting shapes keep their sizes to each other. */
-.shelf {
-  --mm: 0.036rem;
-}
-
-.shelf .thumbnail {
-  height: calc(var(--height) * var(--mm) + 6px);
-}
-
-.card-actions {
-  display: flex;
-  margin-left: calc(-1 * var(--space-2));
-}
-
-.card-actions button {
-  flex: 0 1 var(--target);
-  min-width: 0;
-  border-color: transparent;
-  background: none;
+.bin {
+  margin: 0 24px 24px;
+  padding: 0 12px;
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink);
 }
 
 .bin li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) 0;
+  gap: 8px;
+  padding: 6px 0;
 }
 
 .bin li > span {
-  flex: 1 1 10rem;
+  flex: 1 1 8rem;
+  overflow-wrap: anywhere;
 }
 
-@media (width <= 60rem) {
-  .spiral-chart {
-    right: 0;
-    translate: 45% -46%;
-  }
+.new {
+  padding: 28px 32px;
 }
 
-@media (width <= 44rem) {
-  .start > header {
-    align-content: start;
-    min-height: 27rem;
+.new .solid {
+  margin-top: 14px;
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 15.5px;
+}
+
+.new .hint {
+  margin-top: 8px;
+  font-size: 13.5px;
+}
+
+.new ul {
+  margin-top: 10px;
+}
+
+.new li {
+  border-bottom: 1px solid var(--rule);
+}
+
+.new li button {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  grid-template-rows: 1fr 1fr;
+  column-gap: 20px;
+  justify-items: start;
+  width: 100%;
+  min-height: 84px;
+  padding: 8px 6px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.new li strong {
+  align-self: end;
+  font-weight: 650;
+}
+
+.new li small {
+  align-self: start;
+  font-size: 13px;
+}
+
+.new .thumbnail {
+  grid-row: 1 / 3;
+  align-self: center;
+  width: 72px;
+  height: 64px;
+}
+
+.new .thumbnail polygon {
+  fill: var(--ink-soft);
+}
+
+.object:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (width < 760px) {
+  .start {
+    height: auto;
+    min-height: 100dvh;
   }
 
-  .spiral-chart {
-    top: auto;
-    bottom: 0;
-    width: 26rem;
-    translate: 32% 58%;
+  .start > main {
+    display: block;
   }
 
-  .shelf {
-    --mm: 0.028rem;
+  .yours {
+    --room: 220px;
   }
 
-  .cards {
-    grid-template-columns: 1fr 1fr;
+  .new {
+    padding: 24px 16px 84px;
+  }
+
+  /* It is in reach however many objects there are. */
+  .new .solid {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 1;
+    box-shadow: 0 3px 12px rgb(0 0 0 / 0.35);
   }
 }

@@ -1,0 +1,735 @@
+/* The frame: what is made on the left, the object in the middle, what is chosen on the right */
+.editor {
+  height: 100dvh;
+  display: grid;
+  grid-template:
+    "top top top" 48px
+    "left middle right" minmax(0, 1fr)
+    "bottom bottom bottom" 108px
+    / 272px minmax(0, 1fr) 312px;
+}
+
+.top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+  padding: 0 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--rule);
+}
+
+.top > .button.icon {
+  margin-left: -4px;
+}
+
+.extras {
+  display: contents;
+}
+
+/* The name comes first and the rest last, with the stages in the middle of the window. */
+.top .name,
+.top h1:not(.visually-hidden) {
+  width: 190px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: none;
+  font-size: 16px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+}
+
+.top .name:hover {
+  border-color: var(--rule-strong);
+}
+
+.editor > .top > .button {
+  order: -3;
+}
+
+.editor .top .name {
+  order: -2;
+}
+
+.pen .top h1 {
+  order: -2;
+}
+
+.editor .top .undoing {
+  order: -1;
+  display: flex;
+}
+
+.stages {
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+  display: flex;
+  height: 100%;
+}
+
+.stages button {
+  height: 100%;
+  padding: 4px 14px 0;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 15.5px;
+}
+
+.stages button[aria-pressed="true"] {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.stages button:focus-visible {
+  outline-offset: -3px;
+}
+
+.chip {
+  display: flex;
+  justify-content: flex-end;
+  width: 210px;
+  margin-left: auto;
+}
+
+.chip button {
+  max-width: 100%;
+  padding: 0 8px;
+}
+
+.chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more-button {
+  display: none;
+}
+
+.pen .top button.icon:last-child {
+  margin-left: auto;
+}
+
+.left {
+  grid-area: left;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--panel);
+  border-right: 1px solid var(--rule);
+}
+
+.right {
+  grid-area: right;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-left: 1px solid var(--rule);
+}
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* The room of the scroll bar is there before it is. */
+  scrollbar-gutter: stable;
+  padding: 16px 6px 16px 16px;
+}
+
+.middle {
+  grid-area: middle;
+  min-width: 0;
+  display: grid;
+  grid-template: 44px minmax(0, 1fr) / minmax(0, 1fr);
+  position: relative;
+  --edit: 132px;
+}
+
+.switch {
+  display: none;
+}
+
+/* One place for the tools of every mode. While drawing it is as dark as its sheet is flat. */
+.mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--rule);
+}
+
+.mode-bar > :is(button, .field) {
+  flex: none;
+}
+
+/* The name of the mode takes the place of the button that leads to it, so that a second click on
+   that button meets nothing. */
+.editor:not(.pen) .mode-bar > :is(.edit, strong) {
+  flex: none;
+  width: var(--edit);
+}
+
+.mode-bar .hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mode-bar .options label > span {
+  padding: 0 10px;
+}
+
+.mode-bar select {
+  width: auto;
+  min-width: 0;
+}
+
+[data-mode="drawing"] .mode-bar {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-ink);
+}
+
+[data-mode="drawing"] .mode-bar button {
+  border-color: var(--on-ink);
+  background: none;
+  color: var(--on-ink);
+}
+
+[data-mode="drawing"] .mode-bar button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--on-ink) 18%, var(--ink));
+}
+
+[data-mode="drawing"] .mode-bar button:is([aria-pressed="true"], .done):not(:disabled) {
+  background: var(--on-ink);
+  color: var(--ink);
+}
+
+[data-mode="drawing"] .mode-bar .done {
+  margin-left: auto;
+  padding: 0 20px;
+}
+
+[data-mode="drawing"] .mode-bar .done:disabled {
+  opacity: 0.7;
+}
+
+[data-mode="drawing"] .mode-bar .options {
+  color: var(--ink);
+}
+
+/* The line along the bottom, from the first stitch to the last */
+.bottom {
+  grid-area: bottom;
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  background: var(--panel);
+  border-top: 1px solid var(--rule);
+}
+
+.totals {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 14px;
+  border-right: 1px solid var(--rule);
+}
+
+.totals strong {
+  font-size: 19px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.totals small {
+  display: block;
+}
+
+.saving p {
+  color: var(--ink-faint);
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+
+.saving .error {
+  color: var(--bad);
+}
+
+.saving:has(button) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.busy {
+  opacity: 0.4;
+}
+
+.line {
+  position: relative;
+  min-width: 0;
+  margin: 0 8px;
+  /* The mark at the very end reaches beyond it. */
+  overflow: clip;
+  overflow-clip-margin: 8px;
+}
+
+.line > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.line .area {
+  fill: var(--stitch);
+}
+
+.line .inc {
+  fill: var(--inc);
+}
+
+.line .dec {
+  fill: var(--dec);
+}
+
+.line line {
+  stroke: var(--rule-strong);
+}
+
+.line .here {
+  stroke: var(--marker);
+  stroke-width: 3;
+}
+
+.line text {
+  fill: var(--ink-faint);
+  font: 500 12.5px var(--font-narrow);
+}
+
+.stretch-of {
+  position: absolute;
+  inset-block: 0;
+  display: block;
+  min-height: 0;
+  padding: 4px 0 0 5px;
+  border: 0;
+  border-left: 1px solid var(--rule-strong);
+  border-radius: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+button.stretch-of[aria-pressed] {
+  border-color: var(--rule-strong);
+}
+
+button.stretch-of .stretch-name {
+  position: absolute;
+  top: 4px;
+}
+
+button.stretch-of:focus-visible {
+  outline-offset: -2px;
+}
+
+.stretch-of.chosen,
+button.stretch-of.chosen {
+  background: var(--pick);
+  color: var(--on-pick);
+}
+
+.line.old {
+  filter: grayscale(1);
+}
+
+.line.old > svg,
+.line.old > .stretch-of {
+  opacity: 0.35;
+}
+
+.line-mark {
+  position: absolute;
+  bottom: 34px;
+  translate: -50%;
+  display: flex;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+@media (width < 1340px) {
+  .editor {
+    grid-template-columns: 248px minmax(0, 1fr) 292px;
+  }
+
+  .bottom {
+    grid-template-columns: 248px minmax(0, 1fr);
+  }
+}
+
+@media (width < 1180px) {
+  .middle {
+    --edit: 122px;
+  }
+
+  .mode-bar {
+    gap: 8px;
+  }
+
+  .mode-bar .options label > span,
+  .mode-bar button {
+    padding: 0 7px;
+  }
+
+  .chip {
+    width: 150px;
+  }
+
+  .editor .top .name {
+    width: 150px;
+  }
+}
+
+/* The bar has no room for the magnet, which stands on the drawing instead. */
+@media (width < 1024px) {
+  .editor:not(.pen) .snap {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: 1;
+    width: var(--control);
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+
+  .editor:not(.pen) .snap[aria-pressed="false"] {
+    background: var(--ink);
+  }
+
+  .editor[data-mode="drawing"]:not(.pen) .mat-note {
+    bottom: calc(24px + var(--control));
+    max-width: calc(100% - 24px);
+  }
+}
+
+@media (560px <= width < 940px) {
+  .chip {
+    width: 40px;
+  }
+
+  .chip :is(span, small) {
+    display: none;
+  }
+
+  .mode-bar .hint {
+    display: none;
+  }
+
+  .editor {
+    grid-template-columns: 180px minmax(0, 1fr) 264px;
+  }
+
+  .bottom {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+}
+
+/* A window that is wide but low, such as a phone held sideways */
+@media (width >= 560px) and (height < 480px) {
+  .editor {
+    grid-template-rows: 44px minmax(0, 1fr) 52px;
+  }
+
+  .middle {
+    grid-template-rows: 40px minmax(0, 1fr);
+  }
+
+  .totals {
+    gap: 0;
+  }
+
+  .totals > p {
+    white-space: nowrap;
+  }
+
+  .totals strong {
+    font-size: 15px;
+  }
+
+  .totals p small {
+    display: none;
+  }
+}
+
+@media (width < 360px), (760px <= width < 820px), (560px <= width < 760px) and (height < 480px) {
+  .middle {
+    --edit: 64px;
+  }
+
+  .edit {
+    position: relative;
+  }
+
+  .edit .rest {
+    position: absolute;
+    width: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+}
+
+@media (560px <= width < 760px) and (height < 480px) {
+  .middle {
+    --edit: 42px;
+  }
+
+  .edit svg {
+    display: none;
+  }
+
+  .editor:not(.pen) .mode-bar > strong {
+    visibility: hidden;
+  }
+}
+
+@media (560px <= width < 760px) {
+  .editor {
+    --left: clamp(108px, 100vw - 452px, 148px);
+    grid-template-columns: var(--left) minmax(0, 1fr) 224px;
+  }
+
+  .bottom {
+    grid-template-columns: var(--left) minmax(0, 1fr);
+  }
+
+  .editor:not(.pen) .mode-bar {
+    gap: 4px;
+    padding: 0 4px;
+  }
+
+  .editor[data-mode="drawing"]:not(.pen) .mode-bar .options label > span,
+  .editor[data-mode="drawing"]:not(.pen) .mode-bar .done {
+    padding: 0 5px;
+  }
+
+  .editor .top .name {
+    width: 110px;
+  }
+
+  .export {
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+/* On a phone everything is below each other, and the fields scroll */
+@media (width < 760px) and (height >= 480px), (width < 560px) {
+  .editor {
+    grid-template:
+      "top" 48px
+      "middle" minmax(230px, 47dvh)
+      "bottom" 84px
+      "switch" auto
+      "left" auto
+      "right" minmax(0, 1fr)
+      / minmax(0, 1fr);
+  }
+
+  .editor.pen {
+    grid-template-rows: 48px minmax(0, 1fr);
+  }
+
+  .top {
+    gap: 0;
+    padding: 0 4px;
+  }
+
+  .top > .button.icon {
+    margin: 0;
+  }
+
+  .stages {
+    position: static;
+    translate: none;
+    order: -2;
+  }
+
+  .stages button {
+    padding-inline: 9px;
+  }
+
+  .editor .top .undoing {
+    order: 0;
+    margin-left: auto;
+  }
+
+  .chip {
+    width: 40px;
+    margin: 0;
+    justify-content: center;
+  }
+
+  .chip :is(span, small) {
+    display: none;
+  }
+
+  .more-button {
+    display: inline-flex;
+  }
+
+  .extras {
+    display: none;
+  }
+
+  .extras.open {
+    position: absolute;
+    top: 100%;
+    right: 4px;
+    z-index: 5;
+    display: flex;
+    gap: 8px;
+    padding: 12px;
+    background: var(--panel);
+    border: 1px solid var(--rule-strong);
+    border-radius: 3px;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+  }
+
+  .editor .top .name {
+    order: 0;
+    width: 150px;
+    border-color: var(--edge);
+  }
+
+  .left {
+    border: 0;
+  }
+
+  .right {
+    display: block;
+    overflow-y: auto;
+    border: 0;
+  }
+
+  .panel {
+    overflow: visible;
+    padding: 14px;
+  }
+
+  .middle {
+    grid-template-rows: 48px minmax(0, 1fr);
+  }
+
+  .mode-bar {
+    gap: 6px;
+    padding: 0 6px;
+  }
+
+  .mode-bar .hint {
+    display: none;
+  }
+
+  .mode-bar .options label > span {
+    padding: 0 7px;
+  }
+
+  [data-stage="stitches"] .mode-bar {
+    gap: 4px;
+  }
+
+  [data-stage="stitches"] .mode-bar .options label > span {
+    padding: 0 4px;
+  }
+
+  [data-stage="stitches"] .mode-bar > button {
+    width: var(--control);
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+
+  .bottom {
+    grid-template: 24px minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .bottom:has(.error) {
+    grid-template-rows: auto minmax(30px, 1fr);
+  }
+
+  .totals {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border: 0;
+  }
+
+  .totals strong {
+    font-size: 14.5px;
+  }
+
+  .totals p small {
+    display: inline;
+    margin-left: 6px;
+  }
+
+  .switch {
+    display: block;
+    grid-area: switch;
+    padding: 6px 14px;
+    background: var(--panel);
+    border-top: 1px solid var(--rule);
+  }
+
+  .editor:not(.pen) .snap {
+    left: 6px;
+    bottom: 6px;
+  }
+
+  [data-stage="stitches"] .left {
+    grid-area: right;
+  }
+
+  [data-stage="stitches"][data-tab="stitch"] .left,
+  [data-stage="stitches"][data-tab="pattern"] .right {
+    display: none;
+  }
+}
+
+@media (width < 380px) {
+  .stages button {
+    padding-inline: 5px;
+    font-size: 14px;
+  }
+
+  .top :is(.icon, .chip) {
+    width: 36px;
+    min-width: 0;
+  }
+
+  [data-stage="stitches"] .mode-bar {
+    overflow-x: auto;
+  }
+
+  [data-stage="stitches"] .mode-bar > * {
+    flex: none;
+  }
+}

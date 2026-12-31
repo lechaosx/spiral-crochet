@@ -1,10 +1,9 @@
 import type { Design } from '@spiral-crochet/core';
 import { Check, Copy, Download, Printer } from 'lucide-react';
 import { useDeferredValue, useEffect, useState } from 'react';
-import { createPortal, flushSync } from 'react-dom';
 import type { Chosen } from '../pattern/chosen.ts';
-import type { PatternSummary } from '../pattern/summary.ts';
-import { handednessOf, legendOf, patternSheet } from '../pattern/text.ts';
+import type { PatternState, PatternSummary } from '../pattern/summary.ts';
+import { handednessOf, legendOf } from '../pattern/text.ts';
 import { fileNameOf } from '../projects/file.ts';
 import { download } from '../ui/download.ts';
 import { usePreferences } from '../ui/preferences.ts';
@@ -14,41 +13,22 @@ interface PatternPanelProps {
   readonly design: Design;
   readonly pattern: PatternSummary | null;
   /** `old` belongs to an earlier shape, because the present one has none. */
-  readonly state: 'current' | 'updating' | 'old';
+  readonly state: PatternState;
   readonly chosen: Chosen | null;
   readonly onChoose: (chosen: Chosen | null) => void;
   /** Whether it is in view, which on a phone it may not be. */
   readonly isShown: boolean;
-  /** Goes to the object where it is not beside the pattern. */
-  readonly onShowObject: () => void;
+  /** The pattern as text, to keep or to print. */
+  readonly sheet: () => string;
 }
 
 export function PatternPanel(props: PatternPanelProps) {
-  const { design, pattern, state, chosen, onChoose, isShown, onShowObject } = props;
-  const [{ hasRounds, unit }, setPreferences] = usePreferences();
+  const { design, pattern, state, chosen, onChoose, isShown, sheet } = props;
+  const [{ hasRounds }, setPreferences] = usePreferences();
   const [copying, setCopying] = useState<'done' | 'refused' | null>(null);
-  const [isPrinting, setPrinting] = useState(false);
   const shown = useDeferredValue(pattern);
   const isReady = pattern !== null && state === 'current';
   const handedness = handednessOf(design.shape);
-  const sheet = () => {
-    if (isReady) return patternSheet(design, pattern, { hasRounds, unit });
-    return state === 'updating'
-      ? 'The pattern is still being worked out. Print again in a moment.'
-      : 'This shape has no pattern, because it cannot be crocheted as drawn.';
-  };
-
-  // The sheet is only in the page while it is printed, also when the browser's menu is used.
-  useEffect(() => {
-    const start = () => flushSync(() => setPrinting(true));
-    const end = () => setPrinting(false);
-    window.addEventListener('beforeprint', start);
-    window.addEventListener('afterprint', end);
-    return () => {
-      window.removeEventListener('beforeprint', start);
-      window.removeEventListener('afterprint', end);
-    };
-  }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new pattern has not been copied
   useEffect(() => setCopying(null), [pattern, hasRounds]);
@@ -70,7 +50,7 @@ export function PatternPanel(props: PatternPanelProps) {
         {pattern && handedness !== null && <p>{handedness}</p>}
         {state === 'old' && pattern && (
           <p className="outdated" role="status">
-            This is the pattern of the last shape that worked, not of the one on the drawing.
+            This is the pattern from before the change. The shape as it is now cannot be crocheted.
           </p>
         )}
         <div className="actions">
@@ -150,12 +130,6 @@ export function PatternPanel(props: PatternPanelProps) {
             : 'The pattern appears here once the shape can be crocheted.'}
         </p>
       )}
-      {chosen !== null && (
-        <button type="button" className="go-to" onClick={onShowObject}>
-          Find it on the object
-        </button>
-      )}
-      {isPrinting && createPortal(<pre className="print-sheet">{sheet()}</pre>, document.body)}
     </section>
   );
 }

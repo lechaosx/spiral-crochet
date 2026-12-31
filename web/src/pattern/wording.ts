@@ -1,5 +1,5 @@
-import { type Design, type Diagnostic, joinObstacle } from '@spiral-crochet/core';
-import { drawnHandle, isSmooth, spaceNodes } from '../shape/edits.ts';
+import { type Design, type Diagnostic, joinObstacle, partNames } from '@spiral-crochet/core';
+import { drawnHandle, isSmooth, sizeOf, spaceNodes } from '../shape/edits.ts';
 import { nodesOf, type Shape, sketchOf } from '../shape/nodes.ts';
 import { isRoundOutline } from '../shape/view.ts';
 import { formatLength, roundUp, type Unit } from '../units.ts';
@@ -27,11 +27,10 @@ const count = (stitches: number): string => {
   const rounded = Math.round(stitches);
   return rounded === 1 ? '1 stitch' : `${rounded} stitches`;
 };
-const namePoints = (indices: readonly number[]): string => {
-  const names = indices.map((index) => index + 1);
-  if (names.length === 1) return `point ${names[0]}`;
-  return `points ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-};
+/** What a node is called: the end of the part that it belongs to. */
+export const nameNode = (shape: Shape, node: number): string =>
+  node === 0 ? 'the start' : `the end of ${partNames(shape)[node - 1]}`;
+
 const percent = (ratio: number): string => `${Math.round(ratio * 100)} %`;
 
 /**
@@ -98,18 +97,21 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
         remedies: ['make the outline rounder', 'make it wider here'],
       };
     }
-    const remedies = ['move the points beside the two marked places apart'];
+    const remedies = ['move the two marked places apart'];
     if (isShifted) remedies.push('change the sideways shift');
     if (!isRound) remedies.push('make the outlines more alike');
     return { subject: 'The two marked places', remedies };
   };
-  const between = (segment: number) => `between points ${segment + 1} and ${segment + 2}`;
+  const nameNodes = (nodes: readonly number[]): string => {
+    const all = nodes.map((node) => nameNode(shape, node));
+    return all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
+  };
 
   switch (diagnostic.kind) {
     case 'invalid-geometry':
       return {
         weight: 'stop',
-        ...explainRefusal(diagnostic, { length, least, between }),
+        ...explainRefusal(diagnostic, shape, { length, least }),
         ...(diagnostic.problem === 'fabric-length-too-short' && {
           remedy: {
             label: `Set ${least(diagnostic.shortestMm)}`,
@@ -123,7 +125,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
       const { isRound, withExtraFabric } = lookAt(stretch, shape, nearby);
       const alternative =
         withExtraFabric.length > 0
-          ? `, or reduce the extra fabric at ${namePoints(withExtraFabric)}`
+          ? `, or reduce the extra fabric at ${nameNodes(withExtraFabric)}`
           : !isRound
             ? ', or make the outline rounder'
             : isWidening
@@ -155,7 +157,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
       const remedies = [
         !isRound && 'make the outline rounder',
         isShifted && 'let it shift sideways over a longer distance',
-        isSudden && hasExtraFabric && `reduce the extra fabric at ${namePoints(withExtraFabric)}`,
+        isSudden && hasExtraFabric && `reduce the extra fabric at ${nameNodes(withExtraFabric)}`,
         isSudden && 'let the size change over a longer distance',
         onlySpread && 'lower the spread of increases',
       ].filter((remedy) => remedy !== false);
@@ -191,7 +193,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
         weight: 'change',
         title: 'Too narrow to work in a spiral',
         what: `Fewer than ${diagnostic.minimum} stitches fit around here. It is worked with ${diagnostic.minimum}, which comes out wider than drawn.`,
-        help: `Make it at least ${least((diagnostic.minimum * gauge.stitchWidth) / Math.PI)} across${canClose ? ', or pull the last round closed under “Start and end”' : ''}.`,
+        help: `Make it at least ${least((diagnostic.minimum * gauge.stitchWidth) / Math.PI)} across${canClose ? ', or let the last round be pulled closed, under “Whole object”' : ''}.`,
       };
     }
     case 'ruffle':
@@ -199,7 +201,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
         weight: 'note',
         title: 'The fabric will wave',
         what: `Each round gains up to ${count(diagnostic.stitchesPerTurn)} here. Fabric stays smooth up to about ${Math.round(diagnostic.flatStitchesPerTurn)}, and the rest makes waves.`,
-        help: `If you want it smooth, reduce the extra fabric at ${namePoints(lookAt(stretch, shape).withExtraFabric)}.`,
+        help: `If you want it smooth, reduce the extra fabric at ${nameNodes(lookAt(stretch, shape).withExtraFabric)}.`,
       };
     case 'row-stretch': {
       const { isShifted, isTwisted, isReshaped } = lookAt(stretch, shape);
@@ -222,7 +224,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
       const { isRound, isShifted, isTwisted, withHandles } = lookAt(stretch, shape);
       const alongColumn =
         withHandles.length > 0
-          ? `Pull the square handles at ${namePoints(withHandles)} further out. If you want an edge there, choose “With a corner” and make the lines beside it straight.`
+          ? `Pull the square handles at ${nameNodes(withHandles)} further out. If you want an edge there, choose “Corner” for the join and make the sides beside it straight.`
           : `Let it ${isShifted ? 'shift sideways' : isTwisted ? 'twist' : 'bend'} over a longer distance.`;
       return {
         weight: 'change',
@@ -238,11 +240,11 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
       return {
         weight: 'note',
         title: 'The edge will be soft',
-        what: `The fabric turns by ${Math.round(diagnostic.degrees)}° at point ${diagnostic.node + 1}. Crochet rounds such an edge off a little.`,
+        what: `The fabric turns by ${Math.round(diagnostic.degrees)}° at ${nameNode(shape, diagnostic.node)}. Crochet rounds such an edge off a little.`,
         help:
           joinObstacle({ shape }, diagnostic.node, 'smooth') === null
-            ? 'If you want no edge at all, make the point smooth.'
-            : 'If you want no edge at all, make a line beside the point a free curve, and the point smooth.',
+            ? 'If you want no edge at all, make the join there smooth.'
+            : 'If you want no edge at all, make a side beside it free, and the join there smooth.',
       };
     case 'layers-touch': {
       const { subject, remedies } = describeLayers(diagnostic.distances);
@@ -276,49 +278,50 @@ const sentence = (alternatives: readonly string[]): string => {
 
 function explainRefusal(
   diagnostic: Extract<Diagnostic, { kind: 'invalid-geometry' }>,
-  {
-    length,
-    least,
-    between,
-  }: Record<'length' | 'least', (mm: number) => string> &
-    Record<'between', (segment: number) => string>,
+  shape: Shape,
+  { length, least }: Record<'length' | 'least', (mm: number) => string>,
 ): Omit<Explanation, 'weight'> {
+  const names = partNames(shape);
   switch (diagnostic.problem) {
     case 'coincident-nodes':
       return {
-        title: 'Nothing between two points',
-        what: `Points ${diagnostic.segment + 1} and ${diagnostic.segment + 2} have the same height and the same size, so there is nothing to crochet between them.`,
-        help: 'Change the height or the size of one, or remove one.',
+        title: 'Nothing to crochet',
+        what: `${names[diagnostic.segment]} ends at the height and the size with which it begins, so there is nothing in it.`,
+        help: 'Change its length or the size at its end, or remove it.',
       };
-    case 'fabric-length-too-short':
+    case 'fabric-length-too-short': {
+      const { segment } = diagnostic;
+      const [from, to] = [segment, segment + 1].map((node) => sizeOf(shape, node));
+      const isSized = length(from) !== length(to);
       return {
         title: 'Not enough fabric',
-        what: `${length(diagnostic.mm)} of fabric is set ${between(diagnostic.segment)}, but getting from one to the other takes more.`,
-        help: `Set at least ${least(diagnostic.shortestMm)} there, or make the two points more alike in size, outline and sideways shift.`,
+        what: `${names[segment]} is set to ${length(diagnostic.mm)} of fabric. ${isSized ? `Getting from ${length(from)} to ${length(to)} around` : 'Getting from one end to the other'} takes more.`,
+        help: `Set at least ${least(diagnostic.shortestMm)} there, or make its two ends more alike in size, outline and sideways shift.`,
       };
+    }
     case 'fabric-length-not-met':
       return {
         title: 'The fabric length does not work out',
-        what: `${length(diagnostic.mm)} of fabric is set ${between(diagnostic.segment)}. The closest possible is ${length(diagnostic.reachedMm)}.`,
-        help: 'Choose “in height” for that distance instead of “along the fabric”.',
+        what: `${names[diagnostic.segment]} is set to ${length(diagnostic.mm)} of fabric. The closest possible is ${length(diagnostic.reachedMm)}.`,
+        help: 'Measure that part in height instead of along the fabric.',
       };
     case 'negative-radius':
       return {
         title: 'The side crosses the centre line',
-        what: `It would be narrower than nothing ${between(diagnostic.segment)}.`,
-        help: 'Pull the square handles of that curve away from the centre line, or make it straight.',
+        what: `${names[diagnostic.segment]} would be narrower than nothing.`,
+        help: 'Pull the square handles of its side away from the centre line, or make the side straight.',
       };
     case 'vanishing-segment':
       return {
         title: 'The side turns back on the spot',
-        what: `Rows would lie on top of each other ${between(diagnostic.segment)}.`,
-        help: 'Pull the handles of that curve apart, or make it straight.',
+        what: `Rows of ${names[diagnostic.segment]} would lie on top of each other.`,
+        help: 'Pull the handles of its side apart, or make the side straight.',
       };
     case 'pinched':
       return {
         title: 'Closes up in the middle',
-        what: `Not even one stitch fits around at point ${diagnostic.node + 1}, so the work cannot go on past it.`,
-        help: 'Make it wider there, or remove the points after it to end the object.',
+        what: `Not even one stitch fits around at ${nameNode(shape, diagnostic.node)}, so the work cannot go on past it.`,
+        help: 'Make it wider there, or remove the parts after it to end the object.',
       };
     case 'shorter-than-a-row':
       return {

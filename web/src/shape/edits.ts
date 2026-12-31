@@ -36,6 +36,12 @@ export function riseOf(shape: Shape, segment: number): number {
   return positions[segment + 1].z - positions[segment].z;
 }
 
+/** Length of a part along the fabric. One that is set too short is drawn as if it were long enough. */
+export function fabricOf(shape: Shape, segment: number): number {
+  const { placement } = shape.segments[segment];
+  return placement.kind === 'fabricLength' ? placement.mm : sketchOf(shape)[segment].fabricMm;
+}
+
 /** States how far a node is from the one before as fabric length or as height, leaving it in place. */
 export function measurePlacement(shape: Shape, segment: number, kind: Placement['kind']): Shape {
   const { fabricMm } = sketchOf(shape)[segment];
@@ -47,30 +53,55 @@ export function measurePlacement(shape: Shape, segment: number, kind: Placement[
   return withSegment(shape, segment, { placement });
 }
 
+/** Whether a part stays as wide at its end as where it begins, apart from what cannot be measured. */
+export const isEven = (shape: Shape, segment: number): boolean =>
+  shape.segments[segment].keepsWidth !== false &&
+  sizeOf(shape, segment) > 0 &&
+  Math.abs(sizeOf(shape, segment) - sizeOf(shape, segment + 1)) < 0.05;
+
+/** The nodes that take on the size of one of them, so that even parts next to it stay even. */
+function evenWith(shape: Shape, index: number, directions: readonly (1 | -1)[]) {
+  const isHeld = (segment: number) =>
+    shape.segments[segment] !== undefined && isEven(shape, segment);
+  const nodes = [index];
+  for (const by of directions) {
+    for (let node = index; isHeld(by === 1 ? node : node - 1); node += by) nodes.push(node + by);
+  }
+  return nodes;
+}
+
 /**
- * Moves neighbouring nodes by the same amount. The others stay where they are, except that a section
- * with a fixed fabric length behind them keeps it. Heights count from the first node, so moving that
- * one moves the origin.
+ * Moves neighbouring nodes by the same amount. What was worked before them stands still, and what
+ * follows moves along: its parts keep their lengths, and even ones stay even. Lengths of fabric that
+ * are fixed up to there become what they are drawn with, as a side can bend another way after it.
+ *
+ * Nothing comes before the first node, so there the nodes that follow stay where they are.
  */
 function moveNodes(shape: Shape, first: number, last: number, by: MeridianPoint): Shape {
   const positions = positionsOf(shape);
   let next = shape;
   for (let index = first; index <= last; index++) {
     const mm = TURN * Math.max(0, positions[index].r + by.r);
-    next = withNode(next, index, (node) => withCircumference(node, mm));
+    const along = index === last ? evenWith(shape, index, [1]) : [index];
+    next = along.reduce((moved, node) => resizeNode(moved, node, mm), next);
   }
-  const isAll = first === 0 && last === lastNode(shape);
-  if (Math.abs(by.z) < 1e-6 || isAll) return next;
+  if (first === 0 && last === lastNode(shape)) return next;
 
   // The section that sets where the nodes are, which is the one behind them at the start.
   const own = first === 0 ? last : first - 1;
-  const { kind } = shape.segments[own].placement;
-  const mm = riseOf(shape, own) + (first === 0 ? -by.z : by.z);
-  next = withSegment(next, own, { placement: { kind: 'rise', mm } });
-  if (first > 0 && shape.segments[last]?.placement.kind === 'rise') {
-    next = withSegment(next, last, { placement: { kind: 'rise', mm: riseOf(shape, last) - by.z } });
-  }
-  return kind === 'rise' ? next : measurePlacement(next, own, kind);
+  const before = shape.segments.slice(0, own + 1);
+  const rises = before.map((_, segment) => riseOf(shape, segment));
+  rises[own] += first === 0 ? -by.z : by.z;
+  const placed = rises.reduce(
+    (moved, mm, segment) => withSegment(moved, segment, { placement: { kind: 'rise', mm } }),
+    next,
+  );
+  return before.reduce((moved, { placement }, segment) => {
+    if (placement.kind === 'rise') return moved;
+    const measured = measurePlacement(placed, segment, placement.kind).segments[segment];
+    const isSame = Math.abs(measured.placement.mm - placement.mm) < 1e-4;
+    return withSegment(moved, segment, { placement: isSame ? placement : measured.placement });
+  }, placed);
 }
 
 export function moveNode(shape: Shape, index: number, to: MeridianPoint): Shape {
@@ -86,11 +117,36 @@ export const moveSection = (shape: Shape, segment: number, by: MeridianPoint): S
 export const resizeNode = (shape: Shape, index: number, circumferenceMm: number): Shape =>
   withNode(shape, index, (node) => withCircumference(node, circumferenceMm));
 
+/** Changes a size, and with it those that even parts have in common with it. */
+export const resizeEven = (shape: Shape, index: number, circumferenceMm: number): Shape =>
+  evenWith(shape, index, [1, -1]).reduce(
+    (next, node) => resizeNode(next, node, circumferenceMm),
+    shape,
+  );
+
+/** Makes the end of a part as wide as where it begins, to stay so. */
+export function makeEven(shape: Shape, segment: number): Shape {
+  const { keepsWidth: _, ...kept } = shape.segments[segment];
+  const held = { ...shape, segments: shape.segments.with(segment, kept) };
+  return resizeEven(held, segment + 1, sizeOf(shape, segment));
+}
+
+/** Lets the ends of a part differ in size, also while they do not. */
+export const letGo = (shape: Shape, segment: number): Shape =>
+  withSegment(shape, segment, { keepsWidth: false });
+
 /** Changes the distance between two nodes and moves everything behind them along. */
 export const spaceNodes = (shape: Shape, segment: number, mm: number): Shape => {
   const { placement } = shape.segments[segment];
   return withSegment(shape, segment, { placement: { ...placement, mm } });
 };
+
+/** Gives a part a length along the fabric, whichever way it is measured. */
+export function setFabricLength(shape: Shape, segment: number, mm: number): Shape {
+  const { kind } = shape.segments[segment].placement;
+  const measured = spaceNodes(measurePlacement(shape, segment, 'fabricLength'), segment, mm);
+  return kind === 'rise' ? measurePlacement(measured, segment, kind) : measured;
+}
 
 const directionOf = (from: MeridianPoint, to: MeridianPoint): number =>
   (Math.atan2(to.r - from.r, to.z - from.z) * 360) / TURN;
@@ -302,21 +358,41 @@ function splitCurve(
   return { at: middle, curves: [part(0, t), part(t, 1)], join: 'smooth' };
 }
 
+/** The furthest that a row of one shape is from the side of another, in mm. */
+function distanceBetween(from: Shape, to: Shape): number {
+  const [places, others] = [from, to].map((shape) =>
+    sketchOf(shape).flatMap(({ rows }) => rows.map(({ radius, z }) => ({ r: radius, z }))),
+  );
+  const toLine = (place: MeridianPoint, a: MeridianPoint, b: MeridianPoint) => {
+    const [dr, dz] = [b.r - a.r, b.z - a.z];
+    const along = ((place.r - a.r) * dr + (place.z - a.z) * dz) / (dr ** 2 + dz ** 2 || 1);
+    const t = Math.min(1, Math.max(0, along));
+    return Math.hypot(a.r + t * dr - place.r, a.z + t * dz - place.z);
+  };
+  return Math.max(
+    ...places.map((place) =>
+      Math.min(...others.slice(1).map((other, i) => toLine(place, others[i], other))),
+    ),
+  );
+}
+
+/** A shape that moves by less than this, in mm, looks the same. */
+const HARDLY_SEEN = 0.5;
+
 /**
- * Adds a node on a segment, at a place between 0 and 1 along it, and keeps the shape as far as a design
- * can say it. Both parts of an oval become free sides, as neither is a quarter of an ellipse. The parts
- * of an arc or an oval could turn further than the whole, so a join at its ends that was out of reach
- * becomes the one that is drawn.
+ * Adds a node on a segment, at a place between 0 and 1 along it, and keeps the shape. Both parts of an
+ * oval become free sides, as neither is a quarter of an ellipse.
  *
- * The shape can still change next to a split arc or oval, where other ovals had turned towards it: that
- * is not stored. Changes elsewhere come from curvatures, and from free sides that double back.
+ * The sides beside it turn towards the new ones, depending on what those are and how they are joined.
+ * So several ways to say the same curve are tried, from the one that keeps most of the design on.
  */
 export function addNode(before: Shape, segment: number, at: number): Shape {
   const sketch = sketchOf(before);
-  const { rows } = sketch[segment];
+  const { rows, curve: drawn } = sketch[segment];
   const step = Math.min(rows.length - 2, Math.max(1, Math.round(at * (rows.length - 1))));
+  const share = step / (rows.length - 1);
   const row = rows[step];
-  const split = splitCurve(before, segment, step / (rows.length - 1));
+  const split = splitCurve(before, segment, share);
   const [start, end] = positionsOf(before).slice(segment);
 
   const added: DesignNode = {
@@ -332,32 +408,110 @@ export function addNode(before: Shape, segment: number, at: number): Shape {
     offset: { x: row.x, y: row.y },
     fullness: row.fullness,
   };
-  const canTurn = ['round', 'oval'].includes(before.segments[segment].curve.kind);
-  const shape = [segment, segment + 1]
-    .filter((node) => canTurn && node > 0 && node < lastNode(before))
-    .reduce(
+  const { kind } = before.segments[segment].curve;
+  const canTurn = kind === 'round' || kind === 'oval';
+  const isInner = (node: number) => node > 0 && node < lastNode(before);
+  /** Joins at the ends that are out of reach. They can stay that, or become what is drawn. */
+  const unmet = [segment, segment + 1].filter(
+    (node) => canTurn && isInner(node) && nodesOf(before)[node].join !== sketch[node - 1].join,
+  );
+  const joinedAsDrawn = (shape: Shape, nodes: readonly number[]) =>
+    nodes.reduce(
       (next, node) => withNode(next, node, (one) => ({ ...one, join: sketch[node - 1].join })),
-      asDrawn(before, segment, segment + 1),
+      shape,
     );
-  const whole = shape.segments[segment];
-  const rise = (mm: number): Placement => ({ kind: 'rise', mm });
-  const next: Shape = {
-    ...shape,
-    segments: shape.segments.toSpliced(
-      segment,
-      1,
-      { ...whole, placement: rise(split.at.z - start.z), curve: split.curves[0], to: added },
-      { ...whole, name: null, placement: rise(end.z - split.at.z), curve: split.curves[1] },
-    ),
+  const splitIn = (shape: Shape, curves: readonly [SideCurve, SideCurve]): Shape => {
+    const whole = shape.segments[segment];
+    const rise = (mm: number): Placement => ({ kind: 'rise', mm });
+    const next: Shape = {
+      ...shape,
+      segments: shape.segments.toSpliced(
+        segment,
+        1,
+        { ...whole, placement: rise(split.at.z - start.z), curve: curves[0], to: added },
+        { ...whole, name: null, placement: rise(end.z - split.at.z), curve: curves[1] },
+      ),
+    };
+    if (whole.placement.kind === 'rise') return next;
+    const measured = measurePlacement(next, segment, 'fabricLength');
+    return measurePlacement(measured, segment + 1, 'fabricLength');
   };
-  if (whole.placement.kind === 'rise') return next;
-  const measured = measurePlacement(next, segment, 'fabricLength');
-  return measurePlacement(measured, segment + 1, 'fabricLength');
+
+  const shape = asDrawn(before, segment, segment + 1);
+  const ways = [unmet, unmet.slice(0, 1), unmet.slice(1), []].map(
+    (nodes) => () => splitIn(joinedAsDrawn(shape, nodes), split.curves),
+  );
+  // An arc or an oval that turned towards the whole side cannot be told to stay so, a free one can.
+  const asFree = (from: Shape) => () => {
+    const beside = [segment - 1, segment + 1].filter((other) =>
+      ['round', 'oval'].includes(before.segments[other]?.curve.kind),
+    );
+    const freeBeside = beside.reduce(
+      (next, other) => reshaped(next, other, freed(before, other)),
+      joinedAsDrawn(
+        asDrawn(from, segment - 1, segment, segment + 1, segment + 2),
+        [segment, segment + 1].filter(isInner),
+      ),
+    );
+    const part = (from: number, to: number): SideCurve => ({
+      kind: 'free',
+      ...handlesWithin(drawn, from, to),
+    });
+    return splitIn(
+      freeBeside,
+      kind === 'straight' ? split.curves : [part(0, share), part(share, 1)],
+    );
+  };
+  // A curved side can have a fixed length at two heights, and may come out at the other one.
+  const byHeight = [segment - 1, segment, segment + 1]
+    .filter((other) => before.segments[other] !== undefined)
+    .reduce((next, other) => measurePlacement(next, other, 'rise'), before);
+  let best = { shape: before, mm: Number.POSITIVE_INFINITY };
+  for (const way of [...ways, asFree(before), asFree(byHeight)]) {
+    const made = way();
+    const mm = distanceBetween(before, made);
+    if (mm < HARDLY_SEEN) return made;
+    if (mm < best.mm) best = { shape: made, mm };
+  }
+  return best.shape;
+}
+
+/** How far a new part goes on, in mm. */
+const NEW_PART = 50;
+
+/** Whether the work goes through a hole at its end, where more of it can follow. */
+export const canAddPart = (shape: Shape): boolean =>
+  shape.end === 'open' && sizeOf(shape, lastNode(shape)) > 0;
+
+/** Goes on from the end of the last part, the way that it runs there. */
+export function addPart(shape: Shape): Shape {
+  const last = lastNode(shape);
+  const { r } = positionsOf(shape)[last];
+  const direction = (directionsOf(sketchOf(shape)[last - 1].curve).in * TURN) / 360;
+  // One that narrows stays open.
+  const end = Math.max(r / 2, r + NEW_PART * Math.sin(direction));
+  const from = nodesOf(shape)[last];
+  const cornered = withNode(shape, last, (node) => ({ ...node, join: 'corner' }));
+  return {
+    ...cornered,
+    segments: [
+      ...cornered.segments,
+      {
+        name: null,
+        placement: { kind: 'rise', mm: NEW_PART * Math.cos(direction) },
+        curve: { kind: 'straight' },
+        to: { ...withCircumference(from, TURN * end), join: 'corner', fullness: 0 },
+      },
+    ],
+  };
 }
 
 export const canRemoveNode = (shape: Shape): boolean => shape.segments.length > 1;
 
-/** Removes a node and joins its neighbours by one side that leaves them the way they were left. */
+/**
+ * Removes a node and joins its neighbours by one side that leaves them the way they were left. It is
+ * called what the later of the two sides was, as it ends like that.
+ */
 export function removeNode(before: Shape, index: number): Shape {
   const { segments } = before;
   if (index === 0) return { ...before, tip: segments[0].to, segments: segments.slice(1) };
@@ -367,7 +521,9 @@ export function removeNode(before: Shape, index: number): Shape {
   const joined: Shape = {
     ...shape,
     segments: shape.segments.toSpliced(index - 1, 2, {
-      name: first.name,
+      ...first,
+      ...second,
+      name: second.name ?? first.name,
       placement: { kind: 'rise', mm: riseOf(shape, index - 1) + riseOf(shape, index) },
       curve: mergeCurves(shape, index),
       to: second.to,
@@ -376,6 +532,13 @@ export function removeNode(before: Shape, index: number): Shape {
   const isLocked = [first, second].every(({ placement }) => placement.kind === 'fabricLength');
   return isLocked ? measurePlacement(joined, index - 1, 'fabricLength') : joined;
 }
+
+/**
+ * Removes a part. The next one begins where it began, and ends where it did. The last one takes its end
+ * with it, and the first one its beginning.
+ */
+export const removePart = (shape: Shape, segment: number): Shape =>
+  removeNode(shape, segment === 0 ? 0 : segment + 1);
 
 function mergeCurves(shape: Shape, index: number): SideCurve {
   const [first, second] = shape.segments.slice(index - 1).map(({ curve }) => curve);

@@ -3,16 +3,22 @@ import { describe, expect, it } from 'vitest';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import {
   addNode,
+  addPart,
   arcOf,
   drawnHandle,
+  letGo,
+  makeEven,
   measurePlacement,
   moveHandle,
   moveNode,
   moveSection,
   removeNode,
+  removePart,
   reshaped,
+  resizeEven,
   resizeNode,
   setCurve,
+  setFabricLength,
   setJoin,
   setOffset,
   setSection,
@@ -95,12 +101,44 @@ it.each(STARTING_SHAPES)(
 );
 
 describe('moving a point', () => {
-  it('leaves the others in place', () => {
+  it('takes what follows along and leaves what comes before', () => {
     const vase = shapeOf('vase');
-    const [, , belly] = positionsOf(vase);
-    const moved = moveNode(vase, 2, { r: belly.r + 15, z: belly.z + 8 });
-    expect(close(positionsOf(moved)[2], { r: belly.r + 15, z: belly.z + 8 })).toBeLessThan(0.1);
-    expectSamePlaces(moved, vase, [2]);
+    const before = positionsOf(vase);
+    const [, , belly] = before;
+    const after = positionsOf(moveNode(vase, 2, { r: belly.r + 15, z: belly.z + 8 }));
+    expect(after).toEqual(
+      before.map(({ r, z }, i) => ({
+        r: expect.closeTo(i === 2 ? r + 15 : r, 6),
+        z: expect.closeTo(i < 2 ? z : z + 8, 6),
+      })),
+    );
+  });
+
+  it('puts it where it is wanted also beside fixed lengths, and nothing before it moves', () => {
+    const roundHat = measurePlacement(shapeOf('round-hat'), 0, 'fabricLength');
+    const [, , rim] = positionsOf(roundHat);
+    const to = { r: rim.r + 20, z: rim.z + 1 };
+    const dragged = moveNode(roundHat, 2, to);
+    expectSamePlaces(dragged, roundHat, [2]);
+    expect(close(positionsOf(dragged)[2], to)).toBeLessThan(0.1);
+    expect(dragged.segments[0].placement.kind).toBe('fabricLength');
+
+    const pick = randomFrom(11);
+    for (let run = 0; run < 120; run++) {
+      const { shape } = STARTING_SHAPES[run % STARTING_SHAPES.length].content.design;
+      const fixed = shape.segments.reduce(
+        (next, _, i) => (pick(0, 1) < 0.6 ? measurePlacement(next, i, 'fabricLength') : next),
+        shape,
+      );
+      const index = 1 + Math.floor(pick(0, shape.segments.length));
+      const at = positionsOf(fixed)[index];
+      const wanted = { r: Math.max(5, at.r + pick(-30, 30)), z: at.z + pick(-15, 15) };
+      const places = positionsOf(moveNode(fixed, index, wanted));
+      expect(close(places[index], wanted), `run ${run}`).toBeLessThan(0.3);
+      places.slice(0, index).forEach((place, i) => {
+        expect(close(place, positionsOf(fixed)[i]), `run ${run}, point ${i + 1}`).toBeLessThan(0.3);
+      });
+    }
   });
 
   it('sets a new fabric length where that is what is fixed', () => {
@@ -108,7 +146,6 @@ describe('moving a point', () => {
     const moved = moveNode(HAT, 4, { r: crown.r, z: crown.z + 20 });
     expect(moved.segments[3].placement.kind).toBe('fabricLength');
     expect(moved.segments[3].placement.mm).toBeCloseTo(32, 1);
-    // The brim keeps its fixed length, so it moves along.
     expect(moved.segments[4].placement).toEqual(HAT.segments[4].placement);
   });
 
@@ -120,9 +157,9 @@ describe('moving a point', () => {
   });
 
   it('keeps what the sides are and turns a dome with the wall that it runs into', () => {
-    const moved = moveNode(shapeOf('round-hat'), 1, { r: 70, z: 110 });
+    const moved = moveNode(shapeOf('round-hat'), 2, { r: 100, z: 165 });
     expect(kindsOf(moved)).toEqual(['oval', 'straight']);
-    const slant = (Math.atan2(85 - 70, 165 - 110) * 180) / Math.PI;
+    const slant = (Math.atan2(100 - 85, 165 - 85) * 180) / Math.PI;
     expect(directionAt(moved, 1, 'in')).toBeCloseTo(slant, 6);
     expect(directionAt(moved, 1, 'out')).toBeCloseTo(slant, 6);
   });
@@ -183,11 +220,54 @@ describe('typing sizes', () => {
     expect(kindsOf(wider)).toEqual(['oval', 'oval']);
   });
 
+  it('gives a length along the fabric also to a part that is measured in height', () => {
+    const longer = setFabricLength(HAT, 2, 100);
+    expect(sketchOf(longer)[2].fabricMm).toBeCloseTo(100, 1);
+    expect(longer.segments[2].placement.kind).toBe('rise');
+  });
+
   it('states a distance as fabric length or height without moving anything', () => {
     const measured = measurePlacement(shapeOf('ball'), 0, 'fabricLength');
     expect(measured.segments[0].placement.mm).toBeCloseTo((50 * Math.PI) / 2, 1);
     expectSamePlaces(measured, shapeOf('ball'));
     expectSamePlaces(measurePlacement(HAT, 0, 'rise'), HAT);
+  });
+});
+
+describe('a part whose ends are equally wide', () => {
+  const roundHat = shapeOf('round-hat');
+  const across = (shape: Shape) => positionsOf(shape).map(({ r }) => Math.round(2 * r));
+
+  it('stays so when either end gets another size', () => {
+    expect(across(resizeEven(roundHat, 1, 200 * Math.PI))).toEqual([0, 200, 200]);
+    expect(across(resizeEven(roundHat, 2, 200 * Math.PI))).toEqual([0, 200, 200]);
+    const split = addNode(roundHat, 1, 0.5);
+    expect(across(resizeEven(split, 2, 200 * Math.PI))).toEqual([0, 200, 200, 200]);
+  });
+
+  it('stays so when the point where it begins is dragged, and not when its end is', () => {
+    expect(across(moveNode(roundHat, 1, { r: 100, z: 85 }))).toEqual([0, 200, 200]);
+    expect(across(moveNode(roundHat, 2, { r: 100, z: 165 }))).toEqual([0, 170, 200]);
+  });
+
+  it('does not if its ends were let go of each other', () => {
+    const loose = letGo(roundHat, 1);
+    expect(across(resizeEven(loose, 1, 200 * Math.PI))).toEqual([0, 200, 170]);
+    expect(across(moveNode(loose, 1, { r: 100, z: 85 }))).toEqual([0, 200, 170]);
+    expect(across(resizeEven(makeEven(loose, 1), 1, 200 * Math.PI))).toEqual([0, 200, 200]);
+  });
+
+  it('stays let go when parts are split and removed', () => {
+    const split = addNode(letGo(roundHat, 1), 0, 0.5);
+    expect(across(resizeEven(split, 2, 200 * Math.PI)).slice(2)).toEqual([200, 170]);
+    const halves = addNode(letGo(roundHat, 1), 1, 0.5);
+    expect(across(resizeEven(halves, 1, 200 * Math.PI))).toEqual([0, 200, 170, 170]);
+    const whole = removeNode(makeEven(halves, 2), 2);
+    expect(across(resizeEven(whole, 1, 200 * Math.PI))).toEqual([0, 200, 170]);
+  });
+
+  it('can be made of any other', () => {
+    expect(across(makeEven(shapeOf('basket'), 1))).toEqual([0, 160, 160]);
   });
 });
 
@@ -379,6 +459,24 @@ describe('adding and removing points', () => {
     expect(kindsOf(back)).toEqual(['straight']);
   });
 
+  it('leaves ovals beside it as they are drawn when a point is added', () => {
+    const pick = randomFrom(5);
+    let changed = 0;
+    for (let run = 0; run < 150; run++) {
+      const { shape } = STARTING_SHAPES[[0, 2, 3, 4][run % 4]].content.design;
+      const kinds = ['round', 'oval', 'straight', 'free'] as const;
+      let edited = shape;
+      for (const i of shape.segments.keys()) {
+        edited = setCurve(edited, i, kinds[Math.floor(pick(0, 4))]);
+      }
+      const segment = Math.floor(pick(0, shape.segments.length));
+      // Rows on the wrong side of the centre line cannot be kept.
+      if (sketchOf(edited).some(({ rows }) => rows.some(({ radius }) => radius < 0))) continue;
+      if (largestMove(edited, addNode(edited, segment, 0.5)) > edited.segments.length) changed++;
+    }
+    expect(changed).toBe(0);
+  });
+
   it('makes two arcs of one circle from an arc, and one from two', () => {
     const arc = reshaped(shapeOf('cone'), 0, { kind: 'round', bend: 40 });
     const split = addNode(arc, 0, 0.3);
@@ -396,10 +494,55 @@ describe('adding and removing points', () => {
     expect(partNames(removeNode(split, 2))).toEqual(partNames(vase));
   });
 
+  it('leaves the next part in the place of one that is removed', () => {
+    const vase = shapeOf('vase');
+    const without = removePart(vase, 1);
+    expect(partNames(without)).toEqual(['Bottom', 'Neck', 'Rim']);
+    expect(partNames(removePart(vase, 0))).toEqual(['Belly', 'Neck', 'Rim']);
+    expect(partNames(removePart(vase, 3))).toEqual(['Bottom', 'Belly', 'Neck']);
+    const [bottom, , ...rest] = positionsOf(vase).slice(1);
+    expect(positionsOf(without).slice(1)).toEqual(
+      [bottom, ...rest].map(({ r, z }) => ({ r: expect.closeTo(r, 6), z: expect.closeTo(z, 6) })),
+    );
+  });
+
   it('can remove the first and the last point', () => {
     const vase = shapeOf('vase');
     expect(positionsOf(removeNode(vase, 0))[0].r).toBeCloseTo(30, 6);
     expect(removeNode(vase, 4).segments).toHaveLength(3);
+  });
+});
+
+describe('adding a part at the end', () => {
+  it.each(['mushroom-hat', 'round-hat', 'basket', 'vase', 'cone'])(
+    'goes on from the %s and leaves it as it is',
+    (id) => {
+      const before = shapeOf(id);
+      const after = addPart(before);
+      const last = before.segments.length;
+      expect(after.segments).toHaveLength(last + 1);
+      expect(largestMove(before, after)).toBeLessThan(0.1);
+      expect(directionAt(after, last, 'out')).toBeCloseTo(directionAt(before, last, 'in'), 1);
+      expect(generate({ ...designOf(id), shape: after }).ok).toBe(true);
+    },
+  );
+
+  it('leaves a side as it is that ran on into a part before', () => {
+    for (const join of ['smooth', 'extra-smooth'] as const) {
+      const before = removePart(setJoin(shapeOf('vase'), 3, join), 3);
+      expect(largestMove(before, addPart(before)), join).toBeLessThan(0.1);
+    }
+  });
+
+  it('ends without the extra fabric of the part before', () => {
+    expect(nodesOf(HAT).at(-1)?.fullness).toBeGreaterThan(0);
+    expect(nodesOf(addPart(HAT)).at(-1)?.fullness).toBe(0);
+  });
+
+  it('does not close an object that narrows', () => {
+    const cap = setCurve(moveNode(shapeOf('cone'), 1, { r: 10, z: 20 }), 0, 'straight');
+    const narrow = resizeNode(cap, 0, 200 * Math.PI);
+    expect(positionsOf(addPart(narrow))[2].r).toBeGreaterThan(0);
   });
 });
 

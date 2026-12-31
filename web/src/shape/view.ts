@@ -5,7 +5,8 @@ import {
   type Section,
   type SketchedSegment,
 } from '@spiral-crochet/core';
-import { nodesOf, type Shape } from './nodes.ts';
+import { UNITS, type Unit } from '../units.ts';
+import { nodesOf, type Shape, sketchOf } from './nodes.ts';
 
 /** Part of the drawing plane in view: what is at its centre, in mm, and how large a mm is shown. */
 export interface View {
@@ -100,6 +101,12 @@ export function gridStep(pixelsPerUnit: number, leastPixels: number): number {
   );
 }
 
+/** The roundest step of a length, in mm, that still is about as fine as can be pointed at. */
+export function roundStep(pixelsPerMm: number, unit: Unit): number {
+  const { mm, digits } = UNITS[unit];
+  return Math.max(10 ** -digits, gridStep(pixelsPerMm * mm, 3)) * mm;
+}
+
 export const centreOf = (row: Pick<RowProfile, 'x' | 'y'>, seenFrom: SeenFrom): number =>
   seenFrom === 'front' ? row.x : row.y;
 
@@ -161,6 +168,23 @@ export function extentOf(
   return { left, right };
 }
 
+/** How high, wide and deep the object is. */
+export function sizesOf(shape: Shape) {
+  const rows = sketchOf(shape).flatMap(({ rows: own }) => own);
+  const reach = (seenFrom: SeenFrom) => {
+    const extents = rows.map((row) => extentOf(row, shape, seenFrom));
+    return (
+      Math.max(...extents.map(({ right }) => right)) - Math.min(...extents.map(({ left }) => left))
+    );
+  };
+  const heights = rows.map(({ z }) => z);
+  return {
+    height: Math.max(...heights) - Math.min(...heights),
+    width: reach('front'),
+    depth: reach('side'),
+  };
+}
+
 /** What the drawing covers: the object, and its side as if every row were a circle. */
 export function boundsOf(
   shape: Shape,
@@ -179,26 +203,6 @@ export function boundsOf(
   return bounds;
 }
 
-/** An area of the screen, in pixels. */
-export interface Box {
-  readonly left: number;
-  readonly right: number;
-  readonly top: number;
-  readonly bottom: number;
-}
-
-/** The candidate that covers the least of what is there already, the first of equals. */
-export function leastCovering(candidates: readonly Box[], taken: readonly Box[]): Box {
-  const covered = candidates.map((box) =>
-    taken.reduce((sum, other) => {
-      const width = Math.min(box.right, other.right) - Math.max(box.left, other.left);
-      const height = Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top);
-      return width > 0 && height > 0 ? sum + width * height : sum;
-    }, 0),
-  );
-  return candidates[covered.indexOf(Math.min(...covered))];
-}
-
 export interface Snap {
   readonly at: MeridianPoint;
   /** Points whose size or height it took over; `axis` is the centre line. */
@@ -211,14 +215,21 @@ export function snapPoint(
   wanted: MeridianPoint,
   others: readonly { readonly index: number; readonly at: MeridianPoint }[],
   reach: number,
-  step: number,
+  /** Between round values, for each of the two. */
+  steps: MeridianPoint,
+  /** Where it was dragged from, so that moving it one way leaves the other value as it is. */
+  start?: MeridianPoint,
 ): Snap {
   const near = (a: number, b: number) => Math.abs(a - b) <= reach;
   const nearest = (value: number, key: 'r' | 'z') =>
     others
       .filter(({ at }) => near(at[key], value))
       .sort((a, b) => Math.abs(a.at[key] - value) - Math.abs(b.at[key] - value))[0];
-  const round = (value: number) => Math.round(value / step) * step;
+  const round = (key: 'r' | 'z') => {
+    const value = Math.round(wanted[key] / steps[key]) * steps[key];
+    const isNearer = start && Math.abs(start[key] - wanted[key]) <= Math.abs(value - wanted[key]);
+    return isNearer ? start[key] : value;
+  };
 
   const size = nearest(wanted.r, 'r');
   const isOnAxis = wanted.r <= reach;
@@ -227,8 +238,8 @@ export function snapPoint(
   const isSamePlace = !isOnAxis && size !== undefined && size.index === height?.index;
   return {
     at: {
-      r: isOnAxis ? 0 : (size?.at.r ?? round(wanted.r)),
-      z: height !== undefined && !isSamePlace ? height.at.z : round(wanted.z),
+      r: isOnAxis ? 0 : (size?.at.r ?? round('r')),
+      z: height !== undefined && !isSamePlace ? height.at.z : round('z'),
     },
     sizeOf: isOnAxis ? 'axis' : (size?.index ?? null),
     heightOf: isSamePlace ? null : (height?.index ?? null),

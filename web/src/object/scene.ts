@@ -35,6 +35,8 @@ export interface Sight {
   readonly cut: { readonly plane: Plane; readonly edges: Cut } | null;
   readonly chosen: { readonly stitch: number; readonly stretch: Stretch } | null;
   readonly selection: Selection | null;
+  /** The stitches of the part that is edited. */
+  readonly part: Stretch | null;
   /** It is that of an earlier shape. */
   readonly isOld: boolean;
 }
@@ -58,6 +60,8 @@ export interface ObjectScene {
   faceCut(): void;
   /** Turns a stitch to the front if it is at the back. */
   reveal(stitch: number): void;
+  /** Takes the colours of the style sheet again. */
+  repaint(): void;
   dispose(): void;
 }
 
@@ -69,6 +73,7 @@ export function createScene(
   host: HTMLElement,
   tags: Tags,
   onChoose: (stitch: number | null) => void,
+  onOpen: (stitch: number) => void,
 ): ObjectScene {
   // Colours are used as the style sheet gives them.
   ColorManagement.enabled = false;
@@ -268,7 +273,7 @@ export function createScene(
     const { firstParent, parents } = model.stitches;
     const mark = next.isOld ? null : chosen;
     uniforms.chosen.value = mark?.stitch ?? -1;
-    const { first, count } = mark?.stretch ?? { first: -1, count: 0 };
+    const { first, count } = mark?.stretch ?? next.part ?? { first: -1, count: 0 };
     uniforms.stretch.value.set(first, first + count);
     const below = mark === null ? -1 : firstParent[mark.stitch];
     uniforms.below.value.set(below, below < 0 || mark === null ? -1 : below + parents[mark.stitch]);
@@ -285,7 +290,7 @@ export function createScene(
   // Choosing a stitch
   const raycaster = new Raycaster();
   let pressed: { x: number; y: number; id: number } | null = null;
-  const stitchAt = (event: PointerEvent): number | null => {
+  const stitchAt = (event: MouseEvent): number | null => {
     if (sight === null || !fabric.visible) return null;
     const { left, top, width, height } = canvas.getBoundingClientRect();
     const at = new Vector2(
@@ -324,6 +329,10 @@ export function createScene(
   canvas.addEventListener('pointerdown', press, { capture: true });
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', forget);
+  canvas.addEventListener('dblclick', (event) => {
+    const stitch = sight === null || sight.isOld ? null : stitchAt(event);
+    if (stitch !== null) onOpen(stitch);
+  });
 
   const resize = () => {
     const { clientWidth, clientHeight } = host;
@@ -365,6 +374,7 @@ export function createScene(
         new Vector3().fromArray(outward, middle),
       );
     },
+    repaint,
     dispose: () => {
       cancelAnimationFrame(frame);
       observer.disconnect();

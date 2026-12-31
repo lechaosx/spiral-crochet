@@ -63,6 +63,8 @@ export interface PatternSummary {
   readonly object: ObjectModel;
 }
 
+export type PatternState = 'current' | 'updating' | 'old';
+
 export interface Result {
   /** Null if the design cannot be crocheted. */
   readonly pattern: PatternSummary | null;

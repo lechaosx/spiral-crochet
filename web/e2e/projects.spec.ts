@@ -1,6 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { choosePoint, dragPoint, patternLines, settled, startWith, type } from './helpers.ts';
+import {
+  choosePoint,
+  dragPoint,
+  field,
+  goTo,
+  patternLines,
+  settled,
+  startWith,
+  type,
+} from './helpers.ts';
 
 /** Stands in for a browser that refuses to store anything more. */
 const fillStorage = (page: import('@playwright/test').Page) =>
@@ -39,14 +48,14 @@ const objects = (page: import('@playwright/test').Page) =>
 test('work is there again after a reload', async ({ page }) => {
   await startWith(page, 'Vase');
   await choosePoint(page, 3);
-  await type(page, 'Size', '14.3');
+  await type(page, 'Across', '14.3');
   await settled(page);
   const pattern = await patternLines(page);
   await page.reload();
   await settled(page);
   expect(await patternLines(page)).toBe(pattern);
   await choosePoint(page, 3);
-  await expect(page.getByRole('textbox', { name: 'Size', exact: true })).toHaveValue('14.3');
+  await expect(field(page, 'Across')).toHaveValue('14.3');
 });
 
 test('an object saved by the first version opens with the same pattern', async ({ page }) => {
@@ -70,7 +79,7 @@ test('an object saved by the first version opens with the same pattern', async (
   await page.reload();
   await settled(page);
   expect(await patternLines(page)).toBe(pattern);
-  await page.getByText('Yarn and tension').click();
+  await page.locator('.yarn').click();
   await expect(page.getByLabel('Short name in the pattern')).toHaveValue('HDC');
 });
 
@@ -141,6 +150,7 @@ test('projects can be renamed, duplicated, deleted and brought back', async ({ p
   await expect(objects(page)).toHaveCount(2);
 
   await page.getByRole('button', { name: 'Delete Red ball copy' }).click();
+  await expect(objects(page)).toHaveCount(1);
   await page.reload();
   await page.getByText('Deleted objects (1)').click();
   await page.getByRole('button', { name: 'Bring back Red ball copy' }).click();
@@ -160,14 +170,16 @@ test('two windows on one project stay together', async ({ page, context }) => {
   await other.goto(page.url());
   await settled(other);
   await choosePoint(page, 2);
-  await type(page, 'Size', '15');
+  await type(page, 'Across', '15');
   await choosePoint(other, 2);
-  await expect(other.getByRole('textbox', { name: 'Size', exact: true })).toHaveValue('15');
+  await expect(field(other, 'Across')).toHaveValue('15');
 });
 
 test('the pattern can be copied, saved as text and printed', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await startWith(page, 'Cone');
+  await goTo(page, 'Stitches');
+  await settled(page);
   await page.getByRole('button', { name: 'Copy' }).click();
   await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -186,15 +198,15 @@ test('the pattern can be copied, saved as text and printed', async ({ page, cont
     window.print = () => window.dispatchEvent(new Event('beforeprint'));
   });
   await page.getByRole('button', { name: 'Print' }).click();
-  await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.print-sheet')).toHaveText(saved);
+  await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.editor')).toBeHidden();
 });
 
 test('what was typed without Enter is kept when going back', async ({ page }) => {
   await startWith(page, 'Vase');
   await choosePoint(page, 3);
-  const size = page.getByRole('textbox', { name: 'Size', exact: true });
+  const size = field(page, 'Across');
   await size.fill('14.3');
   await page.goBack();
   await page.getByRole('link', { name: /^Vase/ }).click();
@@ -208,14 +220,14 @@ test('work that could not be saved stays until the page is closed, which is aske
   await startWith(page, 'Vase');
   await fillStorage(page);
   await choosePoint(page, 3);
-  await type(page, 'Size', '14.3');
+  await type(page, 'Across', '14.3');
   await expect(page.getByText('Not saved in this browser. Export')).toBeVisible();
   await page.getByRole('link', { name: 'All objects' }).click();
   await expect(objects(page)).toContainText('Not saved in this browser');
   await page.getByRole('link', { name: /^Vase/ }).click();
   await expect(page.getByText('Not saved in this browser. Export')).toBeVisible();
   await choosePoint(page, 3);
-  await expect(page.getByRole('textbox', { name: 'Size', exact: true })).toHaveValue('14.3');
+  await expect(field(page, 'Across')).toHaveValue('14.3');
 
   const asked = page.waitForEvent('dialog');
   const closed = page.close({ runBeforeUnload: true });
@@ -240,6 +252,8 @@ test('objects can be made and copying is explained over plain HTTP', async ({ pa
     Reflect.deleteProperty(Navigator.prototype, 'clipboard');
   });
   await startWith(page, 'Cone');
+  await goTo(page, 'Stitches');
+  await settled(page);
   await page.getByRole('button', { name: 'Copy' }).click();
   await expect(page.getByRole('alert')).toContainText('Choose “Save as text” instead');
 });
@@ -277,7 +291,7 @@ test('an object that cannot be drawn leaves a way back and can be exported', asy
           const reading = store.getAll();
           reading.onsuccess = () => {
             const [project] = reading.result;
-            project.design.shape.segments = [];
+            project.design.shape.segments = null;
             store.put(project);
           };
           change.oncomplete = () => resolve();

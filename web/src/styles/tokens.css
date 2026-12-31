@@ -1,83 +1,77 @@
-/* Every colour, type size and distance of the app. The rest of the styles only refers to these. */
+/* Every colour of the app. The rest of the styles only refers to these. */
 :root {
   color-scheme: light dark;
 
-  /* Surfaces, from the page upwards: a blocking mat, and paper on it */
-  --ground: light-dark(#dfe8ec, #0f1d23);
-  --panel: light-dark(#f8fbfc, #172a32);
-  --control: light-dark(#ffffff, #213a44);
-  --control-hover: light-dark(#d5e2e7, #2d4b57);
-  --edge: light-dark(#bccdd4, #2e4853);
-  --edge-strong: light-dark(#5d7985, #7c99a5);
+  /* The frame, which is paper with ink on it */
+  --panel: light-dark(#ffffff, #14211d);
+  --well: light-dark(#eef2ef, #1c2c27);
+  --rule: light-dark(#d3dcd6, #2c3f38);
+  --rule-strong: light-dark(#a9b8b0, #4c645b);
+  --edge: light-dark(#73867d, #7d958b);
+  --ink: light-dark(#10332a, #ecf3ee);
+  --ink-soft: light-dark(#4a6259, #a9bdb3);
+  --ink-faint: light-dark(#5c7168, #869c91);
+  --on-ink: light-dark(#ffffff, #10332a);
+  --hover: light-dark(#e6ece8, #22352f);
 
-  /* Writing */
-  --ink: light-dark(#0f2f3a, #e9f1f3);
-  --ink-soft: light-dark(#405964, #abc1ca);
-  --heading: light-dark(#12495a, #f3c463);
+  /* The cutting mat that the object lies on */
+  --mat: light-dark(#2c6454, #1b4538);
+  --mat-line: light-dark(#37705f, #235144);
+  --mat-line-strong: light-dark(#4b8573, #336856);
+  --on-mat: light-dark(#cfe3da, #b3d0c4);
 
-  /* What the app itself is dressed in, and what is switched on */
-  --cloth: light-dark(#12495a, #0a161b);
-  --on-cloth: #f1f8fa;
-  --cloth-thread: #f3bd4a;
-  --cloth-hover: rgb(255 255 255 / 0.16);
-  --accent: light-dark(#12495a, #a5d3e1);
-  --on-accent: light-dark(#ffffff, #0b2029);
-  --focus: light-dark(#0b7fa3, #ffd98a);
+  /* What is chosen: a plastic stitch marker */
+  --marker: #ff2f86;
+  --pick: light-dark(#ffe3ee, #4c1c33);
+  --on-pick: light-dark(#a80c52, #ff9cc4);
 
-  /* The object on the drawing */
-  --yarn: light-dark(#f8dd9c, #54431c);
-  --yarn-edge: light-dark(#8f5a06, #f0b944);
+  /* Sizes: a tape measure */
+  --tape: #ffd640;
+  --on-tape: #10332a;
 
-  /* The object in 3D. INC and DEC also differ in shape, so that colour is never all there is. */
-  --fabric: light-dark(#eeb02c, #e9ab2a);
-  --fabric-shade: light-dark(#7c4a08, #5a3405);
-  --increase: light-dark(#23888f, #35a0a6);
-  --decrease: light-dark(#fff4d9, #fff4d9);
-  --drawn: light-dark(#c3d6de, #a9c1cb);
-  --drawn-shade: light-dark(#5f7f8d, #3d5a67);
-  --drawn-line: light-dark(#0f5266, #d3edf5);
-  --spiral: light-dark(#0d3542, #06222b);
+  /* Stitches, and every number that counts them */
+  --stitch: light-dark(#b9b199, #cfc7ae);
+  --inc: light-dark(#1f4fd8, #7fa2ff);
+  --dec: light-dark(#b84f00, #ff9440);
+
+  /* Problems */
+  --bad: light-dark(#c81e28, #ff6b6b);
+  --bad-soft: light-dark(#fdeaea, #3d1c1e);
+
+  /* The object in 3D, which looks the same in both themes. INC and DEC also differ in shape. */
+  --fabric: #f1ede0;
+  --fabric-shade: #6d6549;
+  --increase: #2f5fe6;
+  --decrease: #ee6c00;
+  --drawn: #dbe9e2;
+  --drawn-shade: #4b6a5f;
+  --drawn-line: #ffffff;
+  --spiral: #10332a;
 
   /* How far the stitches are off the drawn shape */
-  --as-drawn: light-dark(#e3e2da, #cfd0ca);
-  --inside-1: #a3c8ea;
-  --inside-2: #4c8bcd;
-  --inside-3: #174a94;
-  --outside-1: #f5bf97;
-  --outside-2: #de7a35;
-  --outside-3: #9c3a06;
+  --as-drawn: #e4dfce;
+  --inside-1: #cdb4e4;
+  --inside-2: #a279d2;
+  --inside-3: #6a2fb5;
+  --outside-1: #a9d6cf;
+  --outside-2: #4fb0a5;
+  --outside-3: #00766c;
 
-  /* What is chosen: the red of a plastic stitch marker */
-  --marker: light-dark(#bd1550, #ff86a5);
-  --marker-soft: light-dark(#fbdde6, #54253a);
-
-  /* Weights of findings */
-  --stop: light-dark(#a3200d, #ff9f8a);
-  --change: light-dark(#8a5200, #f2bd66);
-  --note: light-dark(#1d5d86, #8fcbf0);
-
-  /* For the headings of the app. It lacks many accented letters, so names never use it. */
-  --font-heading: "Caprasimo", var(--font);
-  --font: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
-  --text-s: 0.875rem;
-  --text-m: 1rem;
-  --text-l: 1.25rem;
-  --text-xl: clamp(2.5rem, 1.6rem + 4vw, 4.25rem);
-
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.5rem;
-  --space-6: 2.5rem;
-
-  --round: 0.375rem;
-  /* Smallest side of what can be tapped */
-  --target: 2.25rem;
+  --font: "Sofia Sans Variable", system-ui, sans-serif;
+  --font-narrow: "Sofia Sans Extra Condensed Variable", "Sofia Sans Variable", sans-serif;
+  --control: 32px;
 }
 
-@media (pointer: coarse) {
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@media (pointer: coarse), (width < 760px) {
   :root {
-    --target: 2.75rem;
+    --control: 44px;
   }
 }

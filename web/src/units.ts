@@ -42,11 +42,13 @@ export function parseNumber(text: string): number | null {
 }
 
 /** Ways to say how large a row is. The design keeps its circumference. */
-export type Measure = 'across' | 'around' | 'radius';
+export type Measure = 'across' | 'around';
 
 /** Millimetres of a measure per millimetre of circumference. */
 export const MEASURES: Record<Measure, number> = {
   across: 1 / Math.PI,
   around: 1,
-  radius: 1 / (2 * Math.PI),
 };
+
+/** Millimetres of radius per millimetre of a measure. */
+export const radiusPer = (measure: Measure): number => 1 / (2 * Math.PI * MEASURES[measure]);

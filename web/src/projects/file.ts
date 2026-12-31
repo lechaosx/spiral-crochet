@@ -4,12 +4,13 @@ import { contentOf, type ProjectContent } from './project.ts';
 
 const FORMAT = 'spiral-crochet-project';
 /** Goes up when files gain content that older versions of the app would drop or misread. */
-const VERSION = 3;
+const VERSION = 4;
 /**
  * Versions that can be read. Version 1 has no name and abbreviation of the stitch. Up to version 2
- * the material is not noted.
+ * the material is not noted. Version 3 has no parts whose ends are let go of each other.
  */
-const READABLE: readonly unknown[] = [1, 2, VERSION];
+const READABLE: readonly unknown[] = [1, 2, 3, VERSION];
+const WITHOUT_MATERIAL: readonly unknown[] = [1, 2];
 
 export function writeProjectFile(content: ProjectContent): string {
   const file = { format: FORMAT, version: VERSION, ...contentOf(content) };
@@ -24,11 +25,12 @@ const refuse = (reason: string): ParsedFile => ({ ok: false, reason });
 
 const PLACES: Record<string, string> = {
   name: 'name',
-  tip: 'point 1',
+  tip: 'the start',
   size: 'size',
-  placement: 'distance from the point before',
-  curve: 'line',
-  join: 'way through the point',
+  placement: 'length',
+  curve: 'side',
+  join: 'join',
+  keepsWidth: 'as wide as where it begins',
   tangent: 'direction of the curve',
   section: 'outline',
   aspect: 'width to depth',
@@ -48,10 +50,10 @@ const PLACES: Record<string, string> = {
   ridgeAvoidance: 'spread of increases',
 };
 
-/** Names a place in the design the way the app does, such as "point 3, size". */
+/** Names a place in the design the way the app does, such as "part 3, size". */
 function describePath(path: DesignIssue['path']): string {
   const words = path.flatMap((key, i) => {
-    if (path[i - 1] === 'segments') return [`point ${Number(key) + 2}`];
+    if (path[i - 1] === 'segments') return [`part ${Number(key) + 1}`];
     return PLACES[String(key)] ?? [];
   });
   return words.join(', ') || 'the design';
@@ -74,7 +76,7 @@ export function readProjectFile(text: string): ParsedFile {
     return refuse('It was made by a newer version of this app. Reload the page to update.');
   }
   const { version, startsAt, design } = file;
-  const noted = version === VERSION && readMaterial(file.material, file.setGauges);
+  const noted = !WITHOUT_MATERIAL.includes(version) && readMaterial(file.material, file.setGauges);
   if (
     !READABLE.includes(version) ||
     (startsAt !== 'top' && startsAt !== 'bottom') ||

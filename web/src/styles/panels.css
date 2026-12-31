@@ -1,0 +1,731 @@
+/* What stands beside the object: parts, fields, findings, stitches and the pattern */
+
+h2 {
+  font-size: 19px;
+}
+
+.count::before,
+.counted::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  background: var(--stitch);
+}
+
+/* Parts */
+
+.row {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 4px 14px 4px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  font-weight: 400;
+}
+
+.row[aria-pressed="true"],
+.row[aria-pressed="true"]:hover {
+  --ink-soft: var(--ink);
+  background: var(--pick);
+  color: var(--ink);
+  box-shadow: inset 4px 0 var(--marker);
+}
+
+.row:focus-visible {
+  outline-offset: -3px;
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-text > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-name {
+  font-weight: 550;
+}
+
+.row .count {
+  flex: none;
+  min-width: 46px;
+  font-size: 15.5px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.whole {
+  justify-content: space-between;
+}
+
+.part-picture {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+
+.part-picture polygon {
+  fill: var(--ink-soft);
+  stroke: var(--ink-soft);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.part-picture .ring {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 3;
+}
+
+.hook-picture {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 1.8;
+}
+
+.split,
+.add {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 40px;
+  padding: 0 14px 0 17px;
+}
+
+/* A part that is added takes its place, so that a second click only chooses that part. */
+.add .short {
+  display: none;
+}
+
+/* The list scrolls, and what is below stays where it is. */
+.parts {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.split {
+  flex: none;
+  border-top: 1px solid var(--rule);
+}
+
+:is(.split, .add) span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row.yarn {
+  min-height: 54px;
+  padding-left: 17px;
+  border-top: 1px solid var(--rule);
+}
+
+/* The panel of what is chosen */
+
+.panel > :not(.visually-hidden) ~ * {
+  margin-top: 14px;
+}
+
+.panel h3 {
+  margin-bottom: 6px;
+}
+
+.panel .name {
+  height: 36px;
+  margin-left: -9px;
+  width: calc(100% + 9px);
+  border-color: transparent;
+  font-size: 19px;
+  font-weight: 650;
+}
+
+.panel .heading {
+  display: flex;
+  align-items: center;
+}
+
+.panel .name:hover {
+  border-color: var(--rule-strong);
+}
+
+.panel section > .field + .pair {
+  margin-top: 6px;
+}
+
+/* Which of the things in it was clicked in the drawing */
+.panel section {
+  position: relative;
+}
+
+.panel section.chosen::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -16px;
+  width: 4px;
+  background: var(--marker);
+}
+
+.comes-out {
+  margin-inline: -8px;
+  padding: 10px 8px;
+  border-radius: 3px;
+  background: var(--well);
+}
+
+.table {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 12px;
+}
+
+.table dt {
+  color: var(--ink-soft);
+}
+
+.table dd {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.comes-out .hint {
+  margin-top: 6px;
+}
+
+.comes-out i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 9px;
+}
+
+.comes-out .drawn {
+  width: 2px;
+  height: 12px;
+  margin: 0 13px -2px 4px;
+  background: var(--ink);
+}
+
+.comes-out .stitched {
+  background: var(--stitch);
+}
+
+.more {
+  border-top: 1px solid var(--rule);
+}
+
+.details-body {
+  display: grid;
+  gap: 10px;
+  padding: 4px 0 14px;
+}
+
+.outline {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+.outline polygon {
+  fill: var(--stitch);
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.outline line {
+  stroke: var(--rule-strong);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Findings have their room whether there are any or not, so that nothing moves when one comes. */
+
+.findings {
+  flex: none;
+  height: 172px;
+  overflow-y: auto;
+  padding: 10px 16px;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.findings.stop {
+  background: var(--bad-soft);
+}
+
+.findings li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.findings .quiet {
+  width: 100%;
+  min-height: 28px;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 0;
+  text-align: left;
+}
+
+.findings p {
+  font-size: 13.5px;
+}
+
+.findings :is(.what, .help) {
+  padding-left: 27px;
+}
+
+.findings li:last-child > :last-child:not(button) {
+  padding-bottom: 6px;
+}
+
+.findings .help {
+  color: var(--ink-soft);
+}
+
+.findings .remedy {
+  margin: 6px 0 8px 27px;
+  height: auto;
+  padding-block: 4px;
+}
+
+@media (height < 800px) {
+  .findings {
+    height: 140px;
+  }
+}
+
+@media (height < 480px) {
+  .findings {
+    height: 84px;
+    padding-block: 5px;
+  }
+}
+
+/* Stitches */
+
+.stitch-bar {
+  display: grid;
+  gap: 10px;
+}
+
+.stitch-bar[inert] {
+  opacity: 0.5;
+}
+
+.stitch-slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stitch-slider input {
+  accent-color: var(--marker);
+  flex: 1;
+  min-width: 0;
+}
+
+.stitch-steps {
+  display: flex;
+  gap: 4px;
+}
+
+.stitch-steps .field {
+  flex: 1;
+}
+
+.stitch-steps .number input[type="text"] {
+  width: 100%;
+  padding: 0 6px;
+  text-align: center;
+}
+
+.stitch-steps .number > :is(span, .stepper) {
+  display: none;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+  gap: 10px 12px;
+}
+
+.facts dt {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+.facts dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.facts small {
+  display: block;
+}
+
+/* It has the height of what is said about a stitch. */
+.stitch-bar > .hint,
+.chosen .facts {
+  min-height: 118px;
+}
+
+/* It has the height that it takes to say why it cannot be. */
+.check.even {
+  min-height: 40px;
+}
+
+.stitch-bar .chosen {
+  position: relative;
+}
+
+.stitch-bar .chosen > .icon {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  border-color: transparent;
+}
+
+.object-notes,
+.cut-controls {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+
+.object-notes h3 {
+  margin: 0;
+}
+
+.cut-controls input {
+  width: 100%;
+}
+
+.cut-sizes div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.cut-sizes dt {
+  color: var(--ink-soft);
+}
+
+.cut-sizes dd {
+  font-weight: 550;
+}
+
+.difference-legend {
+  display: grid;
+  gap: 8px;
+}
+
+/* Seven bands under the names of the sides, and over the bounds between them */
+.scale {
+  display: grid;
+  grid-template-columns: 3.6rem repeat(14, minmax(0, 1fr));
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scale > span:first-child {
+  grid-column: 2 / span 5;
+}
+
+.scale > span:nth-child(2) {
+  grid-column: 7 / span 4;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.scale > span:nth-child(3) {
+  grid-column: 11 / span 5;
+  text-align: right;
+}
+
+.scale i {
+  grid-column: span 2;
+  min-height: 18px;
+}
+
+.scale i:first-of-type {
+  grid-column: 2 / span 2;
+}
+
+.scale .unit {
+  grid-column: 1 / span 2;
+}
+
+.scale .bound {
+  grid-column: span 2;
+  text-align: center;
+}
+
+.as-drawn {
+  background: var(--as-drawn);
+}
+.inside-1 {
+  background: var(--inside-1);
+}
+.inside-2 {
+  background: var(--inside-2);
+}
+.inside-3 {
+  background: var(--inside-3);
+}
+.outside-1 {
+  background: var(--outside-1);
+}
+.outside-2 {
+  background: var(--outside-2);
+}
+.outside-3 {
+  background: var(--outside-3);
+}
+
+/* Pattern */
+
+.pattern-head {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.pattern-head > p {
+  color: var(--ink-soft);
+}
+
+.pattern-head > .error,
+.pattern-head > .outdated {
+  color: var(--bad);
+}
+
+.pattern-head .actions button {
+  padding-inline: 9px;
+}
+
+.pattern-head .check {
+  align-items: flex-start;
+}
+
+.pattern-head .check small {
+  display: block;
+}
+
+.pattern dl {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.pattern dl > div {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+}
+
+.pattern dt {
+  font-weight: 650;
+}
+
+.lines {
+  padding: 8px 0;
+  font-size: 15.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Long patterns are mostly out of sight. */
+.lines [role="listbox"] > * {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 22px;
+}
+
+.lines.old {
+  color: var(--ink-faint);
+}
+
+.lines .instruction {
+  /* Shows some of what comes before and after */
+  scroll-margin-block: 80px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 16px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.lines .instruction small {
+  line-height: 1;
+}
+
+.lines.old .instruction {
+  cursor: default;
+}
+
+.lines:not(.old) .instruction:hover {
+  background: var(--hover);
+}
+
+.lines .instruction[aria-selected="true"] {
+  background: var(--pick);
+  box-shadow: inset 4px 0 var(--marker);
+}
+
+.lines .instruction[aria-selected="true"] small {
+  color: var(--ink);
+}
+
+.lines .step {
+  font-weight: 650;
+}
+
+.rounds [role="group"] {
+  padding-bottom: 10px;
+}
+
+.round-name {
+  padding: 0 16px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.empty {
+  padding: 16px;
+}
+
+.print-sheet {
+  display: none;
+}
+
+@media (width < 760px) and (height >= 480px), (width < 560px) {
+  /* The parts become a row of tabs. */
+  .parts,
+  .parts ol {
+    display: flex;
+  }
+
+  .parts {
+    overflow-x: auto;
+    border-block: 1px solid var(--rule);
+  }
+
+  .parts .add {
+    position: relative;
+    width: 84px;
+    min-height: 48px;
+    padding: 0 13px;
+    flex: none;
+  }
+
+  .add .short {
+    display: inline;
+  }
+
+  .add .long {
+    position: absolute;
+    width: 1px;
+    clip-path: inset(50%);
+  }
+
+  /* In the corner, where the names need no room for it */
+  .parts .row .weight {
+    position: absolute;
+    top: 6px;
+    right: 1px;
+    width: 14px;
+    height: 14px;
+  }
+
+  .parts .row {
+    width: auto;
+    /* The next one shows, so that the list is seen to go on. */
+    scroll-margin-inline: 56px;
+    /* As much as the button after them takes */
+    min-width: 84px;
+    min-height: 48px;
+    justify-content: center;
+    padding: 0 13px;
+    white-space: nowrap;
+  }
+
+  .parts .row[aria-pressed="true"] {
+    box-shadow: inset 0 4px var(--marker);
+  }
+
+  :is(.split, .parts :is(.part-picture, small, .count, .hook-picture)) {
+    display: none;
+  }
+
+  .parts .row.yarn {
+    border: 0;
+    max-width: 200px;
+  }
+
+  .findings {
+    height: auto;
+    min-height: 60px;
+    border-block: 1px solid var(--rule);
+  }
+
+  .pattern {
+    height: 100%;
+    overflow-y: auto;
+  }
+}
+
+@media (560px <= width < 940px) {
+  .part-picture,
+  .row .count::before {
+    display: none;
+  }
+
+  .row .count {
+    min-width: 28px;
+  }
+}
+
+@media print {
+  @page {
+    margin: 15mm;
+  }
+
+  body:has(> .print-sheet) > #root {
+    display: none;
+  }
+
+  .print-sheet {
+    display: block;
+    margin: 0;
+    color: #000;
+    background: #fff;
+    font-family: var(--font);
+    font-size: 11pt;
+    white-space: pre-wrap;
+    columns: 3 12rem;
+  }
+}

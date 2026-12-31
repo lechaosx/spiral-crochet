@@ -1,8 +1,15 @@
 import { createHash } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
-import { choosePoint, objectShown, settled, startWith, type } from './helpers.ts';
+import { choosePoint, goTo, objectShown, settled, startWith, type } from './helpers.ts';
 
 const objectOf = (page: Page) => page.getByRole('region', { name: 'Object', exact: true });
+const about = (page: Page) => page.getByRole('complementary', { name: 'The chosen stitch' });
+
+async function lookAt(page: Page, name: string) {
+  await startWith(page, name);
+  await goTo(page, 'Stitches');
+  await settled(page);
+}
 const picture = (page: Page) => page.getByRole('application');
 const options = (page: Page) =>
   page.getByRole('listbox', { name: 'Instructions' }).getByRole('option');
@@ -42,7 +49,7 @@ async function stretches(page: Page) {
 test('a stitch on the object leads to its instruction, and an instruction to its stitches', async ({
   page,
 }) => {
-  await startWith(page, 'Vase');
+  await lookAt(page, 'Vase');
   await look(page);
   const lines = await stretches(page);
   await picture(page).click();
@@ -50,23 +57,23 @@ test('a stitch on the object leads to its instruction, and an instruction to its
   const picked = await stitchNumber(page);
   const line = lines.find(({ first, last }) => first <= picked && picked <= last);
   await expect(chosenLine(page)).toContainText(line?.text.split(/\d+ around/)[0] ?? '?');
-  await expect(objectOf(page).getByText('worked into')).toBeVisible();
-  await expect(page.getByTestId('stitch-marker')).toBeVisible();
+  await expect(about(page).getByText('worked into')).toBeVisible();
+  await expect(page.locator('.stitch-flag')).toBeVisible();
 
   const decrease = lines.findIndex(({ text }) => text.startsWith('DEC'));
   await options(page).nth(decrease).click();
   expect(await stitchNumber(page)).toBe(lines[decrease].first);
-  await expect(objectOf(page).locator('.facts')).toContainText('DEC');
+  await expect(about(page).locator('.facts')).toContainText('DEC');
   await page.keyboard.press('ArrowDown');
   await expect(chosenLine(page)).toContainText('HDC');
   expect(await stitchNumber(page)).toBe(lines[decrease].last + 1);
   await page.keyboard.press('Escape');
   await expect(chosenLine(page)).toHaveCount(0);
-  await expect(page.getByTestId('stitch-marker')).toHaveCount(0);
+  await expect(page.locator('.stitch-flag')).toBeHidden();
 });
 
 test('every stitch of a long run is found, and the way back to its line', async ({ page }) => {
-  await startWith(page, 'Round hat');
+  await lookAt(page, 'Round hat');
   const lines = await stretches(page);
   const longest = lines.reduce((a, b) => (b.last - b.first > a.last - a.first ? b : a));
   const inside = longest.first + 1000;
@@ -79,7 +86,7 @@ test('every stitch of a long run is found, and the way back to its line', async 
   await page.getByRole('slider', { name: 'Follow the spiral' }).press('Home');
   await expect(chosenLine(page)).toContainText('Magic ring');
   await page.getByRole('button', { name: 'Next increase or decrease' }).click();
-  await expect(objectOf(page).locator('.facts')).toContainText('INC first of the two');
+  await expect(about(page).locator('.facts')).toContainText('INC first of the two');
 
   await page.getByRole('checkbox', { name: 'Show where rounds begin' }).check();
   await type(page, 'Stitch', String(inside));
@@ -87,8 +94,8 @@ test('every stitch of a long run is found, and the way back to its line', async 
 });
 
 test('the object turns and goes back to the front', async ({ page }) => {
-  await startWith(page, 'Vase');
-  await choosePoint(page, 4);
+  await lookAt(page, 'Vase');
+  await look(page);
   await picture(page).press('0');
   const front = await look(page);
   await picture(page).press('ArrowUp');
@@ -105,23 +112,20 @@ test('the object turns and goes back to the front', async ({ page }) => {
   await page.mouse.up();
   expect(await look(page)).not.toBe(front);
   await expect(chosenLine(page)).toHaveCount(0);
-  await choosePoint(page, 2);
-  await picture(page).press('0');
-  expect(await look(page)).not.toBe(front);
 });
 
 test('the difference leads to the stitch that is furthest off', async ({ page }) => {
-  await startWith(page, 'Ball');
-  await objectOf(page).getByRole('radio', { name: 'Difference' }).check();
-  await expect(objectOf(page).getByText('All stitches are off by less')).toBeVisible();
-  const said = await objectOf(page).getByText('The furthest is').textContent();
+  await lookAt(page, 'Ball');
+  await page.getByRole('radio', { name: 'Difference' }).check();
+  await expect(about(page).getByText('All stitches are off by less')).toBeVisible();
+  const said = await about(page).getByText('The furthest is').textContent();
   const [amount] = /[\d.]+ mm (inside|outside)/.exec(said ?? '') ?? [];
-  await objectOf(page).getByRole('button', { name: 'Show it' }).click();
-  await expect(objectOf(page).locator('.facts')).toContainText(amount ?? '?');
+  await about(page).getByRole('button', { name: 'Show it' }).click();
+  await expect(about(page).locator('.facts')).toContainText(amount ?? '?');
 });
 
 test('a cut goes through the chosen stitch and tells its size', async ({ page }) => {
-  await startWith(page, 'Round hat');
+  await lookAt(page, 'Round hat');
   await type(page, 'Stitch', '2800');
   await page.getByRole('combobox', { name: 'Cut open' }).selectOption('Cut across');
   const cut = page.getByRole('region', { name: 'Cut' });
@@ -136,9 +140,10 @@ test('a cut goes through the chosen stitch and tells its size', async ({ page })
 test('the object of an earlier shape is marked as such', async ({ page }) => {
   await startWith(page, 'Mushroom hat');
   await choosePoint(page, 6);
-  await type(page, 'Distance from point 5', '1');
-  await expect(page.getByText('Not enough fabric').first()).toBeVisible();
-  await expect(objectOf(page).getByText('last shape that worked')).toBeVisible();
+  await type(page, 'Along the fabric', '1');
+  await expect(page.locator('.findings')).toContainText('Not enough fabric');
+  await goTo(page, 'Stitches');
+  await expect(objectOf(page).getByText('from before the change')).toBeVisible();
   await picture(page).click();
   await expect(chosenLine(page)).toHaveCount(0);
 });
@@ -147,7 +152,7 @@ test('everything else works in a browser without WebGL', async ({ page }) => {
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
   });
-  await startWith(page, 'Vase');
+  await lookAt(page, 'Vase');
   await expect(objectOf(page).getByText('cannot draw in 3D')).toBeVisible();
   await type(page, 'Stitch', '100');
   await expect(chosenLine(page)).toBeInViewport();
@@ -156,11 +161,11 @@ test('everything else works in a browser without WebGL', async ({ page }) => {
 });
 
 test('zooming with the buttons keeps the chosen stitch where it is', async ({ page }) => {
-  await startWith(page, 'Vase');
+  await lookAt(page, 'Vase');
   await type(page, 'Stitch', '1500');
   await look(page);
   const ring = async () => {
-    const box = await picture(page).locator('.stitch-tag').boundingBox();
+    const box = await picture(page).locator('.stitch-flag').boundingBox();
     if (box === null) throw new Error('No stitch is marked');
     return box;
   };
@@ -175,7 +180,7 @@ test('zooming with the buttons keeps the chosen stitch where it is', async ({ pa
 });
 
 test('a lengthwise cut is turned to when it is made', async ({ page }) => {
-  await startWith(page, 'Vase');
+  await lookAt(page, 'Vase');
   await look(page);
   for (let i = 0; i < 8; i++) await picture(page).press('ArrowRight');
   const cut = page.getByRole('combobox', { name: 'Cut open' });
@@ -194,20 +199,23 @@ for (const [name, which] of [
   ['last line', /^Fasten off/],
 ] as const) {
   test(`a chosen ${name} stays chosen while the shape changes`, async ({ page }) => {
-    await startWith(page, 'Vase');
+    await lookAt(page, 'Vase');
     await options(page).filter({ hasText: which }).first().click();
     const holds = async () => {
+      await goTo(page, 'Stitches');
       await settled(page);
       await expect(chosenLine(page)).toHaveText(name === 'line inside a run' ? /HDC|INC/ : which);
+      await goTo(page, 'Shape');
     };
-    await choosePoint(page, 3);
-    await type(page, 'Size', '20');
+    await goTo(page, 'Shape');
+    await page.getByRole('button', { name: /^Belly \d/ }).click();
+    await type(page, 'Across', '20');
     await holds();
     await page.getByRole('button', { name: 'Undo' }).click();
     await holds();
     await page.getByRole('button', { name: 'Redo' }).click();
     await holds();
-    await page.locator('summary').filter({ hasText: 'Start and end' }).click();
+    await page.locator('.row.whole').click();
     await page.getByRole('radio', { name: 'At the top' }).check();
     await holds();
   });

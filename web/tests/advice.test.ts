@@ -101,10 +101,8 @@ describe('a named length', () => {
   });
 });
 
-it('names the points whose extra fabric makes the hat wave', () => {
-  const { help } = find(hat, 'ruffle');
-  const points = [...help.matchAll(/\d+/g)].map(([number]) => Number(number));
-  expect(points).toEqual([7]);
+it('names the part whose extra fabric makes the hat wave', () => {
+  expect(find(hat, 'ruffle').help).toContain('extra fabric at the end of Edge.');
   expect(findings(edited(hat, (shape) => setFullness(shape, 6, 0)))).toEqual([]);
 });
 
@@ -221,7 +219,7 @@ describe('a round shape that changes within a row or two', () => {
       const design = shaped(ridgeAvoidance, { curve: segment.curve, fullness }, sizes, rises);
       const { what, help } = find(design, 'count-given-up');
       expect(what).not.toContain('apart');
-      expect(help).toContain('extra fabric at point 1');
+      expect(help).toContain('extra fabric at the start');
       expect(help).not.toContain('spread');
     }
   });
@@ -229,9 +227,9 @@ describe('a round shape that changes within a row or two', () => {
 
 it('says how a point can lose its edge', () => {
   const basket = designOf('basket');
-  expect(find(basket, 'crease').help).toContain('a free curve');
+  expect(find(basket, 'crease').help).toContain('a side beside it free');
   const free = edited(basket, (shape) => setCurve(shape, 0, 'free'));
-  expect(find(free, 'crease').help).toBe('If you want no edge at all, make the point smooth.');
+  expect(find(free, 'crease').help).toBe('If you want no edge at all, make the join there smooth.');
   expect(findings(edited(free, (shape) => setJoin(shape, 1, 'smooth')))).not.toContainEqual(
     expect.objectContaining({ diagnostic: expect.objectContaining({ kind: 'crease' }) }),
   );
