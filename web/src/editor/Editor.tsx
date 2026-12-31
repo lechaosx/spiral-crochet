@@ -114,6 +114,8 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const [stage, setStage] = useState<Stage>(
     project.work !== null && !startsDrawing ? 'crochet' : 'shape',
   );
+  /** What the shape is to be changed for led to it, from another stage. */
+  const [isLed, setLed] = useState(false);
   const [isDrawing, setDrawing] = useState(startsDrawing);
   /** The size that the drawing was opened to type, by its key there. */
   const [typedSize, setTypedSize] = useState<string | null>(null);
@@ -490,13 +492,17 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const goToStage = (next: Stage) => {
     leaveField();
     setStage(next);
+    setLed(false);
     setLooked(null);
     setCounting(false);
     // Whoever has just changed the shape wants to see what that comes to.
     if (next === 'crochet' && stage !== 'crochet') setComparing(hasProposal);
   };
-  const goToFinding = (finding: Finding | null) =>
-    finding ? showFinding(finding) : goToStage('shape');
+  const goToFinding = (finding: Finding | null) => {
+    if (finding) showFinding(finding);
+    else goToStage('shape');
+    setLed(true);
+  };
   const accept = () => {
     const offer = state === 'current' ? result?.offer : null;
     if (!offer) return;
@@ -894,6 +900,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
       <aside
         ref={right}
         className="right"
+        data-led={isLed || undefined}
         aria-label={isShape ? 'What is chosen' : isCrochet ? 'What to do' : 'The chosen stitch'}
       >
         {isShape ? (
@@ -978,7 +985,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
                 unit={unit}
                 isOld={state === 'old'}
               >
-                <Attention entries={urgent} onShow={showFinding} />
+                <Attention entries={urgent} onShow={goToFinding} />
               </StitchPanel>
             </div>
             {cutPlace !== null && model !== null && (

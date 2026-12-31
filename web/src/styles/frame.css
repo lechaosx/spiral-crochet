@@ -146,8 +146,8 @@
   padding: 16px 6px 16px 16px;
 }
 
-/* What leads to the shape lies where fields and remedies then are, which a second press must not meet. */
-[data-stage="shape"] .right {
+/* A button here led to the shape, and fields and remedies are now where a second press would meet them. */
+.right[data-led] {
   animation: arrive 0.6s;
 }
 

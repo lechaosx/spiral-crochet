@@ -362,6 +362,22 @@ test('a size on the object leads to where it is typed', async ({ page }) => {
   await expect(field(page, 'Name of the part')).toHaveValue('Neck');
 });
 
+test('fields take a press as soon as they are there', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await page.locator('.parts').getByRole('button', { name: 'Neck' }).click();
+  await goTo(page, 'Stitches');
+  const met = await page.evaluate(async () => {
+    const tabs = [...document.querySelectorAll<HTMLElement>('.stages button')];
+    tabs.find(({ textContent }) => textContent === 'Shape')?.click();
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    const field = document.querySelector('.panel input');
+    const { x, y, width, height } = field?.getBoundingClientRect() ?? new DOMRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2) === field;
+  });
+  expect(met).toBe(true);
+});
+
 test('what belongs to a side or to a point comes into view when it is chosen', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await startWith(page, 'Vase');

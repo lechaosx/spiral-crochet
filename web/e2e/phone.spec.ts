@@ -850,6 +850,10 @@ test('a second tap in the same place does nothing once the first has changed the
 });
 
 test('a second tap on the way to a problem meets nothing', async ({ page }) => {
+  // A slow machine can take longer to look than nothing may be met.
+  const session = await page.context().newCDPSession(page);
+  await session.send('Animation.enable');
+  await session.send('Animation.setPlaybackRate', { playbackRate: 0 });
   await startWith(page, 'Mushroom hat');
   await page.locator('.parts').getByRole('button', { name: /^Brim/ }).tap();
   await type(page, 'Along the fabric', '1');
