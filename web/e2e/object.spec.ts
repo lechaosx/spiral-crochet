@@ -1,6 +1,15 @@
 import { createHash } from 'node:crypto';
-import { expect, type Locator, type Page, test } from '@playwright/test';
-import { choosePoint, field, goTo, objectShown, settled, startWith, type } from './helpers.ts';
+import { expect, type Page, test } from '@playwright/test';
+import {
+  choosePoint,
+  field,
+  goTo,
+  objectShown,
+  seen,
+  settled,
+  startWith,
+  type,
+} from './helpers.ts';
 
 const objectOf = (page: Page) => page.getByRole('region', { name: 'Object', exact: true });
 const about = (page: Page) => page.getByRole('complementary', { name: 'The chosen stitch' });
@@ -153,6 +162,14 @@ test('arrow keys go from stitch to stitch and once around', async ({ page }) => 
     await target.press('ArrowDown');
     expect(await stitchNumber(page)).toBe(from);
   }
+  // Together with these keys they are the browser's, which goes back a page with one of them.
+  const list = page.getByRole('listbox', { name: 'Instructions' });
+  for (const target of [picture(page), line(page), number, button, list]) {
+    for (const held of ['Alt', 'Control', 'Meta']) {
+      await target.press(`${held}+ArrowLeft`);
+      expect(await stitchNumber(page), held).toBe(500);
+    }
+  }
   await line(page).press('Shift+ArrowRight');
   expect(await stitchNumber(page)).toBe(510);
   await about(page).locator('.facts .link').first().click();
@@ -164,6 +181,16 @@ test('arrow keys go from stitch to stitch and once around', async ({ page }) => 
   expect(await stitchNumber(page)).toBe(321);
   await button.press('Escape');
   await expect(chosenLine(page)).toHaveCount(0);
+});
+
+test('arrow keys scroll the pattern while no stitch is chosen', async ({ page }) => {
+  await lookAt(page, 'Vase');
+  const key = page.locator('.lines summary');
+  await key.click();
+  await key.press('ArrowDown');
+  await expect
+    .poll(() => page.locator('.lines').evaluate((lines) => lines.scrollTop))
+    .toBeGreaterThan(0);
 });
 
 test('the place within a round is marked in its line, and said beside it', async ({ page }) => {
@@ -188,16 +215,6 @@ test('the place within a round is marked in its line, and said beside it', async
   await expect(step).toHaveText(texts[3]);
   await expect(place).toHaveText(new RegExp(`${before + 1} of 160$`));
 });
-
-/** The part of an element that can be seen in the list, from 0 to 1. */
-const seen = (part: Locator) =>
-  part.evaluate((element) => {
-    const list = element.closest('.lines')!.getBoundingClientRect();
-    const title = element.closest('[role="group"]')!.firstElementChild!.getBoundingClientRect();
-    const { top, bottom, height } = element.getBoundingClientRect();
-    const from = Math.max(top, list.top + title.height);
-    return (Math.min(bottom, list.bottom, window.innerHeight) - from) / height;
-  });
 
 for (const [width, height] of [
   [740, 360],
@@ -269,6 +286,17 @@ test('copying moves none of the buttons beside it', async ({ page, context }) =>
   await page.getByRole('button', { name: 'Copy' }).click();
   await expect(page.locator('.pattern [aria-live]')).toHaveText('Copied');
   expect(await print.boundingBox()).toEqual(before);
+
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [left, right] = await page.locator('.pattern > .actions').evaluate((row) => {
+      const { left, right } = row.getBoundingClientRect();
+      const first = row.firstElementChild!.getBoundingClientRect();
+      const last = row.lastElementChild!.getBoundingClientRect();
+      return [first.left - left, right - last.right];
+    });
+    expect(right, `at ${width}`).toBeCloseTo(left, 0);
+  }
 });
 
 test('the object is shown up to the chosen stitch when that is asked for', async ({ page }) => {

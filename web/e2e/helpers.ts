@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export async function startWith(page: Page, name: string): Promise<void> {
   await page.goto('/');
@@ -118,4 +118,14 @@ export const controls = (page: Page, within = 'body') =>
       places[name] = (isText ? [x, y] : [x, y, width, height]).map(Math.round).join(' ');
     }
     return places;
+  });
+
+/** The part of an element that can be seen in the list of the pattern, from 0 to 1. */
+export const seen = (part: Locator) =>
+  part.evaluate((element) => {
+    const list = element.closest('.lines')!.getBoundingClientRect();
+    const title = element.closest('[role="group"]')!.firstElementChild!.getBoundingClientRect();
+    const { top, bottom, height } = element.getBoundingClientRect();
+    const from = Math.max(top, list.top + title.height);
+    return (Math.min(bottom, list.bottom, window.innerHeight) - from) / height;
   });

@@ -72,7 +72,7 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
   );
 
   const press = (event: KeyboardEvent) => {
-    if (onChoose === null) return;
+    if (onChoose === null || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Escape') return onChoose(null);
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();

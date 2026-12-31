@@ -9,6 +9,7 @@ import {
   objectShown,
   patternLines,
   pointAt,
+  seen,
   settled,
   startWith,
   type,
@@ -159,6 +160,16 @@ const TOUCHED = [
   [1366, 1024],
 ] as const;
 
+/** What browsers leave of a phone while their bars show */
+const WITH_BARS = [
+  [375, 553],
+  [360, 560],
+  [844, 300],
+  [780, 300],
+  [740, 331],
+  [667, 331],
+] as const;
+
 test('numbers can be read and typed at every size of a touch screen', async ({ page }) => {
   await startWith(page, 'Vase');
   await draw(page);
@@ -215,7 +226,7 @@ test('the number of a stitch can be read and typed at every size of a touch scre
   await type(page, 'Stitch', '3236');
   await page.getByRole('button', { name: 'Up to here' }).tap();
   await page.getByRole('button', { name: 'Cut open' }).tap();
-  for (const [width, height] of TOUCHED) {
+  for (const [width, height] of [...TOUCHED, ...WITH_BARS]) {
     await page.setViewportSize({ width, height });
     const at = `at ${width} × ${height}`;
     const { room, needed } = await field(page, 'Stitch').evaluate((one: HTMLInputElement) => ({
@@ -231,6 +242,10 @@ test('the number of a stitch can be read and typed at every size of a touch scre
     }
     for (const name of ['Lengthwise', 'Across']) {
       await expect(page.getByRole('radio', { name }), `${name} ${at}`).toBeInViewport();
+    }
+    for (const size of await page.locator('.cut-sizes dd').all()) {
+      await expect(size, `sizes ${at}`).toBeInViewport({ ratio: 1 });
+      expect(await size.evaluate(isWhole), `sizes ${at}`).toBe(true);
     }
     const length = await page.evaluate(() => document.documentElement.scrollHeight);
     expect(length, `the page ${at}`).toBeLessThanOrEqual(height);
@@ -277,20 +292,44 @@ test('a cut leaves what is said about the stitch where it is', async ({ page }) 
   await type(page, 'Stitch', '1200');
   const cut = page.getByRole('button', { name: 'Cut open' });
   const heading = page.getByRole('heading', { name: 'Stitch 1,200' });
-  for (const [width, height] of TOUCHED) {
+  for (const [width, height] of [...TOUCHED, ...WITH_BARS]) {
     await page.setViewportSize({ width, height });
     const at = `at ${width} × ${height}`;
     const before = await heading.boundingBox();
     await cut.tap();
     expect(await heading.boundingBox(), at).toEqual(before);
     await expect(heading, at).toBeInViewport({ ratio: 1 });
-    const { x, y } = before!;
+    const { x, y, height: high } = before!;
     const isSeen = await heading.evaluate(
-      (one, [left, top]) => one.contains(document.elementFromPoint(left, top)),
-      [x + 10, y + 12],
+      (one, [left, top, bottom]) =>
+        [top, bottom].every((edge) => one.contains(document.elementFromPoint(left, edge))),
+      [x + 10, y + 2, y + high - 2],
     );
     expect(isSeen, at).toBe(true);
     await cut.tap();
+  }
+});
+
+test('the chosen step is seen in the pattern while the bars of the browser show', async ({
+  page,
+}) => {
+  await startWith(page, 'Mushroom hat');
+  await goTo(page, 'Stitches');
+  await settled(page);
+  const step = page.locator('.lines [aria-current="step"]');
+  for (const [width, height] of [...WITH_BARS, [740, 300], [1000, 300]] as const) {
+    await page.setViewportSize({ width, height });
+    const tab = page.getByRole('radio', { name: 'Pattern' });
+    if (await tab.isVisible()) await tab.check();
+    for (const isSplit of [false, true]) {
+      await page.getByRole('checkbox', { name: 'Split by round' }).setChecked(isSplit);
+      for (const stitch of ['2996', '1500']) {
+        await type(page, 'Stitch', stitch);
+        await expect
+          .poll(() => seen(step), `${stitch} at ${width} × ${height}`)
+          .toBeGreaterThan(0.98);
+      }
+    }
   }
 });
 

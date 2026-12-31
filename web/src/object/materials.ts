@@ -13,6 +13,7 @@ export const COLOURS = {
   marker: '--marker',
   ground: '--mat',
   asDrawn: '--as-drawn',
+  section: '--section',
   inside1: '--inside-1',
   inside2: '--inside-2',
   inside3: '--inside-3',

@@ -253,7 +253,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     [shownAt, model, startsAt],
   );
   const letGo = useCallback(() => setChosen(null), []);
-  useWalkKeys(isShape || state === 'old' ? null : goOn, letGo);
+  useWalkKeys(isShape || shownAt === null ? null : goOn, letGo);
   const slider = useMemo(
     (): Slider => ({
       onStitch: (stitch) => setChosen({ stitch }),

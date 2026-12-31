@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 /**
  * Arrow keys and Escape, wherever the focus is and they mean nothing else. Null while there is
- * nowhere to go.
+ * nothing to go on from.
  */
 export function useWalkKeys(walk: ((key: string) => void) | null, letGo: () => void) {
   useEffect(() => {

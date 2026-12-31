@@ -38,8 +38,9 @@ export function StitchSteps(props: StitchStepsProps) {
   /** In the number too, arrow keys go along the object unless something is being typed. */
   const press = (event: KeyboardEvent<HTMLElement>) => {
     const { target } = event;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const isNumber = target instanceof HTMLInputElement && !('typing' in target.dataset);
-    if (!isNumber || chosen === null || event.shiftKey || !event.key.startsWith('Arrow')) return;
+    if (!isNumber || chosen === null || !event.key.startsWith('Arrow')) return;
     event.preventDefault();
     event.stopPropagation();
     onWalk(event.key);

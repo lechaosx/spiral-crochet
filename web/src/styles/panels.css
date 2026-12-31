@@ -456,6 +456,10 @@ h2 {
   white-space: nowrap;
 }
 
+.pattern > .actions svg {
+  width: 16px;
+}
+
 /* As wide with either of its labels */
 .either {
   display: inline-grid;
@@ -692,7 +696,9 @@ h2 {
     min-height: 60px;
     border-block: 1px solid var(--rule);
   }
+}
 
+@media (width < 760px), (height < 480px) {
   /* The lines get the height, and what can be done stands beside the choice above them. */
   .pattern {
     display: grid;
@@ -706,6 +712,7 @@ h2 {
 
   .pattern-head {
     padding-block: 0;
+    padding-right: 0;
   }
 
   .pattern-head h2 {
@@ -715,7 +722,7 @@ h2 {
 
   .pattern > .actions {
     grid-area: 1 / 2;
-    padding: 2px 10px;
+    padding: 2px 10px 2px 4px;
     border: 0;
   }
 
@@ -723,6 +730,26 @@ h2 {
     width: var(--control);
     gap: 0;
     font-size: 0;
+  }
+
+  .pattern > .actions svg {
+    display: block;
+    width: 20px;
+  }
+}
+
+/* A low window has no lines to spare for what the columns are called. */
+@media (height < 480px) {
+  .columns {
+    display: none;
+  }
+
+  .pattern-head {
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .pattern > .actions {
+    border-bottom: 1px solid var(--rule);
   }
 }
 

@@ -261,8 +261,7 @@ export function createScene(
     lines.net.visible = isDifference;
     lines.netBehind.visible = isDifference;
     lines.cutDrawn.visible = isDifference && next.cut !== null;
-    // The drawn line is white, and lies on it.
-    lines.cutFabric.material.color = isDifference ? colours.spiral : colours.fabric;
+    lines.cutFabric.material.color = isDifference ? colours.section : colours.fabric;
     uniforms.isDifference.value = isDifference;
     uniforms.isOld.value = next.isOld;
     const { firstParent, parents, count: all } = model.stitches;

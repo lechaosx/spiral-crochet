@@ -705,15 +705,26 @@ button.stretch-of.chosen {
   }
 }
 
+/* The choice above the lines and what can be done with them stand in one row. */
+@media (width >= 820px) and (height < 480px) {
+  .editor[data-stage="stitches"] {
+    grid-template-columns: 292px minmax(0, 1fr) 244px;
+  }
+
+  .editor[data-stage="stitches"] .bottom {
+    grid-template-columns: 292px minmax(0, 1fr);
+  }
+}
+
 /* Beside the object there is only room for one of the two. */
-@media (560px <= width < 760px) and (height < 480px) {
+@media (560px <= width < 820px) and (height < 480px) {
   .editor[data-stage="stitches"] {
     grid-template:
       "top top" 44px
       "middle switch" auto
       "middle right" minmax(0, 1fr)
       "bottom bottom" 52px
-      / minmax(0, 1fr) 264px;
+      / minmax(0, 1fr) clamp(264px, 100vw - 300px, 360px);
   }
 
   [data-stage="stitches"] .left {
@@ -737,8 +748,18 @@ button.stretch-of.chosen {
   }
 }
 
-/* Where little fits below each other, what moves a cut takes three rows. */
-@media (width < 560px), (width < 760px) and (height >= 480px), (height < 480px) {
+/* Where little fits below each other, what moves a cut takes few rows. */
+@media (width < 760px), (height < 480px) {
+  [data-stage="stitches"] .right {
+    overflow-y: auto;
+    container-type: inline-size;
+  }
+
+  [data-stage="stitches"] .right > .panel {
+    /* The number of the stitch is seen, whatever else has to scroll. */
+    min-height: 54px;
+  }
+
   .right > .cut-controls {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px 8px;
@@ -774,6 +795,17 @@ button.stretch-of.chosen {
   .cut-controls > .cut-sizes > div {
     gap: 5px;
     line-height: 20px;
+  }
+
+  @container (width >= 356px) {
+    .right > .cut-controls {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+
+    .cut-controls > .cut-sizes {
+      display: block;
+      grid-area: 1 / 3;
+    }
   }
 }
 
@@ -908,7 +940,8 @@ button.stretch-of.chosen {
   }
 
   .editor[data-stage="stitches"] {
-    grid-template-rows: 48px minmax(210px, 38dvh) 108px auto auto minmax(0, 1fr);
+    /* It gives up height before the panel is too low for a stitch and a cut. */
+    grid-template-rows: 48px clamp(170px, 100dvh - 372px, 38dvh) 108px auto auto minmax(0, 1fr);
   }
 
   .bottom {
