@@ -61,7 +61,7 @@ describe('a file from before', () => {
     if (!read.ok) throw new Error(read.reason);
     return read.content;
   };
-  const linesOf = (one: typeof content) => workOut(one).pattern?.lines;
+  const linesOf = (one: typeof content) => workOut(one).pattern?.sections.map(({ lines }) => lines);
 
   it.each([
     ['the stitch had a name', old(1, 'hdc')],

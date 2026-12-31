@@ -41,6 +41,10 @@ export function parseNumber(text: string): number | null {
   return match === null ? null : Number(match[1].replace(',', '.'));
 }
 
+/** Reads a whole number, also with its thousands set apart. Null if it is none. */
+export const parseCount = (text: string): number | null =>
+  /^\s*(\d+|\d{1,3}([,.\s]\d{3})+)\s*$/.test(text) ? Number(text.replace(/\D/g, '')) : null;
+
 /** Ways to say how large a row is. The design keeps its circumference. */
 export type Measure = 'across' | 'around';
 

@@ -140,7 +140,7 @@ test('a stitch tapped on the object is found in the pattern and back', async ({ 
   await goTo(page, 'Stitches');
   await objectShown(page);
   await page.getByRole('application').tap();
-  await expect(page.locator('.facts')).toBeVisible();
+  await expect(page.getByText('Worked into')).toBeVisible();
   await page.getByRole('radio', { name: 'Pattern' }).check();
   await expect(page.locator('.lines').getByRole('option', { selected: true })).toBeInViewport();
   await expect(page.getByRole('application')).toBeInViewport();
@@ -204,6 +204,140 @@ test('numbers can be read and typed at every size of a touch screen', async ({ p
     const right = (box: typeof bar) => (box === null ? Number.NaN : box.x + box.width);
     expect(right(done), `Done at ${width} × ${height}`).toBeLessThanOrEqual(right(bar));
   }
+});
+
+test('the number of a stitch can be read and typed at every size of a touch screen', async ({
+  page,
+}) => {
+  await startWith(page, 'Mushroom hat');
+  await goTo(page, 'Stitches');
+  await settled(page);
+  await type(page, 'Stitch', '3236');
+  await page.getByRole('button', { name: 'Up to here' }).tap();
+  await page.getByRole('button', { name: 'Cut open' }).tap();
+  for (const [width, height] of TOUCHED) {
+    await page.setViewportSize({ width, height });
+    const at = `at ${width} × ${height}`;
+    const { room, needed } = await field(page, 'Stitch').evaluate((one: HTMLInputElement) => ({
+      room: one.clientWidth,
+      needed: one.scrollWidth,
+    }));
+    expect(room, at).toBeGreaterThan(44);
+    expect(needed, at).toBeLessThanOrEqual(room);
+    for (const name of ['Previous stitch', 'Next stitch', 'Up to here', 'Spiral', 'Cut open']) {
+      const button = page.getByRole('button', { name, exact: true });
+      await expect(button, `${name} ${at}`).toBeInViewport({ ratio: 1 });
+      expect(await button.evaluate(isWhole), `${name} ${at}`).toBe(true);
+    }
+    for (const name of ['Lengthwise', 'Across']) {
+      await expect(page.getByRole('radio', { name }), `${name} ${at}`).toBeInViewport();
+    }
+    const length = await page.evaluate(() => document.documentElement.scrollHeight);
+    expect(length, `the page ${at}`).toBeLessThanOrEqual(height);
+  }
+});
+
+/** Whether nothing cuts off or covers a control. */
+const isWhole = (control: Element) => {
+  const { left, right, top, bottom } = control.getBoundingClientRect();
+  return [left + 3, right - 3].every((x) =>
+    control.contains(document.elementFromPoint(x, (top + bottom) / 2)),
+  );
+};
+
+test('nothing in the bar at the top lies over anything else', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  for (const stage of ['Shape', 'Stitches'] as const) {
+    await goTo(page, stage);
+    for (const [width, height] of TOUCHED) {
+      await page.setViewportSize({ width, height });
+      const covered = await page
+        .locator('.top')
+        .locator('button, a')
+        .evaluateAll((all) =>
+          all
+            .filter((control) => control.checkVisibility())
+            .filter((control) => {
+              const { left, right, top, bottom } = control.getBoundingClientRect();
+              return [left + 3, right - 3].some(
+                (x) => !control.contains(document.elementFromPoint(x, (top + bottom) / 2)),
+              );
+            })
+            .map((control) => control.textContent || control.ariaLabel),
+        );
+      expect(covered, `${stage} at ${width} × ${height}`).toEqual([]);
+    }
+  }
+});
+
+test('a cut leaves what is said about the stitch where it is', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await goTo(page, 'Stitches');
+  await settled(page);
+  await type(page, 'Stitch', '1200');
+  const cut = page.getByRole('button', { name: 'Cut open' });
+  const heading = page.getByRole('heading', { name: 'Stitch 1,200' });
+  for (const [width, height] of TOUCHED) {
+    await page.setViewportSize({ width, height });
+    const at = `at ${width} × ${height}`;
+    const before = await heading.boundingBox();
+    await cut.tap();
+    expect(await heading.boundingBox(), at).toEqual(before);
+    await expect(heading, at).toBeInViewport({ ratio: 1 });
+    const { x, y } = before!;
+    const isSeen = await heading.evaluate(
+      (one, [left, top]) => one.contains(document.elementFromPoint(left, top)),
+      [x + 10, y + 12],
+    );
+    expect(isSeen, at).toBe(true);
+    await cut.tap();
+  }
+});
+
+test('what is chosen by touch is large enough for a finger', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await goTo(page, 'Stitches');
+  await settled(page);
+  await type(page, 'Stitch', '1200');
+  await page.getByRole('button', { name: 'Cut open' }).tap();
+  const heightOf = async (part: Locator) => (await part.boundingBox())?.height ?? 0;
+  const cut = page.getByRole('region', { name: 'Cut' });
+  expect(await heightOf(cut.getByRole('slider'))).toBeGreaterThanOrEqual(42);
+  expect(await heightOf(page.locator('.facts .link').first())).toBeGreaterThanOrEqual(42);
+  await page.getByRole('radio', { name: 'Pattern' }).check();
+  for (const one of await page.locator('.lines').getByRole('option').all()) {
+    expect(await heightOf(one)).toBeGreaterThanOrEqual(42);
+  }
+});
+
+test('the line is dragged by touch, and the pattern split by round', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await goTo(page, 'Stitches');
+  await objectShown(page);
+  const touch = await fingers(page);
+  const line = page.getByRole('slider', { name: 'Follow the spiral' });
+  const chosen = async () => Number(await line.getAttribute('aria-valuenow'));
+  const before = await boxOf(line);
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next stitch' }).tap();
+  await page.getByRole('button', { name: 'Up to here' }).tap();
+  expect(await chosen()).toBe(3);
+  expect(await boxOf(line)).toEqual(before);
+
+  const { x, y, width, height } = before;
+  const at = (share: number) => ({ x: x + share * width, y: y + height / 2 });
+  await touch('touchStart', [at(0.2)]);
+  for (const share of [0.3, 0.45, 0.6]) await touch('touchMove', [at(share)]);
+  await touch('touchEnd', []);
+  const total = Number(await line.getAttribute('aria-valuemax'));
+  await expect.poll(chosen).toBeCloseTo(0.6 * total, -1);
+
+  const stitch = await chosen();
+  await page.getByRole('radio', { name: 'Pattern' }).check();
+  const selected = page.locator('.lines').getByRole('option', { selected: true });
+  await expect(selected).toBeInViewport();
+  await page.getByRole('checkbox', { name: 'Split by round' }).check();
+  await expect(selected).toBeInViewport();
+  expect(await chosen()).toBe(stitch);
 });
 
 test('handles are held where they are seen, and so are the points beside them', async ({

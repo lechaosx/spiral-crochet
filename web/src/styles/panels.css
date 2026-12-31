@@ -322,75 +322,51 @@ h2 {
   }
 }
 
-/* Stitches */
+/* The chosen stitch */
 
-.stitch-bar {
-  display: grid;
-  gap: 10px;
+.panel .heading .icon {
+  margin: -4px 0 -4px auto;
 }
 
-.stitch-bar[inert] {
-  opacity: 0.5;
+.panel .heading small {
+  font-size: 14.5px;
 }
 
-.stitch-slider {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink-soft);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
+.step-now {
+  padding: 10px 12px;
+  border-radius: 3px;
+  background: var(--well);
 }
 
-.stitch-slider input {
-  accent-color: var(--marker);
-  flex: 1;
-  min-width: 0;
-}
-
-.stitch-steps {
-  display: flex;
-  gap: 4px;
-}
-
-.stitch-steps .field {
-  flex: 1;
-}
-
-.stitch-steps .number input[type="text"] {
-  width: 100%;
-  padding: 0 6px;
-  text-align: center;
-}
-
-.stitch-steps .number > :is(span, .stepper) {
-  display: none;
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-content: start;
-  gap: 10px 12px;
-}
-
-.facts dt {
-  color: var(--ink-soft);
-  font-size: 12.5px;
-}
-
-.facts dd {
-  font-variant-numeric: tabular-nums;
-}
-
-.facts small {
+.step-now strong {
   display: block;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 24px;
 }
 
-/* It has the height of what is said about a stitch. */
-.stitch-bar > .hint,
-.chosen .facts {
-  min-height: 118px;
+.step-now p {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* One line for every fact, so that they stay where they are from stitch to stitch */
+.facts > div,
+.cut-sizes > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+:is(.facts, .cut-sizes) dt {
+  color: var(--ink-soft);
+}
+
+:is(.facts, .cut-sizes) dd {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
 }
 
 /* It has the height that it takes to say why it cannot be. */
@@ -398,90 +374,18 @@ h2 {
   min-height: 40px;
 }
 
-.stitch-bar .chosen {
-  position: relative;
-}
-
-.stitch-bar .chosen > .icon {
-  position: absolute;
-  top: -4px;
-  right: 0;
-  border-color: transparent;
-}
-
-.object-notes,
 .cut-controls {
-  display: grid;
-  gap: 10px;
-  padding-top: 14px;
-  border-top: 1px solid var(--rule);
-}
-
-.object-notes h3 {
-  margin: 0;
-}
-
-.cut-controls input {
-  width: 100%;
-}
-
-.cut-sizes div {
-  display: flex;
-  justify-content: space-between;
-}
-
-.cut-sizes dt {
-  color: var(--ink-soft);
-}
-
-.cut-sizes dd {
-  font-weight: 550;
-}
-
-.difference-legend {
+  flex: none;
   display: grid;
   gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--rule-strong);
 }
 
-/* Seven bands under the names of the sides, and over the bounds between them */
-.scale {
-  display: grid;
-  grid-template-columns: 3.6rem repeat(14, minmax(0, 1fr));
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.scale > span:first-child {
-  grid-column: 2 / span 5;
-}
-
-.scale > span:nth-child(2) {
-  grid-column: 7 / span 4;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.scale > span:nth-child(3) {
-  grid-column: 11 / span 5;
-  text-align: right;
-}
-
-.scale i {
-  grid-column: span 2;
-  min-height: 18px;
-}
-
-.scale i:first-of-type {
-  grid-column: 2 / span 2;
-}
-
-.scale .unit {
-  grid-column: 1 / span 2;
-}
-
-.scale .bound {
-  grid-column: span 2;
-  text-align: center;
+.cut-controls input[type="range"] {
+  width: 100%;
+  height: 24px;
+  margin: 0;
 }
 
 .as-drawn {
@@ -506,61 +410,127 @@ h2 {
   background: var(--outside-3);
 }
 
-/* Pattern */
+/* Pattern: what it is and what can be done with it stay, and the lines scroll between them. */
+
+.pattern {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 
 .pattern-head {
-  display: grid;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
-  padding: 16px;
+  padding: 8px 16px 2px;
+}
+
+.columns {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 16px 4px;
   border-bottom: 1px solid var(--rule);
-}
-
-.pattern-head > p {
   color: var(--ink-soft);
+  font-size: 12.5px;
 }
 
-.pattern-head > .error,
-.pattern-head > .outdated {
-  color: var(--bad);
+.pattern > .actions {
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--rule);
 }
 
-.pattern-head .actions button {
-  padding-inline: 9px;
+.lines > button {
+  width: calc(100% - 32px);
+  margin: 8px 16px;
 }
 
-.pattern-head .check {
-  align-items: flex-start;
+.pattern > .actions button {
+  flex: 1 1 auto;
+  gap: 5px;
+  padding-inline: 4px;
+  font-size: 13.5px;
+  white-space: nowrap;
 }
 
-.pattern-head .check small {
-  display: block;
+/* As wide with either of its labels */
+.either {
+  display: inline-grid;
 }
 
-.pattern dl {
-  display: grid;
-  gap: 4px;
-  font-size: 13px;
+.either > span {
+  grid-area: 1 / 1;
 }
 
-.pattern dl > div {
-  display: grid;
-  grid-template-columns: 44px 1fr;
+.either > [aria-hidden] {
+  visibility: hidden;
 }
 
-.pattern dt {
-  font-weight: 650;
+.pattern > .error {
+  padding: 0 16px 10px;
 }
 
 .lines {
-  padding: 8px 0;
+  /* Holds what is only read out, which would make the page longer than the window. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
   font-size: 15.5px;
   font-variant-numeric: tabular-nums;
 }
 
-/* Long patterns are mostly out of sight. */
-.lines [role="listbox"] > * {
-  content-visibility: auto;
-  contain-intrinsic-height: auto 22px;
+.lines > p {
+  padding: 8px 16px 0;
+  font-size: 13px;
+}
+
+.lines > .outdated {
+  color: var(--bad);
+}
+
+.lines > details {
+  padding: 0 16px;
+  font-size: 13px;
+}
+
+.lines details > :is(p, dl) {
+  padding-bottom: 8px;
+}
+
+.lines dl {
+  display: grid;
+  gap: 4px;
+}
+
+.lines dl > div {
+  display: grid;
+  grid-template-columns: 50px 1fr;
+}
+
+.lines dt {
+  font-weight: 650;
+}
+
+.lines [role="group"] {
+  padding-bottom: 10px;
+}
+
+/* The part stays in view as long as its lines are. */
+.part-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 16px;
+  background: var(--panel);
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.25;
 }
 
 .lines.old {
@@ -568,19 +538,37 @@ h2 {
 }
 
 .lines .instruction {
-  /* Shows some of what comes before and after */
-  scroll-margin-block: 80px;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 2px 16px;
+  /* Holds the count, which stands on the last row where there is room and below it if not. */
+  display: flow-root;
+  padding: 3px 16px;
   line-height: 22px;
   cursor: pointer;
 }
 
-.lines .instruction small {
-  line-height: 1;
+.lines .around {
+  float: right;
+  margin-left: 10px;
+  color: var(--ink-soft);
+}
+
+.lines .instruction > small {
+  display: block;
+  clear: both;
+  text-align: right;
+}
+
+.lines.by-round .instruction {
+  padding-left: 56px;
+}
+
+.lines .round {
+  display: inline-block;
+  width: 40px;
+  margin-left: -40px;
+  color: var(--ink-soft);
+  /* Two rounds of a long pattern fit beside each other. */
+  font-family: var(--font-narrow);
+  white-space: nowrap;
 }
 
 .lines.old .instruction {
@@ -592,26 +580,39 @@ h2 {
 }
 
 .lines .instruction[aria-selected="true"] {
+  --ink-soft: var(--ink);
   background: var(--pick);
   box-shadow: inset 4px 0 var(--marker);
 }
 
-.lines .instruction[aria-selected="true"] small {
-  color: var(--ink);
-}
-
 .lines .step {
-  font-weight: 650;
+  font-weight: 550;
 }
 
-.rounds [role="group"] {
-  padding-bottom: 10px;
+.lines .phrase[aria-current] {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--marker) 30%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--marker) 30%, transparent);
 }
 
-.round-name {
-  padding: 0 16px;
-  font-size: 12.5px;
-  color: var(--ink-soft);
+@media (pointer: coarse) {
+  .lines .instruction {
+    padding-block: 11px;
+  }
+
+  .cut-controls input[type="range"] {
+    height: var(--control);
+  }
+
+  .keys {
+    display: none;
+  }
+}
+
+@media (560px <= width < 1340px) {
+  .pattern > .actions svg {
+    display: none;
+  }
 }
 
 .empty {
@@ -692,9 +693,36 @@ h2 {
     border-block: 1px solid var(--rule);
   }
 
+  /* The lines get the height, and what can be done stands beside the choice above them. */
   .pattern {
+    display: grid;
+    grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
     height: 100%;
-    overflow-y: auto;
+  }
+
+  .pattern > :is(.columns, .lines, .error) {
+    grid-column: 1 / -1;
+  }
+
+  .pattern-head {
+    padding-block: 0;
+  }
+
+  .pattern-head h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .pattern > .actions {
+    grid-area: 1 / 2;
+    padding: 2px 10px;
+    border: 0;
+  }
+
+  .pattern > .actions button {
+    width: var(--control);
+    gap: 0;
+    font-size: 0;
   }
 }
 

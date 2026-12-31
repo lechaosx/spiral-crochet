@@ -2,9 +2,10 @@ import { Eye } from 'lucide-react';
 import { useId } from 'react';
 import type { Selection } from '../editor/selection.ts';
 import type { StartsAt } from '../shape/view.ts';
+import { Choice } from '../ui/fields.tsx';
 import { formatLength, type Unit } from '../units.ts';
 import type { Cut, Plane } from './cut.ts';
-import type { ObjectModel } from './model.ts';
+import { type ObjectModel, tileOf } from './model.ts';
 
 /** Where the object is cut open: at a height, in mm from the start, or in a direction, in degrees. */
 export type CutPlace =
@@ -43,7 +44,9 @@ export function startingCut(
   if (kind === 'along') return { kind, turned: 0 };
   const heights = heightsOf(model, startsAt);
   const point = selection === null ? undefined : model.drawn.points[selection.index];
-  const chosen = stitch !== null ? model.spiral[6 * stitch + 4] : point?.[1];
+  // Above the stitch, because what is above a cut is taken away.
+  const chosen =
+    stitch !== null ? Math.max(...tileOf(model, stitch).map(({ y }) => y)) : point?.[1];
   const height =
     chosen === undefined ? (heights.least + heights.most) / 2 : chosen * upFrom(startsAt);
   return { kind, height: clamp(height, heights) };
@@ -57,11 +60,12 @@ interface CutControlsProps {
   readonly startsAt: StartsAt;
   readonly unit: Unit;
   readonly onChange: (cut: CutPlace) => void;
+  readonly onKind: (kind: CutPlace['kind']) => void;
   readonly onFace: () => void;
 }
 
 export function CutControls(props: CutControlsProps) {
-  const { cut, plane, edges, model, startsAt, unit, onChange, onFace } = props;
+  const { cut, plane, edges, model, startsAt, unit, onChange, onKind, onFace } = props;
   const id = useId();
   const heights = heightsOf(model, startsAt);
   const sizeOf = (pairs: Float32Array) =>
@@ -72,11 +76,21 @@ export function CutControls(props: CutControlsProps) {
           .join(' × ');
   return (
     <section className="cut-controls" aria-label="Cut">
+      <Choice
+        label="Cut open"
+        isLabelHidden
+        value={cut.kind}
+        options={[
+          { value: 'along', label: 'Lengthwise' },
+          { value: 'across', label: 'Across' },
+        ]}
+        onChange={onKind}
+      />
       <div className="field">
         <label htmlFor={id}>
           {cut.kind === 'across'
-            ? `Cut ${formatLength(clamp(cut.height, heights), unit)} from the start`
-            : `Cut turned by ${cut.turned}°`}
+            ? `${formatLength(clamp(cut.height, heights), unit)} from the start`
+            : `Turned by ${cut.turned}°`}
         </label>
         <input
           id={id}
@@ -106,7 +120,7 @@ export function CutControls(props: CutControlsProps) {
             <dd>{sizeOf(edges.drawn)}</dd>
           </div>
           <div>
-            <dt>Stitches</dt>
+            <dt>Stitched</dt>
             <dd>{sizeOf(edges.fabric)}</dd>
           </div>
         </dl>

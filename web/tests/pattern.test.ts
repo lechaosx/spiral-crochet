@@ -1,7 +1,8 @@
-import { type Design, generate, OPERATIONS, roundMarkers } from '@spiral-crochet/core';
+import { type Design, generate, partNames, roundsOf } from '@spiral-crochet/core';
 import { describe, expect, it } from 'vitest';
-import { type RoundGroup, workOut } from '../src/pattern/summary.ts';
-import { patternSheet } from '../src/pattern/text.ts';
+import { partOfStitch } from '../src/object/parts.ts';
+import { type Line, workOut } from '../src/pattern/summary.ts';
+import { patternSheet, unbroken } from '../src/pattern/text.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import { resizeNode, setOffset, spaceNodes } from '../src/shape/edits.ts';
 
@@ -14,43 +15,47 @@ function patternOf(design: Design) {
   return pattern;
 }
 
-/** Works a group of rounds from its lines alone: stitches used up and stitches made. */
-function work({ lines }: RoundGroup) {
-  let [used, made] = [0, 0];
-  for (const { instruction } of lines) {
-    if (instruction.kind === 'ring') made += instruction.count;
-    if (instruction.kind !== 'run') continue;
-    const operation = OPERATIONS.find(({ code }) => code === instruction.code)!;
-    used += instruction.count * operation.consumes;
-    made += instruction.count * operation.produces;
-  }
-  return { used, made };
-}
+describe.each(STARTING_SHAPES)('the lines of $id', ({ content: { design } }) => {
+  const { sections, byRound, stitches, object } = patternOf(design);
 
-describe.each(STARTING_SHAPES)('rounds of $id', ({ content: { design } }) => {
-  const { rounds, stitches } = patternOf(design);
-
-  it('state the stitches that their lines make', () => {
-    expect(rounds.reduce((sum, group) => sum + work(group).made, 0)).toBe(stitches);
-    for (const group of rounds) {
-      expect(work(group).made).toBe((group.to - group.from + 1) * group.stitches);
+  it('stand under the part that they are worked in', () => {
+    const names = partNames(design.shape);
+    expect(sections.map(({ name }) => name)).toEqual(names);
+    const nameAt = (stitch: number) => names[partOfStitch(object, stitch, names.length)];
+    for (const { name, lines } of sections) {
+      for (const { instruction, stitches: own } of lines) {
+        if (instruction.kind !== 'work') continue;
+        expect(nameAt(own.first)).toBe(name);
+        expect(nameAt(own.first + own.count - 1)).toBe(name);
+      }
+    }
+    // A round can go on into the next part.
+    for (const { name, lines } of byRound) {
+      for (const line of lines) if (line.rounds) expect(nameAt(line.stitches.first)).toBe(name);
     }
   });
 
-  it('cover every round once, and use up the round below', () => {
-    let expected = 1;
-    let below: number | null = null;
-    for (const group of rounds) {
-      expect(group.from).toBe(expected);
-      expected = group.to + 1;
-      // A decrease can reach over the marker by one stitch, and the last round ends early.
-      if (below !== null && group.from === group.to && group !== rounds.at(-1)) {
-        expect(Math.abs(work(group).used - below)).toBeLessThanOrEqual(1);
-      }
-      below = group.stitches;
-    }
+  it('split by round have every round once, with the stitches it makes', () => {
     const generation = generate(design);
-    expect(generation.ok && roundMarkers(generation.pattern).length).toBe(expected - 1);
+    if (!generation.ok) throw new Error('refused');
+    const made = roundsOf(generation.pattern).map((round) => round.stitches);
+    let next = 0;
+    let own: Line[] = [];
+    for (const line of byRound.flatMap(({ lines }) => lines)) {
+      if (line.rounds !== null) expect(line.rounds.from).toBe(next + 1);
+      own.push(line);
+      if (line.around === null) continue;
+      expect(['work', 'ring']).toContain(line.instruction.kind);
+      const { from, to } = own[0].rounds!;
+      const worked = own.filter(({ instruction: { kind } }) => kind === 'work' || kind === 'ring');
+      const count = worked.reduce((sum, one) => sum + one.stitches.count, 0);
+      expect(count).toBe((to - from + 1) * line.around);
+      for (let round = from; round <= to; round++) expect(made[round - 1]).toBe(line.around);
+      next = to;
+      own = [];
+    }
+    expect(next).toBe(made.length);
+    expect(made.reduce((sum, count) => sum + count, 0)).toBe(stitches);
   });
 });
 
@@ -59,15 +64,38 @@ it('tells the stitches around at each point of the hat', () => {
 });
 
 it('writes the pattern with and without rounds', () => {
-  const design = designOf('cone');
+  const design = designOf('mushroom-hat');
   const pattern = patternOf(design);
   const plain = patternSheet(design, pattern, { hasRounds: false, unit: 'cm' });
-  expect(plain).toMatch(/^Magic ring: \d HDC$/m);
-  expect(plain).not.toContain('Round');
-  const marked = patternSheet(design, pattern, { hasRounds: true, unit: 'cm' });
-  expect(marked).toMatch(/^\[Round 1: (\d) stitches\]\nMagic ring: \1 HDC$/m);
-  expect(marked).toMatch(/^\d+ HDC, INC, \d+ HDC/m);
-  expect(marked).toMatch(/^\[Round \d+, up to the end: \d+ stitches\]$/m);
+  expect(plain).toMatch(/^Antenna:\nMagic ring: 5 HDC\n33 HDC, INC {2}\(6\)$/m);
+  expect(plain).toMatch(/^\[.*INC\] × \d {2}\(\d+\)$/m);
+  expect(plain).toMatch(/^Crown:$/m);
+  expect(plain).not.toContain('Round 1');
+  const split = patternSheet(design, pattern, { hasRounds: true, unit: 'cm' });
+  expect(split).toMatch(/^Antenna:\nRound 1: Magic ring: 5 HDC {2}\(5\)$/m);
+  expect(split).toMatch(/^Rounds 2–7: \[5 HDC\] × 6 {2}\(5\)$/m);
+  expect(split).toMatch(/^Round 8: 3 HDC, INC, HDC {2}\(6\)$/m);
+  expect(split).toMatch(/HDC {2}\(\d+, not a full round\)\nFasten off$/m);
+});
+
+it('says of a decrease across the marker what it takes, where there is one', () => {
+  const across = 'takes the first stitch of that same round, the one with the marker';
+  const sheet = (id: string, hasRounds: boolean) =>
+    patternSheet(designOf(id), patternOf(designOf(id)), { hasRounds, unit: 'cm' });
+  expect(sheet('ball', true)).toContain(across);
+  expect(sheet('vase', true)).toContain(across);
+  expect(sheet('mushroom-hat', true)).not.toContain(across);
+  expect(sheet('ball', false)).not.toContain(across);
+});
+
+it('keeps counts with what they count where lines break', () => {
+  const words = (text: string) => unbroken(text).split(' ');
+  expect(words('Round 62: 4 HDC, INC, [16 HDC, INC, 2 DEC] × 2, 5 HDC  (73)')).toEqual([
+    'Round\u00a062:',
+    '4\u00a0HDC,\u00a0INC,',
+    '[16\u00a0HDC,\u00a0INC,\u00a02\u00a0DEC]\u00a0×\u00a02,',
+    '5\u00a0HDC\u00a0\u00a0(73)',
+  ]);
 });
 
 it('starts a tube with a chain and works its first round into that', () => {
@@ -77,15 +105,14 @@ it('starts a tube with a chain and works its first round into that', () => {
   for (const hasRounds of [true, false]) {
     const sheet = patternSheet(tube, pattern, { hasRounds, unit: 'cm' });
     expect(sheet).toMatch(
-      /^Chain (\d+) and join them into a ring without twisting\n\1 HDC, one in each chain$/m,
+      /Chain (\d+) and join them into a ring without twisting\n\1 HDC, one in each chain\b/m,
     );
     expect(sheet).toContain('After that, don’t join or turn.');
     expect(sheet).not.toContain('Magic ring');
   }
-  expect(pattern.rounds[0].lines.map(({ instruction }) => instruction.kind).slice(0, 2)).toEqual([
-    'chain',
-    'ring',
-  ]);
+  for (const [{ lines }] of [pattern.sections, pattern.byRound]) {
+    expect(lines.map(({ instruction }) => instruction.kind).slice(0, 2)).toEqual(['chain', 'ring']);
+  }
 });
 
 it('calls the stitch what the user calls it', () => {
@@ -96,7 +123,7 @@ it('calls the stitch what the user calls it', () => {
   for (const hasRounds of [true, false]) {
     const sheet = patternSheet(named, pattern, { hasRounds, unit: 'cm' });
     expect(sheet).toContain('MS = moss stitch');
-    expect(sheet).toMatch(/^Magic ring: \d MS$/m);
+    expect(sheet).toMatch(/Magic ring: \d MS\b/);
     expect(sheet).toMatch(/\d+ MS\b/);
     expect(sheet).not.toMatch(/HDC|PLAIN|double/);
   }

@@ -78,7 +78,8 @@ test('an object saved by the first version opens with the same pattern', async (
   });
   await page.reload();
   await settled(page);
-  expect(await patternLines(page)).toBe(pattern);
+  // Parts had no names then.
+  expect(await patternLines(page)).toBe(pattern?.replace('Side', 'Part 1'));
   await page.locator('.yarn').click();
   await expect(page.getByLabel('Short name in the pattern')).toHaveValue('HDC');
 });
@@ -186,13 +187,13 @@ test('the pattern can be copied, saved as text and printed', async ({ page, cont
   expect(copied).toContain('Magic ring:');
   expect(copied).not.toContain('Round 1');
 
-  await page.getByLabel('Show where rounds begin').check();
+  await page.getByLabel('Split by round').check();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save as text' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('cone-pattern.txt');
   const saved = await readFile(await file.path(), 'utf8');
-  expect(saved).toContain('[Round 1: ');
+  expect(saved).toContain('\nRound 1: ');
 
   await page.evaluate(() => {
     window.print = () => window.dispatchEvent(new Event('beforeprint'));

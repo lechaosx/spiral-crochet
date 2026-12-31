@@ -1,3 +1,4 @@
+import { TILES } from '@spiral-crochet/core';
 import { type Color, DoubleSide, ShaderMaterial, Vector2, Vector4 } from 'three';
 import { CORNERS } from './model.ts';
 
@@ -7,8 +8,6 @@ export const COLOURS = {
   shade: '--fabric-shade',
   increase: '--increase',
   decrease: '--decrease',
-  drawn: '--drawn',
-  drawnShade: '--drawn-shade',
   drawnLine: '--drawn-line',
   spiral: '--spiral',
   marker: '--marker',
@@ -24,100 +23,80 @@ export const COLOURS = {
 
 export type Colours = Readonly<Record<keyof typeof COLOURS, Color>>;
 
-/** Lit from over the shoulder, so that whatever is turned towards the viewer is bright. */
-const LIGHT = /* glsl */ `
-  float lightOn(vec3 normal) {
-    float key = max(0.0, dot(normal, normalize(vec3(-0.45, 0.7, 0.75))));
-    float fill = max(0.0, dot(normal, normalize(vec3(0.7, -0.1, 0.6))));
-    return clamp(0.12 + 0.82 * key + 0.22 * fill, 0.0, 1.0);
-  }
-`;
-
-/** Keeps the side of the cut that its direction points away from. */
-const CUT = /* glsl */ `
-  uniform vec4 cut;
-  bool isCutAway(vec3 place) {
-    return dot(place, cut.xyz) > cut.w;
-  }
-`;
+/** What the tiles that are worked already and those that are still to come have in common. */
+export const tileUniforms = (colours: Colours) => ({
+  ...Object.fromEntries(Object.entries(colours).map(([name, value]) => [name, { value }])),
+  /** Takes away the side that its direction points to. */
+  cut: { value: new Vector4(0, 0, 0, 1) },
+  isDifference: { value: false },
+  isOld: { value: false },
+  /** Index of the chosen stitch, or -1. */
+  chosen: { value: -1 },
+  /** The stitches of the same instruction, from the first to before the last number. */
+  stretch: { value: new Vector2(-1, -1) },
+  /** The stitches that the chosen one is worked into. */
+  below: { value: new Vector2(-1, -1) },
+  /** The last stitch that is worked. */
+  worked: { value: 0 },
+});
 
 /**
- * Draws every stitch on its patch of fabric: a leg from each of the stitches it is worked into, and
- * the loops on top that the next row goes into. The relief is only light and shadow on flat patches,
- * so that a large object stays quick to draw.
+ * Draws the tiles of the net flat in their colours, with lines where they meet. Those along the work
+ * are stronger than those from one row to the next.
  */
-export function fabricMaterial(colours: Colours): ShaderMaterial {
-  return new ShaderMaterial({
+export const tileMaterial = (uniforms: ReturnType<typeof tileUniforms>, isToCome: boolean) =>
+  new ShaderMaterial({
     side: DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
-    uniforms: {
-      ...uniformsOf(colours),
-      cut: { value: new Vector4(0, 0, 0, 1) },
-      isDifference: { value: false },
-      isOld: { value: false },
-      /** Index of the chosen stitch, or -1. */
-      chosen: { value: -1 },
-      /** The stitches of the same instruction, from the first to before the last number. */
-      stretch: { value: new Vector2(-1, -1) },
-      /** The stitches that the chosen one is worked into. */
-      below: { value: new Vector2(-1, -1) },
-    },
+    transparent: isToCome,
+    depthWrite: !isToCome,
+    uniforms,
     vertexShader: /* glsl */ `
       attribute vec4 looks;
       flat varying vec4 vLooks;
-      flat varying float vIndex;
-      varying vec2 vPlace;
+      varying vec4 vSides;
       varying vec3 vNormal;
-      varying vec3 vView;
       varying vec3 vWorld;
       void main() {
         int corner = gl_VertexID % ${CORNERS};
-        vIndex = float(gl_VertexID / ${CORNERS});
-        vPlace = vec2(float(corner % 3) * 0.5, corner < 3 ? 0.0 : 1.0);
+        // How far it is from each side of the tile. Every side leads to the next corner.
+        vSides = vec4(1.0);
+        vSides[corner] = 0.0;
+        vSides[(corner + 3) % 4] = 0.0;
+        if (looks.w == 3.0) {
+          // The third side leads back to the first corner.
+          vSides.w = corner == 1 ? 1.0 : 0.0;
+          vSides.z = 1.0;
+        }
         vLooks = looks;
         vNormal = normalMatrix * normal;
         vWorld = position;
-        vec4 view = modelViewMatrix * vec4(position, 1.0);
-        vView = view.xyz;
-        gl_Position = projectionMatrix * view;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
-      ${Object.keys(colours)
+      ${Object.keys(COLOURS)
         .map((name) => `uniform vec3 ${name};`)
         .join('\n')}
+      uniform vec4 cut;
       uniform bool isDifference;
       uniform bool isOld;
       uniform float chosen;
       uniform vec2 stretch;
       uniform vec2 below;
+      uniform float worked;
       flat varying vec4 vLooks;
-      flat varying float vIndex;
-      varying vec2 vPlace;
+      varying vec4 vSides;
       varying vec3 vNormal;
-      varying vec3 vView;
       varying vec3 vWorld;
-      ${CUT}
-      ${LIGHT}
 
-      float ridge(float away, float halfWidth) {
-        float t = away / halfWidth;
-        return sqrt(max(0.0, 1.0 - t * t));
-      }
-
-      /** Height of the yarn over the gaps between stitches, from 0 to 1. */
-      float reliefAt(vec2 at) {
-        float rise = smoothstep(0.0, 0.8, at.y);
-        float first = abs(at.x - mix(vLooks.x, 0.5, rise));
-        float last = abs(at.x - mix(vLooks.y, 0.5, rise));
-        // Yarn is wound around the legs.
-        float twist = 0.09 * sin(34.0 * at.y + 9.0 * at.x);
-        float legs = ridge(min(first, last), 0.37) * (0.82 + twist);
-        float beside = abs(at.x - 0.5);
-        float loops = ridge(abs(at.y - 0.84), 0.17) * (1.0 - 0.45 * smoothstep(0.36, 0.5, beside));
-        return max(legs, loops);
+      /** Lit from over the shoulder, so that whatever is turned towards the viewer is bright. */
+      float lightOn(vec3 normal) {
+        float key = max(0.0, dot(normal, normalize(vec3(-0.45, 0.7, 0.75))));
+        float fill = max(0.0, dot(normal, normalize(vec3(0.7, -0.1, 0.6))));
+        return clamp(0.12 + 0.82 * key + 0.22 * fill, 0.0, 1.0);
       }
 
       vec3 differenceColour(float off) {
@@ -128,93 +107,73 @@ export function fabricMaterial(colours: Colours): ShaderMaterial {
       }
 
       void main() {
-        bool isChosen = vIndex == chosen;
-        if (isCutAway(vWorld) && !isChosen) discard;
-        bool isStitch = vLooks.z < 2.5;
+        float stitch = vLooks.x;
+        bool isChosen = stitch == chosen;
+        if (dot(vWorld, cut.xyz) > cut.w) discard;
+        if (stitch ${isToCome ? '<=' : '>'} worked) discard;
+
+        bool isIncrease = vLooks.y == ${TILES.increase}.0;
+        bool isDecrease = vLooks.y == ${TILES.decrease}.0;
+        vec3 colour = isDifference
+          ? differenceColour(vLooks.z)
+          : isIncrease ? increase : isDecrease ? decrease : fabric;
+        bool isPlain = isDifference || !(isIncrease || isDecrease);
+        if (stitch >= stretch.x && stitch < stretch.y) colour = mix(colour, marker, 0.4);
+        if (isChosen) colour = marker;
 
         vec3 normal = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
-        vec2 acrossX = dFdx(vPlace);
-        vec2 acrossY = dFdy(vPlace);
-        // Relief that is finer than the screen would only flicker.
-        vec2 grain = abs(acrossX) + abs(acrossY);
-        float detail = isStitch ? 1.0 - smoothstep(0.16, 0.5, max(grain.x, grain.y)) : 0.0;
-        float relief = reliefAt(vPlace);
-        if (detail > 0.0) {
-          vec2 slope = vec2(reliefAt(vPlace + acrossX), reliefAt(vPlace + acrossY)) - relief;
-          vec3 alongX = dFdx(vView);
-          vec3 alongY = dFdy(vView);
-          vec3 a = cross(alongY, normal);
-          vec3 b = cross(normal, alongX);
-          float area = dot(alongX, a);
-          vec3 tilt = sign(area) * (slope.x * a + slope.y * b) * 1.7;
-          normal = normalize(mix(normal, normalize(abs(area) * normal - tilt), detail));
-        }
+        float light = mix(0.35, 1.0, lightOn(normal));
+        if (!gl_FrontFacing) light *= 0.66;
+        colour = mix(isPlain && !isChosen ? shade : colour * 0.4, colour, light);
 
-        vec3 yarn = vLooks.z == 1.0 ? increase : vLooks.z == 2.0 ? decrease : fabric;
-        vec3 deep = mix(shade, yarn * 0.55, vLooks.z == 1.0 || vLooks.z == 2.0 ? 0.8 : 0.0);
-        if (isDifference) {
-          yarn = differenceColour(vLooks.w);
-          deep = yarn * 0.62;
-        }
-        if (vIndex >= stretch.x && vIndex < stretch.y) yarn = mix(yarn, marker, 0.42);
-        if (vIndex >= below.x && vIndex < below.y) yarn = mix(yarn, vec3(1.0), 0.6);
-        if (isChosen) {
-          yarn = marker;
-          deep = marker * 0.6;
-        }
-        float light = lightOn(normal) * mix(0.93, mix(0.45, 1.0, smoothstep(0.0, 0.55, relief)), detail);
-        if (!gl_FrontFacing) light *= 0.72;
-        vec3 colour = mix(deep, yarn, light);
+        vec4 perPixel = max(fwidth(vSides), 1e-5);
+        // Lines closer than a few pixels would only make the object dark.
+        float rowRoom = smoothstep(1.5, 12.0, 1.0 / max(perPixel.y, perPixel.w));
+        float columnRoom = smoothstep(2.5, 12.0, 1.0 / max(perPixel.x, perPixel.z));
+        float row = 0.85 * rowRoom;
+        float column = 0.5 * min(columnRoom, rowRoom);
+        vec4 strength = vec4(column, isDecrease ? column : row, column, isIncrease ? column : row);
+        bool isBelow = stitch >= below.x && stitch < below.y;
+        float halfWidth = isBelow ? 2.6 : 0.75;
+        vec4 lines = (isBelow ? vec4(1.0) : strength)
+          * (1.0 - smoothstep(halfWidth - 0.45, halfWidth + 0.45, vSides / perPixel));
+        float line = max(max(lines.x, lines.y), max(lines.z, lines.w));
+        colour = mix(colour, isBelow ? marker : spiral, line * (isBelow ? 1.0 : 0.75));
+
         if (isOld) {
           float grey = dot(colour, vec3(0.3, 0.59, 0.11));
           colour = mix(mix(colour, vec3(grey), 0.75), ground, 0.45);
         }
+        gl_FragColor = vec4(colour, ${isToCome ? '0.22' : '1.0'});
+      }
+    `,
+  });
+
+/**
+ * Triangles that lie at `position` and reach from there by `offset`, in the given number of mm. So
+ * they can keep their size on the screen.
+ */
+export const arrowMaterial = (colour: Color) =>
+  new ShaderMaterial({
+    side: DoubleSide,
+    clipping: true,
+    uniforms: { colour: { value: colour }, size: { value: 1 } },
+    vertexShader: /* glsl */ `
+      attribute vec3 offset;
+      uniform float size;
+      #include <clipping_planes_pars_vertex>
+      void main() {
+        vec4 mvPosition = modelViewMatrix * vec4(position + size * offset, 1.0);
+        #include <clipping_planes_vertex>
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 colour;
+      #include <clipping_planes_pars_fragment>
+      void main() {
+        #include <clipping_planes_fragment>
         gl_FragColor = vec4(colour, 1.0);
       }
     `,
   });
-}
-
-/** The drawn shape: smooth, because there are no stitches in it. */
-export function drawnMaterial(colours: Colours): ShaderMaterial {
-  return new ShaderMaterial({
-    side: DoubleSide,
-    polygonOffset: true,
-    polygonOffsetFactor: 1,
-    polygonOffsetUnits: 1,
-    uniforms: {
-      ...uniformsOf(colours),
-      cut: { value: new Vector4(0, 0, 0, 1) },
-      isOld: { value: false },
-    },
-    vertexShader: /* glsl */ `
-      varying vec3 vNormal;
-      varying vec3 vWorld;
-      void main() {
-        vNormal = normalMatrix * normal;
-        vWorld = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 drawn;
-      uniform vec3 drawnShade;
-      uniform vec3 ground;
-      uniform bool isOld;
-      varying vec3 vNormal;
-      varying vec3 vWorld;
-      ${CUT}
-      ${LIGHT}
-      void main() {
-        if (isCutAway(vWorld)) discard;
-        float light = lightOn(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0));
-        if (!gl_FrontFacing) light *= 0.72;
-        vec3 colour = mix(drawnShade, drawn, light);
-        gl_FragColor = vec4(isOld ? mix(colour, ground, 0.45) : colour, 1.0);
-      }
-    `,
-  });
-}
-
-const uniformsOf = (colours: Colours) =>
-  Object.fromEntries(Object.entries(colours).map(([name, value]) => [name, { value }]));

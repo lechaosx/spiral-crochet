@@ -1,5 +1,5 @@
 import { partNames } from '@spiral-crochet/core';
-import { ArrowLeft, Download, Ellipsis, Magnet, PencilRuler, Spline } from 'lucide-react';
+import { ArrowLeft, Download, Ellipsis, Magnet, PencilRuler } from 'lucide-react';
 import {
   Fragment,
   type ReactNode,
@@ -13,13 +13,14 @@ import {
 import { flushSync } from 'react-dom';
 import { addressOf } from '../address.ts';
 import { undo as back, commit, redo as forth, type History, startHistory } from '../history.ts';
-import { type CutPlace, planeOf, startingCut } from '../object/CutControls.tsx';
+import { CutControls, type CutPlace, planeOf, startingCut } from '../object/CutControls.tsx';
 import { cutThrough } from '../object/cut.ts';
 import { ObjectView } from '../object/ObjectView.tsx';
 import { partOfStitch, stitchesOfParts } from '../object/parts.ts';
 import { StitchPanel } from '../object/StitchPanel.tsx';
+import { StitchSteps } from '../object/StitchSteps.tsx';
 import type { ObjectScene, Picture } from '../object/scene.ts';
-import { type Chosen, chosenIn, lineOf } from '../pattern/chosen.ts';
+import { type Chosen, chosenIn, lineOf, walk } from '../pattern/chosen.ts';
 import type { Finding, PatternState } from '../pattern/summary.ts';
 import { patternSheet } from '../pattern/text.ts';
 import { useResult } from '../pattern/use-result.ts';
@@ -31,16 +32,17 @@ import type { Shape } from '../shape/nodes.ts';
 import type { SeenFrom } from '../shape/view.ts';
 import { KeepDetailsOpen } from '../ui/Details.tsx';
 import { downloadProject } from '../ui/download.ts';
-import { Choice, NameField, Select } from '../ui/fields.tsx';
+import { Choice, NameField } from '../ui/fields.tsx';
 import { HistoryButtons } from '../ui/HistoryButtons.tsx';
 import { leaveField } from '../ui/leave-field.ts';
 import { usePreferences } from '../ui/preferences.ts';
 import { ThemeButton } from '../ui/ThemeButton.tsx';
 import { useUndoKeys } from '../ui/use-undo-keys.ts';
+import { useWalkKeys } from '../ui/use-walk-keys.ts';
 import { Drawing } from './Drawing.tsx';
 import { type FindingEntry, Findings } from './Findings.tsx';
 import { FromAbove } from './FromAbove.tsx';
-import { Line } from './Line.tsx';
+import { Line, type Slider } from './Line.tsx';
 import { PartPanel, StartPanel } from './PartPanel.tsx';
 import { Parts } from './Parts.tsx';
 import { PatternPanel } from './PatternPanel.tsx';
@@ -95,6 +97,9 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const [picture, setPicture] = useState<Picture>('stitches');
   const [hasSpiral, setSpiral] = useState(false);
   const [cutPlace, setCutPlace] = useState<CutPlace | null>(null);
+  const [isUpTo, setUpTo] = useState(false);
+  /** The choice is being dragged along the line. */
+  const [isSliding, setSliding] = useState(false);
   /** Which of the two is in view where there is no room for both. */
   const [stitchTab, setStitchTab] = useState<'stitch' | 'pattern'>('stitch');
   const [hasExtras, setExtras] = useState(false);
@@ -190,12 +195,12 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const counted = result?.pattern === pattern ? pattern : null;
   const around = counted?.around.length === count + 1 ? counted.around : null;
   const lines = useMemo(
-    () => (hasRounds ? pattern?.rounds.flatMap((round) => round.lines) : pattern?.lines) ?? [],
+    () => (hasRounds ? pattern?.byRound : pattern?.sections)?.flatMap((one) => one.lines) ?? [],
     [pattern, hasRounds],
   );
   const shownStitch = useMemo(
-    () => chosen && pattern && chosenIn(pattern.lines, chosen),
-    [chosen, pattern],
+    () => (state === 'old' ? null : chosen && pattern && chosenIn(lines, chosen)),
+    [state, chosen, pattern, lines],
   );
 
   const cutPlane = useMemo(() => cutPlace && planeOf(cutPlace, startsAt), [cutPlace, startsAt]);
@@ -205,6 +210,12 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     [cutPlane, model],
   );
   const cutKind = cutPlace?.kind;
+  const cutOpen = (kind: CutPlace['kind']) => {
+    if (model === null) return;
+    setCutPlace(startingCut(kind, model, startsAt, shownStitch?.stitch ?? null, selection));
+    // Where there is no room for both, it is moved on the panel of the stitch.
+    setStitchTab('stitch');
+  };
   useEffect(() => {
     // It takes the front half away, which is open to view from the front alone.
     if (cutKind === 'along') view.current?.faceCut();
@@ -232,6 +243,26 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
         : { stitch: shownStitch.stitch, stretch: lines[lineOf(lines, shownStitch)].stitches },
     [isShape, shownStitch, lines],
   );
+  const shownAt = shownStitch?.stitch ?? null;
+  const goOn = useCallback(
+    (key: string) => {
+      if (shownAt === null || model === null) return;
+      const next = walk(model.stitches, shownAt, key, startsAt);
+      if (next !== null) setChosen({ stitch: next });
+    },
+    [shownAt, model, startsAt],
+  );
+  const letGo = useCallback(() => setChosen(null), []);
+  useWalkKeys(isShape || state === 'old' ? null : goOn, letGo);
+  const slider = useMemo(
+    (): Slider => ({
+      onStitch: (stitch) => setChosen({ stitch }),
+      onHold: setSliding,
+      onWalk: goOn,
+      onLetGo: letGo,
+    }),
+    [goOn, letGo],
+  );
   const tinted = useMemo(
     () =>
       isShape && model !== null && part !== null && part >= 0
@@ -241,7 +272,10 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   );
   const pick = (stitch: number | null) => {
     leaveField();
-    if (!isShape) return setChosen(stitch === null ? null : { stitch });
+    if (!isShape) {
+      if (state !== 'old') setChosen(stitch === null ? null : { stitch });
+      return;
+    }
     setTopic(
       stitch === null || model === null
         ? null
@@ -382,6 +416,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
             state={state}
             chosen={shownStitch}
             onChoose={setChosen}
+            onWalk={goOn}
             isShown={stitchTab === 'pattern'}
             sheet={sheet}
           />
@@ -441,32 +476,21 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
                 value={picture}
                 options={[
                   { value: 'stitches', label: 'Stitches' },
-                  { value: 'drawn', label: 'Drawn' },
-                  { value: 'both', label: 'Both' },
-                  { value: 'difference', label: 'Difference' },
+                  { value: 'difference', label: 'Off the shape' },
                 ]}
                 onChange={setPicture}
               />
               <button type="button" aria-pressed={hasSpiral} onClick={() => setSpiral(!hasSpiral)}>
-                <Spline aria-hidden="true" />
                 Spiral
               </button>
-              <Select
-                label="Cut open"
-                value={cutPlace?.kind ?? 'none'}
-                options={[
-                  ['none', 'Not cut'],
-                  ['across', 'Cut across'],
-                  ['along', 'Cut lengthwise'],
-                ]}
-                onChange={(kind) =>
-                  setCutPlace(
-                    kind === 'none' || model === null
-                      ? null
-                      : startingCut(kind, model, startsAt, shownStitch?.stitch ?? null, selection),
-                  )
-                }
-              />
+              <button
+                type="button"
+                aria-pressed={cutPlace !== null}
+                disabled={model === null}
+                onClick={() => (cutPlace === null ? cutOpen('along') : setCutPlace(null))}
+              >
+                Cut open
+              </button>
             </>
           )}
         </div>
@@ -479,10 +503,13 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
             hasSpiral={!isShape && hasSpiral}
             cut={isShape ? null : cut}
             chosen={marked}
+            isUpToChosen={isUpTo}
+            isHeld={isSliding}
             selection={isShape ? selection : null}
             part={tinted}
             isHidden={isFlat}
             onChoose={pick}
+            onWalk={goOn}
             onOpen={(stitch) => {
               if (!isShape) return;
               pick(stitch);
@@ -545,48 +572,74 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
             />
           </>
         ) : (
-          <div className="panel">
-            <StitchPanel
-              pattern={pattern}
-              isOld={state === 'old'}
-              chosen={shownStitch}
-              onChoose={setChosen}
-              picture={picture}
-              hasSpiral={hasSpiral}
-              place={cutPlace}
-              cut={cut}
-              onCut={setCutPlace}
-              onFaceCut={() => view.current?.faceCut()}
-              startsAt={startsAt}
-              unit={unit}
-            />
-          </div>
+          <>
+            <div className="panel">
+              <StitchPanel
+                pattern={pattern}
+                chosen={shownStitch}
+                line={shownStitch && (lines[lineOf(lines, { stitch: shownStitch.stitch })] ?? null)}
+                onChoose={setChosen}
+                unit={unit}
+                isOld={state === 'old'}
+              />
+            </div>
+            {cutPlace !== null && model !== null && (
+              <CutControls
+                cut={cutPlace}
+                edges={cut?.edges ?? null}
+                plane={cut?.plane ?? null}
+                model={model}
+                startsAt={startsAt}
+                unit={unit}
+                onChange={setCutPlace}
+                onKind={cutOpen}
+                onFace={() => view.current?.faceCut()}
+              />
+            )}
+          </>
         )}
       </aside>
 
       <footer className="bottom">
         <div className="totals">
-          <p className={isBusy ? 'busy' : ''}>
-            <strong>{counted === null ? '–' : counted.stitches.toLocaleString('en')}</strong>{' '}
-            stitches
-            <small>
-              {counted === null
-                ? state === 'old'
-                  ? 'no pattern for this shape'
-                  : 'no pattern yet'
-                : `${counted.rounds.at(-1)?.to.toLocaleString('en')} times around`}
-            </small>
-          </p>
+          {isShape || pattern === null ? (
+            <p className={isBusy ? 'busy' : ''}>
+              <strong>{counted === null ? '–' : counted.stitches.toLocaleString('en')}</strong>{' '}
+              stitches
+              <small>
+                {counted === null
+                  ? state === 'old'
+                    ? 'no pattern for this shape'
+                    : 'no pattern yet'
+                  : `${counted.object.rounds.length.toLocaleString('en')} times around`}
+              </small>
+            </p>
+          ) : (
+            <>
+              <StitchSteps
+                pattern={pattern}
+                chosen={shownStitch}
+                onChoose={setChosen}
+                onWalk={goOn}
+                isUpTo={isUpTo}
+                onUpTo={setUpTo}
+                isOld={state === 'old'}
+              />
+              <p className="of-all">of {pattern.stitches.toLocaleString('en')}</p>
+            </>
+          )}
           <SavingStatus saving={saving} onSave={save} />
         </div>
         <Line
           pattern={pattern}
           state={state}
+          startsAt={startsAt}
           names={names}
           findings={entries}
           part={isShape ? part : null}
           onPart={isShape ? choosePart : null}
-          stitch={isShape ? null : (shownStitch?.stitch ?? null)}
+          stitch={isShape ? null : shownAt}
+          slider={isShape ? null : slider}
         />
       </footer>
       <PrintSheet sheet={sheet} />

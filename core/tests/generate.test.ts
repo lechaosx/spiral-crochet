@@ -10,10 +10,8 @@ import {
   corner,
   crown,
   cylinder,
-  type DesignOptions,
   design,
   ellipsoid,
-  fabric,
   GAUGE,
   node,
   radius,
@@ -24,6 +22,7 @@ import {
   stitches,
   wavyTube,
 } from '../validation/shapes.ts';
+import { anySmallDesign } from './any-design.ts';
 
 function made(shape: Design, resolution = 1) {
   const generation = generateWith(shape, resolution);
@@ -71,40 +70,8 @@ describe.each(SHAPES.map((shape) => [shape.name, shape] as const))('%s', (_, sha
 it('makes a workable pattern of any shape or explains why it cannot', {
   timeout: 30_000,
 }, async () => {
-  const range = (min: number, max: number) => fc.double({ min, max, noNaN: true });
-  const optional = (value: fc.Arbitrary<number>) => fc.oneof(fc.constant(0), value);
-  const anyNode = fc
-    .record({
-      size: fc.oneof(
-        fc.integer({ min: 3, max: 100 }).map(stitches),
-        optional(range(1, 90)).map(radius),
-      ),
-      tangent: fc.oneof(
-        fc.constant(corner),
-        fc.tuple(range(-100, 100), range(0.05, 0.8)).map(([angle, reach]) => smooth(angle, reach)),
-      ),
-      options: fc.record({
-        aspect: range(0.4, 2.5),
-        squareness: optional(range(0, 0.95)),
-        lobeDepth: optional(range(0, 0.3)),
-        twist: optional(range(-90, 90)),
-        x: optional(range(-60, 60)),
-        fullness: optional(range(0, 1)),
-      }),
-      isRound: fc.boolean(),
-    })
-    .map(({ size, tangent, options, isRound }) => node(size, tangent, isRound ? {} : options));
-  const anyPlacement = fc.oneof(range(-40, 120).map(rise), range(20, 150).map(fabric));
-  const anyDesign = fc
-    .tuple(
-      anyNode,
-      fc.array(fc.tuple(anyPlacement, anyNode), { minLength: 1, maxLength: 4 }),
-      fc.constantFrom<DesignOptions>({}, { end: 'closed' }, { ridgeAvoidance: 1 }),
-    )
-    .map(([tip, segments, options]) => design('any', tip, segments, options));
-
   await fc.assert(
-    fc.property(anyDesign, (shape) => {
+    fc.property(anySmallDesign, (shape) => {
       const generation = generate(shape);
       if (!generation.ok) {
         expect(generation.diagnostics).not.toEqual([]);

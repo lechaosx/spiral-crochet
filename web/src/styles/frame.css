@@ -136,6 +136,7 @@
 }
 
 .panel {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -187,11 +188,6 @@
 
 .mode-bar .options label > span {
   padding: 0 10px;
-}
-
-.mode-bar select {
-  width: auto;
-  min-width: 0;
 }
 
 [data-mode="drawing"] .mode-bar {
@@ -277,6 +273,86 @@
   opacity: 0.4;
 }
 
+/* In the stage for stitches the numbers make room for the steps along the line. */
+[data-stage="stitches"] .totals:has(.steps) {
+  display: grid;
+  grid-template: 1fr 1fr / minmax(0, 1fr) 66px;
+  align-items: center;
+  gap: 0 10px;
+  padding: 12px 8px 12px 12px;
+  position: relative;
+}
+
+.steps {
+  grid-row: 1 / -1;
+  display: grid;
+  grid-template-columns: var(--control) minmax(0, 1fr) var(--control);
+  gap: 6px 4px;
+  min-width: 0;
+}
+
+.steps[inert] {
+  opacity: 0.5;
+}
+
+.steps .number input[type="text"] {
+  width: 100%;
+  padding: 0 4px;
+  text-align: center;
+}
+
+.steps .number > :is(span, .stepper) {
+  display: none;
+}
+
+.steps .field {
+  position: relative;
+}
+
+/* What is wrong stands over the field, where nothing has to move for it. */
+.steps .below {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  padding: 3px 9px;
+  border: 1px solid var(--bad);
+  border-radius: 3px;
+  background: var(--panel);
+}
+
+.up-to {
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.of-all {
+  align-self: center;
+  color: var(--ink-soft);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+[data-stage="stitches"] .totals:has(.steps) .saving .error,
+[data-stage="stitches"] .totals:has(.steps) .saving:has(button) {
+  position: absolute;
+  z-index: 3;
+  bottom: 100%;
+  left: 0;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  padding: 6px 12px;
+  background: var(--panel);
+  border: 1px solid var(--bad);
+}
+
+[data-stage="stitches"] .totals:has(.steps) .saving:has(button) .error {
+  position: static;
+  padding: 0;
+  border: 0;
+}
+
 .line {
   position: relative;
   min-width: 0;
@@ -310,9 +386,25 @@
   stroke: var(--rule-strong);
 }
 
-.line .here {
+.line .here line {
   stroke: var(--marker);
   stroke-width: 3;
+}
+
+.line .here circle {
+  fill: var(--marker);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+
+.line.slider {
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.line.slider:focus-visible {
+  outline-offset: 2px;
 }
 
 .line text {
@@ -430,6 +522,23 @@ button.stretch-of.chosen {
   }
 }
 
+/* Without room beside the steps, the panel says how many stitches there are. */
+@media (pointer: coarse), (width < 940px) {
+  [data-stage="stitches"] .totals:has(.steps) {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 6px 8px;
+  }
+
+  .of-all,
+  .steps ~ .saving > p:not(.error) {
+    position: absolute;
+    top: 0;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 @media (560px <= width < 940px) {
   .chip {
     width: 40px;
@@ -449,6 +558,24 @@ button.stretch-of.chosen {
 
   .bottom {
     grid-template-columns: 180px minmax(0, 1fr);
+  }
+
+  [data-stage="stitches"] .mode-bar {
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  [data-stage="stitches"] .mode-bar :is(.options label > span, button) {
+    padding: 0 5px;
+  }
+
+  /* Lines of a pattern are longer than names of parts. */
+  .editor[data-stage="stitches"] {
+    grid-template-columns: 220px minmax(0, 1fr) 244px;
+  }
+
+  [data-stage="stitches"] .bottom {
+    grid-template-columns: 220px minmax(0, 1fr);
   }
 }
 
@@ -476,6 +603,26 @@ button.stretch-of.chosen {
 
   .totals p small {
     display: none;
+  }
+
+  .editor[data-stage="stitches"] .bottom {
+    grid-template-columns: 264px minmax(0, 1fr);
+  }
+
+  [data-stage="stitches"] .totals:has(.steps) {
+    padding: 3px 8px;
+  }
+
+  .steps {
+    grid-template-columns: var(--control) minmax(0, 1fr) var(--control) auto;
+  }
+
+  .steps > button:is(:nth-of-type(3), :nth-of-type(5)) {
+    display: none;
+  }
+
+  .up-to {
+    padding: 0 10px;
   }
 }
 
@@ -530,13 +677,103 @@ button.stretch-of.chosen {
     padding: 0 5px;
   }
 
+  .stages {
+    position: static;
+    translate: none;
+    margin-inline: auto;
+  }
+
   .editor .top .name {
-    width: 110px;
+    flex: 0 1 110px;
+    min-width: 0;
+  }
+
+  .top > .chip {
+    margin: 0;
   }
 
   .export {
     font-size: 0;
     gap: 0;
+  }
+}
+
+/* The line is low here, and its marks stay below the names. */
+@media (width < 760px) and (height >= 480px), (width < 560px), (height < 480px) {
+  .line-mark {
+    bottom: 14px;
+  }
+}
+
+/* Beside the object there is only room for one of the two. */
+@media (560px <= width < 760px) and (height < 480px) {
+  .editor[data-stage="stitches"] {
+    grid-template:
+      "top top" 44px
+      "middle switch" auto
+      "middle right" minmax(0, 1fr)
+      "bottom bottom" 52px
+      / minmax(0, 1fr) 264px;
+  }
+
+  [data-stage="stitches"] .left {
+    grid-area: right;
+    border: 0;
+    border-left: 1px solid var(--rule);
+  }
+
+  [data-stage="stitches"] .switch {
+    display: block;
+    grid-area: switch;
+    padding: 3px 10px;
+    background: var(--panel);
+    border-left: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  [data-stage="stitches"][data-tab="stitch"] .left,
+  [data-stage="stitches"][data-tab="pattern"] .right {
+    display: none;
+  }
+}
+
+/* Where little fits below each other, what moves a cut takes three rows. */
+@media (width < 560px), (width < 760px) and (height >= 480px), (height < 480px) {
+  .right > .cut-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding: 4px 14px;
+  }
+
+  .cut-controls > button {
+    grid-area: 1 / 2;
+    width: var(--control);
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+
+  .cut-controls > :is(div, dl) {
+    grid-column: 1 / -1;
+  }
+
+  .cut-controls > div {
+    display: grid;
+    grid-template-columns: 116px minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .cut-controls > .cut-sizes {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 12px;
+    font: 15px var(--font-narrow);
+  }
+
+  .cut-controls > .cut-sizes > div {
+    gap: 5px;
+    line-height: 20px;
   }
 }
 
@@ -624,14 +861,20 @@ button.stretch-of.chosen {
   }
 
   .right {
-    display: block;
-    overflow-y: auto;
     border: 0;
   }
 
+  [data-stage="shape"] .right {
+    display: block;
+    overflow-y: auto;
+  }
+
   .panel {
-    overflow: visible;
     padding: 14px;
+  }
+
+  [data-stage="shape"] .panel {
+    overflow: visible;
   }
 
   .middle {
@@ -660,10 +903,12 @@ button.stretch-of.chosen {
   }
 
   [data-stage="stitches"] .mode-bar > button {
-    width: var(--control);
-    padding: 0;
-    gap: 0;
-    font-size: 0;
+    padding: 0 6px;
+    font-size: 13.5px;
+  }
+
+  .editor[data-stage="stitches"] {
+    grid-template-rows: 48px minmax(210px, 38dvh) 108px auto auto minmax(0, 1fr);
   }
 
   .bottom {
@@ -691,6 +936,33 @@ button.stretch-of.chosen {
     margin-left: 6px;
   }
 
+  /* The steps lie under the line, in reach of the thumb. */
+  [data-stage="stitches"] .bottom:has(.steps) {
+    grid-template-rows: minmax(0, 1fr) 52px;
+  }
+
+  [data-stage="stitches"] .bottom:has(.steps) .totals {
+    order: 1;
+    padding: 4px 6px;
+  }
+
+  .steps {
+    grid-template-columns: repeat(2, var(--control)) minmax(0, 1fr) repeat(2, var(--control)) auto;
+    grid-auto-flow: dense;
+  }
+
+  .steps > :nth-child(4) {
+    grid-area: 1 / 1;
+  }
+
+  .steps > :nth-child(6) {
+    grid-area: 1 / 5;
+  }
+
+  .up-to {
+    padding: 0 9px;
+  }
+
   .switch {
     display: block;
     grid-area: switch;
@@ -715,6 +987,14 @@ button.stretch-of.chosen {
 }
 
 @media (width < 380px) {
+  .steps {
+    grid-template-columns: var(--control) minmax(0, 1fr) var(--control) auto;
+  }
+
+  .steps > :is(:nth-child(4), :nth-child(6)) {
+    display: none;
+  }
+
   .stages button {
     padding-inline: 5px;
     font-size: 14px;

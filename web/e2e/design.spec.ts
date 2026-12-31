@@ -342,7 +342,7 @@ test('a tube starts with a chain', async ({ page }) => {
   expect(lines).toContain('60 HDC, one in each chain');
   await goTo(page, 'Stitches');
   await type(page, 'Stitch', '1');
-  await expect(page.locator('.facts')).toContainText('HDC into the chain');
+  await expect(page.locator('.facts').first()).toContainText('Worked intochain 1');
 });
 
 test('undo and redo take back whole drags', async ({ page }) => {

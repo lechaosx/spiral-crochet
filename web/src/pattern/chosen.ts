@@ -1,5 +1,7 @@
-import type { Instruction } from '@spiral-crochet/core';
-import type { Line, Stretch } from './summary.ts';
+import { type Instruction, placeOf, TILES } from '@spiral-crochet/core';
+import type { StitchTable } from '../object/model.ts';
+import type { StartsAt } from '../shape/view.ts';
+import type { Line } from './summary.ts';
 
 /** A stitch, and the kind of instruction it was chosen by if that is not the one that makes it. */
 export interface Chosen {
@@ -7,7 +9,7 @@ export interface Chosen {
   readonly by?: Instruction['kind'];
 }
 
-const makes = ({ kind }: Instruction) => kind === 'ring' || kind === 'run';
+const makes = ({ kind }: Instruction) => kind === 'ring' || kind === 'work';
 
 /** Index of the line that a chosen stitch belongs to, in either form of the pattern. */
 export const lineOf = (lines: readonly Line[], { stitch, by }: Chosen): number =>
@@ -19,6 +21,23 @@ export const lineOf = (lines: readonly Line[], { stitch, by }: Chosen): number =
 
 export const choose = ({ instruction, stitches: { first } }: Line): Chosen =>
   makes(instruction) ? { stitch: first } : { stitch: first, by: instruction.kind };
+
+/** The step of a line that makes a stitch, as `wordsOf` numbers them; null where that has none. */
+export function stepOf(
+  { instruction }: Line,
+  stitch: number,
+  { operation }: StitchTable,
+): number | null {
+  if (instruction.kind !== 'work') return null;
+  return placeOf(instruction.phrases, operation[stitch] - instruction.firstOperation).stepAt;
+}
+
+/** A step of a line, the first time that it is worked. */
+export function chooseStep(line: Line, step: number, { operation }: StitchTable): Chosen {
+  const { instruction, stitches } = line;
+  if (instruction.kind !== 'work') return choose(line);
+  return { stitch: operation.indexOf(instruction.firstOperation + step, stitches.first) };
+}
 
 /**
  * What is chosen once the pattern has changed: the stitch with the same number, or the instruction
@@ -35,19 +54,52 @@ export function chosenIn(lines: readonly Line[], chosen: Chosen): Chosen | null 
   return line === undefined ? null : choose(line);
 }
 
-/** The next or previous line that shapes, seen from a stitch; null if there is none. */
+/** The first stitch of the next or previous increase or decrease; null if there is none. */
 export function nextShaping(
-  lines: readonly Line[],
+  { kind, operation, count }: StitchTable,
   stitch: number,
   direction: 1 | -1,
-  plain: string,
-): Stretch | null {
-  const shaping = lines.filter(
-    ({ instruction }) => instruction.kind === 'run' && instruction.code !== plain,
-  );
-  const found =
-    direction === 1
-      ? shaping.find(({ stitches }) => stitches.first > stitch)
-      : shaping.findLast(({ stitches }) => stitches.first + stitches.count <= stitch);
-  return found?.stitches ?? null;
+): number | null {
+  for (let i = stitch + direction; i >= 0 && i < count; i += direction) {
+    const isFirst = operation[i] !== operation[i - 1];
+    if (kind[i] !== TILES.plain && isFirst && operation[i] !== operation[stitch]) return i;
+  }
+  return null;
+}
+
+/** The stitch once around further on, which is worked into this one, or the one below; or null. */
+export function onceAround(
+  { firstParent, parents, count }: StitchTable,
+  stitch: number,
+  direction: 1 | -1,
+): number | null {
+  if (direction === -1) return parents[stitch] === 0 ? null : firstParent[stitch];
+  for (let i = stitch + 1; i < count; i++) {
+    if (firstParent[i] <= stitch && stitch < firstParent[i] + parents[i]) return i;
+  }
+  return null;
+}
+
+/**
+ * Where an arrow key leads from a stitch: left and right to its neighbours, up and down to those
+ * above and below. Null if there is none.
+ */
+export function walk(
+  stitches: StitchTable,
+  stitch: number,
+  key: string,
+  startsAt: StartsAt,
+): number | null {
+  const down = startsAt === 'top' ? 1 : -1;
+  const target =
+    key === 'ArrowLeft'
+      ? stitch - 1
+      : key === 'ArrowRight'
+        ? stitch + 1
+        : key === 'ArrowDown'
+          ? onceAround(stitches, stitch, down)
+          : key === 'ArrowUp'
+            ? onceAround(stitches, stitch, -down as 1 | -1)
+            : null;
+  return target !== null && target >= 0 && target < stitches.count ? target : null;
 }

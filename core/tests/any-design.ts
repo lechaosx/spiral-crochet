@@ -1,6 +1,17 @@
 import * as fc from 'fast-check';
 import { type Design, type DesignNode, LARGEST_BEND, type SideCurve } from '../src/design.ts';
-import { cylinder } from '../validation/shapes.ts';
+import {
+  corner,
+  cylinder,
+  type DesignOptions,
+  design,
+  fabric,
+  node,
+  radius,
+  rise,
+  smooth,
+  stitches,
+} from '../validation/shapes.ts';
 
 const between = (min: number, max: number) => fc.double({ min, max, noNaN: true });
 const orPlain = (plain: number, arbitrary: fc.Arbitrary<number>) =>
@@ -58,3 +69,36 @@ export function anyDesign({ isExtreme }: { readonly isExtreme: boolean }): fc.Ar
   });
   return shape.map((made) => ({ ...cylinder(12, 100), name: 'any', shape: made }));
 }
+
+const range = (min: number, max: number) => fc.double({ min, max, noNaN: true });
+const optional = (value: fc.Arbitrary<number>) => fc.oneof(fc.constant(0), value);
+const anyNode = fc
+  .record({
+    size: fc.oneof(
+      fc.integer({ min: 3, max: 100 }).map(stitches),
+      optional(range(1, 90)).map(radius),
+    ),
+    tangent: fc.oneof(
+      fc.constant(corner),
+      fc.tuple(range(-100, 100), range(0.05, 0.8)).map(([angle, reach]) => smooth(angle, reach)),
+    ),
+    options: fc.record({
+      aspect: range(0.4, 2.5),
+      squareness: optional(range(0, 0.95)),
+      lobeDepth: optional(range(0, 0.3)),
+      twist: optional(range(-90, 90)),
+      x: optional(range(-60, 60)),
+      fullness: optional(range(0, 1)),
+    }),
+    isRound: fc.boolean(),
+  })
+  .map(({ size, tangent, options, isRound }) => node(size, tangent, isRound ? {} : options));
+const anyPlacement = fc.oneof(range(-40, 120).map(rise), range(20, 150).map(fabric));
+/** Random shapes of up to a few thousand stitches. */
+export const anySmallDesign: fc.Arbitrary<Design> = fc
+  .tuple(
+    anyNode,
+    fc.array(fc.tuple(anyPlacement, anyNode), { minLength: 1, maxLength: 4 }),
+    fc.constantFrom<DesignOptions>({}, { end: 'closed' }, { ridgeAvoidance: 1 }),
+  )
+  .map(([tip, segments, options]) => design('any', tip, segments, options));

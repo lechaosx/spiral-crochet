@@ -50,6 +50,13 @@
   pointer-events: none;
 }
 
+/* The buttons beside it are larger. */
+@media (pointer: coarse) {
+  .mat-note {
+    max-width: min(420px, 100% - 176px);
+  }
+}
+
 /* The object stands near the lower edge. */
 .mat-note.old-note {
   top: 12px;
@@ -556,51 +563,88 @@ button.tag-head:hover:not(:disabled) {
     / minmax(0, 1fr);
 }
 
-/* How the stitches are drawn, over the object */
+/* What the tiles and their colours mean, over the object */
 
-.stitch-legend {
+.stitch-legend,
+.difference-legend {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  display: grid;
-  gap: 4px;
+  top: 6px;
+  left: 6px;
+  padding: 6px;
+  border-radius: 3px;
+  /* The object can lie behind it once it is zoomed. */
+  background: color-mix(in srgb, var(--mat) 85%, transparent);
+  color: #fff;
+  font: 600 16px / 20px var(--font-narrow);
+  font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
 
+.stitch-legend {
+  display: grid;
+  gap: 4px;
+}
+
 .stitch-legend li {
-  display: flex;
+  display: grid;
+  grid-template-columns: 18px auto 1fr;
   align-items: center;
   gap: 6px;
-  color: #fff;
-  font: 600 16px / 20px var(--font-narrow);
+}
+
+.stitch-legend b {
+  font-weight: 500;
 }
 
 .stitch-legend svg {
-  width: 20px;
-  height: 20px;
-  background: var(--fabric);
-}
-
-.stitch-legend path {
-  fill: none;
-  stroke: var(--spiral);
-  stroke-width: 2;
+  width: 18px;
+  height: 18px;
+  fill: var(--fabric);
 }
 
 .stitch-legend.from-top svg {
   rotate: 180deg;
 }
 
-.stitch-legend .increase {
-  background: var(--increase);
+.stitch-legend path {
+  stroke: #fff;
+  stroke-linejoin: round;
 }
 
-.stitch-legend .increase path {
-  stroke: #fff;
+.stitch-legend .increase {
+  fill: var(--increase);
 }
 
 .stitch-legend .decrease {
-  background: var(--decrease);
+  fill: var(--decrease);
+}
+
+.difference-legend ul {
+  margin: 4px 0;
+}
+
+.difference-legend li {
+  display: flex;
+  height: 20px;
+}
+
+.difference-legend i {
+  width: 18px;
+}
+
+/* A bound stands beside the edge between two colours. */
+.difference-legend li span {
+  margin: 10px 0 0 6px;
+  font-weight: 500;
+}
+
+.difference-legend .lines-mean::before {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  margin-right: 6px;
+  border-top: 2px solid var(--drawn-line);
+  vertical-align: middle;
 }
 
 @media (width < 760px) and (height >= 480px), (width < 560px) {
@@ -620,9 +664,9 @@ button.tag-head:hover:not(:disabled) {
     max-width: calc(100% - 170px);
   }
 
-  .stitch-legend {
-    top: 6px;
-    left: 6px;
+  :is(.stitch-legend, .difference-legend) {
+    top: 0;
+    left: 0;
   }
 
   .views {

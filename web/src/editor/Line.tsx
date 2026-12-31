@@ -1,14 +1,24 @@
-import { PLAIN } from '@spiral-crochet/core';
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { TILES } from '@spiral-crochet/core';
+import {
+  type KeyboardEvent,
+  memo,
+  type PointerEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { stitchesOfParts } from '../object/parts.ts';
 import type { PatternState, PatternSummary } from '../pattern/summary.ts';
-import { gridStep } from '../shape/view.ts';
+import { gridStep, type StartsAt } from '../shape/view.ts';
+import { leaveField } from '../ui/leave-field.ts';
 import type { FindingEntry } from './Findings.tsx';
 import { WeightIcon } from './WeightIcon.tsx';
 
 interface LineProps {
   readonly pattern: PatternSummary | null;
   readonly state: PatternState;
+  readonly startsAt: StartsAt;
   readonly names: readonly string[];
   readonly findings: readonly FindingEntry[];
   /** Index of the part that is chosen, if there is one. */
@@ -16,6 +26,17 @@ interface LineProps {
   /** Null where parts are not what is chosen. */
   readonly onPart: ((part: number) => void) | null;
   readonly stitch: number | null;
+  /** Null where stitches are not what is chosen. */
+  readonly slider: Slider | null;
+}
+
+export interface Slider {
+  readonly onStitch: (stitch: number) => void;
+  /** Whether it is held, and more is to come. */
+  readonly onHold: (isHeld: boolean) => void;
+  /** Goes on from the chosen stitch in the direction of an arrow key. */
+  readonly onWalk: (key: string) => void;
+  readonly onLetGo: () => void;
 }
 
 /** More places than this along the line would be drawn on top of each other. */
@@ -26,7 +47,7 @@ const STEPS = 400;
  * triangles below are where that changes.
  */
 export const Line = memo(function Line(props: LineProps) {
-  const { pattern, state, names, findings, part, onPart, stitch } = props;
+  const { pattern, state, startsAt, names, findings, part, onPart, stitch, slider } = props;
   const [size, setSize] = useState({ width: 0, height: 0 });
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -39,7 +60,10 @@ export const Line = memo(function Line(props: LineProps) {
     return () => observer.disconnect();
   }, []);
 
-  const drawn = useMemo(() => pattern && size.width > 0 && draw(pattern, size), [pattern, size]);
+  const drawn = useMemo(
+    () => pattern && size.width > 0 && draw(pattern, startsAt, size),
+    [pattern, startsAt, size],
+  );
   // A result of a shape with other parts says nothing about these.
   const parts = useMemo(
     () =>
@@ -51,10 +75,58 @@ export const Line = memo(function Line(props: LineProps) {
   const count = pattern?.stitches ?? 1;
   const share = (index: number) => `${(100 * index) / count}%`;
 
+  const follow = ({ clientX, currentTarget }: PointerEvent<HTMLElement>) => {
+    const { left, width } = currentTarget.getBoundingClientRect();
+    const at = Math.floor(((clientX - left) / width) * count);
+    slider?.onStitch(Math.min(count - 1, Math.max(0, at)));
+  };
+  const press = (event: KeyboardEvent) => {
+    if (slider === null || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 'Home') slider.onStitch(0);
+    else if (event.key === 'End') slider.onStitch(count - 1);
+    else if (event.key === 'Escape') slider.onLetGo();
+    else if (!event.key.startsWith('Arrow')) return;
+    else if (stitch === null) slider.onStitch(0);
+    else if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      const next = stitch + (event.key === 'ArrowLeft' ? -10 : 10);
+      slider.onStitch(Math.min(count - 1, Math.max(0, next)));
+    } else slider.onWalk(event.key);
+    event.preventDefault();
+  };
+  const whole = count.toLocaleString('en');
+  const asSlider = slider !== null &&
+    pattern !== null &&
+    state !== 'old' && {
+      role: 'slider',
+      tabIndex: 0,
+      'aria-label': 'Follow the spiral',
+      'aria-valuemin': 1,
+      'aria-valuemax': count,
+      'aria-valuenow': (stitch ?? 0) + 1,
+      'aria-valuetext':
+        stitch === null
+          ? 'No stitch chosen'
+          : `Stitch ${(stitch + 1).toLocaleString('en')} of ${whole}`,
+      onKeyDown: press,
+      onPointerDown: (event: PointerEvent<HTMLElement>) => {
+        if (event.button !== 0) return;
+        // What is typed comes first, or else it would take the choice back.
+        leaveField();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        slider.onHold(true);
+        follow(event);
+      },
+      onPointerMove: (event: PointerEvent<HTMLElement>) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) follow(event);
+      },
+      onLostPointerCapture: () => slider.onHold(false),
+    };
+
   return (
     <div
+      {...asSlider}
       ref={host}
-      className={`line ${state === 'old' ? 'old' : ''} ${state === 'updating' ? 'busy' : ''}`}
+      className={`line ${asSlider ? 'slider' : ''} ${state === 'old' ? 'old' : ''} ${state === 'updating' ? 'busy' : ''}`}
     >
       {parts.map(({ first, count: own }, index) => {
         const about = { left: share(first), width: share(own) };
@@ -94,13 +166,13 @@ export const Line = memo(function Line(props: LineProps) {
             </g>
           ))}
           {stitch !== null && state !== 'old' && (
-            <line
+            <g
               className="here"
-              x1={((stitch + 0.5) / count) * size.width}
-              x2={((stitch + 0.5) / count) * size.width}
-              y1="20"
-              y2={size.height}
-            />
+              transform={`translate(${(((stitch + 0.5) / count) * size.width).toFixed(1)})`}
+            >
+              <line y1="8" y2={size.height} />
+              <circle cy="8" r="7" />
+            </g>
           )}
         </svg>
       )}
@@ -127,9 +199,13 @@ export const Line = memo(function Line(props: LineProps) {
   );
 });
 
-function draw(pattern: PatternSummary, { width, height }: { width: number; height: number }) {
-  const { stitches: count, lines, object } = pattern;
-  const { around } = object.stitches;
+function draw(
+  pattern: PatternSummary,
+  startsAt: StartsAt,
+  { width, height }: { width: number; height: number },
+) {
+  const { stitches: count, object } = pattern;
+  const { around, kind, operation } = object.stitches;
   const isLow = height < 90;
   const top = isLow ? 20 : 26;
   const base = height - (isLow ? 12 : 26);
@@ -144,20 +220,21 @@ function draw(pattern: PatternSummary, { width, height }: { width: number; heigh
   });
 
   const marks = { up: new Set<number>(), down: new Set<number>() };
-  for (const { instruction, stitches } of lines) {
-    if (instruction.kind !== 'run' || instruction.code === PLAIN.code) continue;
-    const place = Math.round(xOf(stitches.first + stitches.count / 2) / 5) * 5;
-    marks[instruction.code.startsWith('INC') ? 'up' : 'down'].add(place);
+  for (let i = 0; i < count; i++) {
+    if (kind[i] === TILES.plain || operation[i] === operation[i - 1]) continue;
+    marks[kind[i] === TILES.increase ? 'up' : 'down'].add(Math.round(xOf(i + 0.5) / 5) * 5);
   }
   const triangles = (places: ReadonlySet<number>, isUp: boolean) =>
     [...places].map((x) => `M${x - 3} ${base + (isUp ? 9 : 4)}h6l-3 ${isUp ? -5 : 5}z`).join('');
+  // They point the way they do on the object.
+  const isDown = startsAt === 'top';
   const every = Math.max(1, gridStep(width / count, 90));
   const ticks = Array.from({ length: Math.floor(count / every) }, (_, i) => (i + 1) * every);
   return {
     base,
     area: `M0 ${base}${points.join('')}V${base}z`,
-    increases: triangles(marks.up, true),
-    decreases: triangles(marks.down, false),
+    increases: triangles(marks.up, isDown),
+    decreases: triangles(marks.down, !isDown),
     ticks: isLow
       ? []
       : ticks

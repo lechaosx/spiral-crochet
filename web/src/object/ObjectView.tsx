@@ -4,7 +4,9 @@ import { ViewButtons } from '../editor/sheet.tsx';
 import type { PatternState, PatternSummary } from '../pattern/summary.ts';
 import type { ProjectContent } from '../projects/project.ts';
 import { usePreferences } from '../ui/preferences.ts';
-import { StitchLegend } from './Legend.tsx';
+import { isCutAway } from './cut.ts';
+import { DifferenceLegend, StitchLegend } from './Legend.tsx';
+import { middleOf } from './model.ts';
 import type { ObjectScene, Picture, Sight } from './scene.ts';
 
 interface ObjectViewProps {
@@ -16,11 +18,16 @@ interface ObjectViewProps {
   readonly hasSpiral: boolean;
   readonly cut: Sight['cut'];
   readonly chosen: Sight['chosen'];
+  readonly isUpToChosen: boolean;
+  /** The choice is still being dragged along the line, and the object holds still. */
+  readonly isHeld: boolean;
   readonly selection: Selection | null;
   readonly part: Sight['part'];
   /** It keeps the way it is turned while something else is in its place. */
   readonly isHidden: boolean;
   readonly onChoose: (stitch: number | null) => void;
+  /** Goes on from the chosen stitch in the direction of an arrow key. */
+  readonly onWalk: (key: string) => void;
   /** For a double click. */
   readonly onOpen: (stitch: number) => void;
   /** Gives others the scene, to turn it. */
@@ -30,8 +37,8 @@ interface ObjectViewProps {
 /** The object in 3D. Dragging turns it, and a click chooses. */
 export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
   const { pattern, state, startsAt, picture, hasSpiral, cut, chosen, selection, part } = props;
-  const { isHidden, onChoose, onOpen, view } = props;
-  const [{ theme }] = usePreferences();
+  const { isUpToChosen, isHeld, isHidden, onChoose, onWalk, onOpen, view } = props;
+  const [{ theme, unit }] = usePreferences();
   const model = pattern?.object ?? null;
   const isOld = state === 'old';
 
@@ -51,8 +58,23 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
 
   useEffect(() => {
     if (scene === null || model === null || isHidden) return;
-    scene.show({ model, picture, hasSpiral, cut, chosen, selection, part, isOld });
-  }, [scene, model, picture, hasSpiral, cut, chosen, selection, part, isOld, isHidden]);
+    scene.show({
+      ...{ model, picture, hasSpiral, cut, isOld },
+      ...{ chosen, isUpToChosen, selection, part },
+    });
+  }, [
+    scene,
+    model,
+    picture,
+    hasSpiral,
+    cut,
+    isOld,
+    isHidden,
+    chosen,
+    isUpToChosen,
+    selection,
+    part,
+  ]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the theme decides the colours
   useEffect(() => scene?.repaint(), [scene, theme]);
   const stitch = chosen?.stitch ?? null;
@@ -61,10 +83,10 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
   useEffect(() => {
     const isMoved = stitchOf.current !== model;
     stitchOf.current = model;
-    if (scene === null || stitch === null || isMoved) return;
+    if (scene === null || stitch === null || isMoved || isHeld) return;
     if (stitch !== pointedAt.current) scene.reveal(stitch);
     pointedAt.current = null;
-  }, [scene, stitch, model]);
+  }, [scene, stitch, model, isHeld]);
 
   const press = (event: KeyboardEvent) => {
     if (scene === null || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -77,6 +99,7 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
     const step = steps[event.key];
     if (step !== undefined) {
       if (event.shiftKey) scene.move(step[0] * 0.08, step[1] * 0.08);
+      else if (stitch !== null) onWalk(event.key);
       else scene.turn(step[0] * 0.2, step[1] * 0.15);
     } else if (event.key === '+' || event.key === '=') scene.zoom(1.25);
     else if (event.key === '-') scene.zoom(0.8);
@@ -99,7 +122,7 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
         role="application"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: keys turn the object
         tabIndex={0}
-        aria-label="The object in 3D. Arrow keys turn it, and move it together with Shift. Plus and minus zoom, 0 goes back to the front."
+        aria-label="The object in 3D. Arrow keys turn it, or go from the chosen stitch to the next. Together with Shift they move it. Plus and minus zoom, 0 goes back to the front."
         onKeyDown={press}
       >
         <span ref={start} className="flag start-flag" hidden>
@@ -110,8 +133,18 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
       {scene !== null && model !== null && (
         <ViewButtons onZoom={scene.zoom} onShowAll={scene.showAll} />
       )}
-      {scene !== null && pattern && picture !== 'drawn' && picture !== 'difference' && !isOld && (
-        <StitchLegend startsAt={startsAt} abbreviation={pattern.stitch.abbreviation} />
+      {scene !== null && pattern && model && !isOld && picture === 'stitches' && (
+        <StitchLegend
+          model={model}
+          startsAt={startsAt}
+          abbreviation={pattern.stitch.abbreviation}
+        />
+      )}
+      {scene !== null && model && !isOld && picture === 'difference' && (
+        <DifferenceLegend model={model} unit={unit} />
+      )}
+      {cut && chosen && model && isCutAway(cut.plane, middleOf(model, chosen.stitch)) && (
+        <p className="mat-note">The chosen stitch is in the part that is cut away.</p>
       )}
       {isOld && model !== null && (
         <p className="mat-note old-note" role="status">

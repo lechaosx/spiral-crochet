@@ -53,8 +53,7 @@ h3 {
 }
 
 button,
-input,
-select {
+input {
   font: inherit;
   color: inherit;
 }
@@ -134,6 +133,14 @@ svg.lucide {
   text-underline-offset: 3px;
 }
 
+/* Reaches beyond its text, which stays where it is. */
+@media (pointer: coarse) {
+  .link {
+    padding: 12px;
+    margin: -12px;
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--marker);
   outline-offset: 1px;
@@ -191,8 +198,7 @@ small {
 }
 
 input[type="text"],
-input:not([type]),
-select {
+input:not([type]) {
   width: 100%;
   min-width: 0;
   height: var(--control);
@@ -271,8 +277,7 @@ input[aria-invalid="true"] {
   }
 
   input[type="text"],
-  input:not([type]),
-  select {
+  input:not([type]) {
     font-size: 16px;
   }
 

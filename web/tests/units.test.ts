@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatLength, parseLength, parseNumber } from '../src/units.ts';
+import { formatLength, parseCount, parseLength, parseNumber } from '../src/units.ts';
 
 it.each([
   ['12', 120],
@@ -20,6 +20,22 @@ it('reads percentages and angles', () => {
   expect(parseNumber('45°')).toBe(45);
   expect(parseNumber('7,5 %')).toBe(7.5);
   expect(parseNumber('5 cm')).toBeNull();
+});
+
+it.each([
+  ['1200', 1200],
+  ['1,200', 1200],
+  ['1.200', 1200],
+  ['12 345', 12345],
+  ['1,234,567', 1234567],
+  [' 7 ', 7],
+  ['+7', null],
+  ['1,20', null],
+  ['1.5', null],
+  ['1,2000', null],
+  ['', null],
+])('reads "%s" as a count', (text, count) => {
+  expect(parseCount(text)).toBe(count);
 });
 
 it('writes lengths as precisely as they matter', () => {

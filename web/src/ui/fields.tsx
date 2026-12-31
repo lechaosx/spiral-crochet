@@ -37,6 +37,12 @@ function useTyping(text: string, take: (typed: string) => string | null) {
     setTyped(null);
     setError(null);
   };
+  // What was refused is of no use any more once the value has changed from elsewhere.
+  const [textBefore, setTextBefore] = useState(text);
+  if (text !== textBefore) {
+    setTextBefore(text);
+    if (error !== null) stop();
+  }
   const finish = () => {
     if (typed === null || typed === text) return stop();
     const problem = take(typed);
@@ -261,6 +267,7 @@ interface NumberFieldProps extends FieldProps {
   readonly max: number;
   readonly step?: number;
   readonly digits?: number;
+  readonly parse?: (text: string) => number | null;
   readonly isDisabled?: boolean;
   readonly onCommit: Commit;
   readonly children?: ReactNode;
@@ -274,11 +281,11 @@ export function NumberField(props: NumberFieldProps) {
   };
   return (
     <TextNumber
+      parse={parseNumber}
       {...rest}
       label={label}
       text={value === null ? '' : String(Number(value.toFixed(digits)) + 0)}
       suffix={suffix}
-      parse={parseNumber}
       refuse={refuse}
       example={String(Math.max(min, step))}
       onCommit={(typed) => onCommit(typed)}
@@ -376,28 +383,5 @@ export function Choice<T extends string>(props: ChoiceProps<T>) {
       </div>
       <Below id={`${id}-below`} error={null} {...{ hint, lines }} />
     </fieldset>
-  );
-}
-
-interface SelectProps<T extends string> {
-  readonly label: string;
-  readonly value: T;
-  readonly options: readonly (readonly [value: T, label: string])[];
-  readonly onChange: (value: T) => void;
-}
-
-export function Select<T extends string>({ label, value, options, onChange }: SelectProps<T>) {
-  return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(event) => onChange(event.target.value as T)}
-    >
-      {options.map(([option, text]) => (
-        <option key={option} value={option}>
-          {text}
-        </option>
-      ))}
-    </select>
   );
 }

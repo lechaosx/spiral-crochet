@@ -30,10 +30,19 @@ export {
 export { type Generation, generate } from './generate.ts';
 export {
   formatInstruction,
+  formatPhrases,
   type Instruction,
-  type RoundMarker,
-  roundMarkers,
+  inRounds,
+  inSections,
+  type Phrase,
+  placeOf,
+  type Round,
+  type RoundInstructions,
+  type Run,
+  roundsOf,
   toInstructions,
+  type Words,
+  wordsOf,
 } from './instructions.ts';
 export { type JoinObstacle, joinObstacle } from './joins.ts';
 export {
@@ -49,6 +58,7 @@ export {
   type Working,
 } from './material.ts';
 export { type Place, placeIn, type RoundCount } from './measuring.ts';
+export { layNet, type Net, placeNet, TILES } from './net.ts';
 export type { Pattern, Start, Stitch, WorkedOperation } from './pattern.ts';
 export { RECOUNT, roundCounts, type Worked, type WorkedStep, workedSoFar } from './progress.ts';
 export {

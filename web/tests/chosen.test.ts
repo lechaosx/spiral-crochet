@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { choose, chosenIn, lineOf } from '../src/pattern/chosen.ts';
-import { workOut } from '../src/pattern/summary.ts';
+import {
+  choose,
+  chooseStep,
+  chosenIn,
+  lineOf,
+  nextShaping,
+  stepOf,
+  walk,
+} from '../src/pattern/chosen.ts';
+import { type Section, workOut } from '../src/pattern/summary.ts';
 import type { ProjectContent } from '../src/projects/project.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import { resizeNode, sizeOf } from '../src/shape/edits.ts';
@@ -10,6 +18,8 @@ function patternOf(content: ProjectContent) {
   if (pattern === null) throw new Error('refused');
   return pattern;
 }
+
+const linesOf = (sections: readonly Section[]) => sections.flatMap(({ lines }) => lines);
 
 describe.each(['vase', 'ball', 'cone'])('a choice in the pattern of the %s', (id) => {
   const { content } = STARTING_SHAPES.find((shape) => shape.id === id)!;
@@ -31,15 +41,15 @@ describe.each(['vase', 'ball', 'cone'])('a choice in the pattern of the %s', (id
   };
 
   it.each(Object.entries(others))('has a line of its kind in one that is %s', (_, other) => {
-    for (const line of small.lines) {
+    for (const line of linesOf(small.sections)) {
       const chosen = choose(line);
-      const moved = chosenIn(other.lines, chosen);
+      const moved = chosenIn(linesOf(other.sections), chosen);
       if (moved === null) {
         expect(chosen.by).toBeUndefined();
         expect(chosen.stitch).toBeGreaterThanOrEqual(other.stitches);
         continue;
       }
-      for (const lines of [other.lines, other.rounds.flatMap((round) => round.lines)]) {
+      for (const lines of [other.sections, other.byRound].map(linesOf)) {
         const { instruction, stitches } = lines[lineOf(lines, moved)];
         if (chosen.by !== undefined) expect(instruction.kind).toBe(chosen.by);
         expect(moved.stitch).toBeGreaterThanOrEqual(stitches.first);
@@ -51,8 +61,67 @@ describe.each(['vase', 'ball', 'cone'])('a choice in the pattern of the %s', (id
 
 it('drops the choice of an instruction that the pattern no longer has', () => {
   const { content } = STARTING_SHAPES.find(({ id }) => id === 'ball')!;
-  const last = choose(patternOf(content).lines.at(-1)!);
+  const last = choose(linesOf(patternOf(content).sections).at(-1)!);
   const { design } = content;
   const open = { ...design, shape: { ...design.shape, end: 'open' as const } };
-  expect(chosenIn(patternOf({ ...content, design: open }).lines, last)).toBeNull();
+  expect(chosenIn(linesOf(patternOf({ ...content, design: open }).sections), last)).toBeNull();
+});
+
+describe.each(['vase', 'ball'])('from a stitch of the %s', (id) => {
+  const { content } = STARTING_SHAPES.find((shape) => shape.id === id)!;
+  const { stitches: table } = patternOf(content).object;
+  const { startsAt } = content;
+
+  it('up and down lead once around, and back', () => {
+    const [onward, back] = startsAt === 'top' ? ['ArrowDown', 'ArrowUp'] : ['ArrowUp', 'ArrowDown'];
+    for (let i = 0; i < table.count; i++) {
+      const next = walk(table, i, onward, startsAt);
+      // The live edge has nothing above it.
+      if (next === null) expect(i).toBeGreaterThan(table.firstParent[table.count - 1]);
+      else {
+        expect(next - i).toBeGreaterThan(1);
+        const below = walk(table, next, back, startsAt)!;
+        // Two that are worked together have one above them, which leads back to the first.
+        expect(i - below).toBe(table.parents[next] === 2 && table.firstParent[next] !== i ? 1 : 0);
+      }
+    }
+  });
+
+  it('leads to its step in the line, and a step to its first stitch', () => {
+    const { sections, byRound } = patternOf(content);
+    for (const lines of [sections, byRound].map(linesOf)) {
+      for (let i = 0; i < table.count; i++) {
+        const line = lines[lineOf(lines, { stitch: i })];
+        const step = stepOf(line, i, table);
+        // The ring is one step.
+        if (step === null) expect(line.instruction.kind).toBe('ring');
+        else {
+          const { stitch } = chooseStep(line, step, table);
+          expect(stitch).toBeLessThanOrEqual(i);
+          expect(stepOf(line, stitch, table)).toBe(step);
+          expect(stitch === line.stitches.first || stepOf(line, stitch - 1, table) !== step).toBe(
+            true,
+          );
+        }
+      }
+    }
+  });
+
+  it('the next increases and decreases are found in both directions', () => {
+    const shaping: number[] = [];
+    for (let at = nextShaping(table, -1, 1); at !== null; at = nextShaping(table, at, 1)) {
+      shaping.push(at);
+    }
+    const operations = new Set(Array.from(table.operation).filter((_, i) => table.kind[i] !== 0));
+    expect(shaping.map((stitch) => table.operation[stitch])).toEqual([...operations]);
+    const back: number[] = [];
+    for (
+      let at = nextShaping(table, table.count, -1);
+      at !== null;
+      at = nextShaping(table, at, -1)
+    ) {
+      back.push(at);
+    }
+    expect(back.reverse()).toEqual(shaping);
+  });
 });

@@ -44,9 +44,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Control+z');
     await goTo(page, 'Stitches');
     await type(page, 'Stitch', '500');
-    await page.getByRole('radio', { name: 'Difference' }).check();
-    await page.getByRole('combobox', { name: 'Cut open' }).selectOption('Cut across');
-    await check('stitches');
+    await check('a stitch');
+    await page.getByRole('radio', { name: 'Off the shape' }).check();
+    await page.getByRole('button', { name: 'Cut open' }).click();
+    await page.getByRole('button', { name: 'Up to here' }).click();
+    await page.getByRole('checkbox', { name: 'Split by round' }).check();
+    await page.getByText('How to read it').click();
+    await check('a cut, and the pattern split by round');
     await page.goto('/');
     await expect(page.getByRole('link', { name: /^Mushroom hat/ })).toBeVisible();
     await check('objects');

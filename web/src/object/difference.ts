@@ -5,7 +5,7 @@ import { type ObjectModel, radiusOfStitch } from './model.ts';
  * every object, so that a colour always means the same. Working in whole stitches alone leaves
  * differences of up to about one.
  */
-export const BOUNDS = [1, 2, 4] as const;
+const BOUNDS = [1, 2, 4] as const;
 
 export type Side = 'inside' | 'outside';
 

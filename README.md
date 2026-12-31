@@ -11,10 +11,11 @@ The app runs in the browser. You draw the side of an object or start from a read
 
 ```text
 Magic ring: 5 HDC
-34 HDC
-INC
-102 HDC
-INC
+33 HDC, INC  (6)
+103 HDC, INC  (7)
+…
+[4 HDC, INC] × 2  (18)
+[3 HDC, INC] × 2  (20)
 …
 ```
 

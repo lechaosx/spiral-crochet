@@ -4,16 +4,19 @@ import {
   type Generation,
   generate,
   type Instruction,
+  inRounds,
+  inSections,
   liveStitchesAt,
   type Pattern,
-  PLAIN,
-  roundMarkers,
+  partNames,
+  type Round,
+  roundsOf,
   type Start,
   type StitchLabel,
   type Surface,
-  toInstructions,
 } from '@spiral-crochet/core';
 import { asWorked, describeObject, type ObjectModel } from '../object/model.ts';
+import { stitchesOfParts } from '../object/parts.ts';
 import type { ProjectContent } from '../projects/project.ts';
 import type { StartsAt } from '../shape/view.ts';
 import { type Spot, spotAt } from './spot.ts';
@@ -28,8 +31,12 @@ export interface Finding {
 
 export interface Line {
   readonly instruction: Instruction;
-  /** Stitches around the edge after it, where it changes them. */
+  /** Rounds that begin with it, where the pattern is split by them. */
+  readonly rounds: { readonly from: number; readonly to: number } | null;
+  /** Stitches around the edge after it, or in each of the rounds that end with it. */
   readonly around: number | null;
+  /** The round that ends with it does not go all the way around. */
+  readonly isCutShort: boolean;
   /** The stitches it is about, or those worked into it for a chain. */
   readonly stitches: Stretch;
 }
@@ -40,20 +47,18 @@ export interface Stretch {
   readonly count: number;
 }
 
-/** What is worked between two markers. Rounds without shaping are taken together. */
-export interface RoundGroup {
-  readonly from: number;
-  readonly to: number;
-  /** Stitches made in each of the rounds. */
-  readonly stitches: number;
-  /** The last one ends wherever the piece does. */
-  readonly isLast: boolean;
+/** The lines that begin in one part of the object. */
+export interface Section {
+  readonly name: string;
   readonly lines: readonly Line[];
 }
 
 export interface PatternSummary {
-  readonly lines: readonly Line[];
-  readonly rounds: readonly RoundGroup[];
+  readonly sections: readonly Section[];
+  /** The same split by round. */
+  readonly byRound: readonly Section[];
+  /** Whether a round ends with a decrease that takes its own first stitch as well. */
+  readonly takesOwnFirst: boolean;
   /** What the instructions call the stitch. */
   readonly stitch: StitchLabel;
   readonly stitches: number;
@@ -126,10 +131,18 @@ function summarise(
 ): PatternSummary {
   const { pattern } = generation;
   const last = design.shape.segments.length;
-  const lines = toLines(pattern);
+  const object = describeObject(design, generation, startsAt);
+  const names = partNames(design.shape);
+  const rounds = roundsOf(pattern);
+  const starts = stitchesOfParts(object, names.length)
+    .slice(1)
+    .map(({ first }) => pattern.stitches[first]?.operation ?? pattern.operations.length);
   return {
-    lines,
-    rounds: toRounds(pattern, lines),
+    sections: withNames(names, inSections(pattern, starts), (instruction) =>
+      toLine(pattern, instruction),
+    ),
+    byRound: toRounds(pattern, rounds, names, starts),
+    takesOwnFirst: rounds.some((round) => round.takesOwnFirst),
     stitch: design.generation.stitch,
     stitches: pattern.stitches.length,
     start: pattern.start,
@@ -138,19 +151,50 @@ function summarise(
       const around = liveStitchesAt(design, generation, node);
       return node === last && around !== null ? pattern.taperStitches : around;
     }),
-    object: describeObject(design, generation, startsAt),
+    object,
   };
 }
 
-const toLines = (pattern: Pattern): Line[] =>
-  toInstructions(pattern).map((instruction) => ({
-    instruction,
-    around:
-      instruction.kind === 'run' && instruction.code !== PLAIN.code
-        ? pattern.operations[instruction.firstOperation + instruction.count - 1].live
-        : null,
-    stitches: stitchesOf(instruction, pattern),
-  }));
+function withNames<T>(
+  names: readonly string[],
+  contents: readonly (readonly T[])[],
+  toLines: (one: T) => Line | Line[],
+): Section[] {
+  return contents.flatMap((own, i) =>
+    own.length === 0 ? [] : [{ name: names[i], lines: own.flatMap(toLines) }],
+  );
+}
+
+const toLine = (pattern: Pattern, instruction: Instruction): Line => ({
+  instruction,
+  rounds: null,
+  around:
+    instruction.kind === 'work'
+      ? pattern.operations[instruction.firstOperation + instruction.operations - 1].live
+      : null,
+  isCutShort: false,
+  stitches: stitchesOf(instruction, pattern),
+});
+
+function toRounds(
+  pattern: Pattern,
+  rounds: readonly Round[],
+  names: readonly string[],
+  starts: readonly number[],
+): Section[] {
+  const groups = inRounds(pattern, starts);
+  const contents = names.map((_, i) => groups.filter(({ section }) => section === i));
+  return withNames(names, contents, ({ from, to, stitches, instructions }) => {
+    // What is left to do once the round is worked says nothing about its stitches.
+    const last = instructions.findLastIndex(({ kind }) => kind === 'work' || kind === 'ring');
+    return instructions.map((instruction, i) => ({
+      ...toLine(pattern, instruction),
+      rounds: i === 0 ? { from, to } : null,
+      around: i === last ? stitches : null,
+      isCutShort: i === last && !rounds[to - 1].isWhole,
+    }));
+  });
+}
 
 function stitchesOf(instruction: Instruction, { operations, stitches }: Pattern): Stretch {
   const until = (first: number, end: number) => ({ first, count: end - first });
@@ -159,9 +203,9 @@ function stitchesOf(instruction: Instruction, { operations, stitches }: Pattern)
     case 'chain':
     case 'ring':
       return until(0, instruction.count);
-    case 'run': {
-      const { firstOperation, count } = instruction;
-      const next = operations[firstOperation + count]?.firstChild ?? total;
+    case 'work': {
+      const { firstOperation } = instruction;
+      const next = operations[firstOperation + instruction.operations]?.firstChild ?? total;
       return until(operations[firstOperation].firstChild, next);
     }
     case 'recount': {
@@ -174,67 +218,4 @@ function stitchesOf(instruction: Instruction, { operations, stitches }: Pattern)
     case 'fasten-off':
       return until(total - 1, total);
   }
-}
-
-function toRounds(pattern: Pattern, lines: readonly Line[]): RoundGroup[] {
-  const { operations, stitches } = pattern;
-  const markers = roundMarkers(pattern);
-  /** The operation that each round starts with. That of the ring comes before all others. */
-  const starts = markers.map(({ stitch }) => stitches[stitch].operation ?? -1);
-  const contents: Line[][] = markers.map(() => []);
-  let round = 0;
-  for (const { instruction } of lines) {
-    if (instruction.kind !== 'run') {
-      const isAtStart =
-        instruction.kind === 'taper' &&
-        stitches.length - instruction.stitches === markers[round + 1]?.stitch;
-      if (isAtStart) round++;
-      contents[round].push({
-        instruction,
-        around: null,
-        stitches: stitchesOf(instruction, pattern),
-      });
-      continue;
-    }
-    const end = instruction.firstOperation + instruction.count;
-    for (let first = instruction.firstOperation; first < end; ) {
-      while (starts[round + 1] <= first) round++;
-      const next = Math.min(end, starts[round + 1] ?? end);
-      const around = instruction.code === PLAIN.code ? null : operations[next - 1].live;
-      const part = { ...instruction, firstOperation: first, count: next - first };
-      contents[round].push({ instruction: part, around, stitches: stitchesOf(part, pattern) });
-      first = next;
-    }
-  }
-
-  const isPlain = (part: readonly Line[]) =>
-    part.length === 1 &&
-    part[0].instruction.kind === 'run' &&
-    part[0].instruction.code === PLAIN.code;
-  const groups: RoundGroup[] = [];
-  markers.forEach(({ round: number, stitch }, i) => {
-    const isLast = i === markers.length - 1;
-    const made = (markers[i + 1]?.stitch ?? stitches.length) - stitch;
-    const before = groups.at(-1);
-    const isRepeated = before?.stitches === made && isPlain(before.lines) && isPlain(contents[i]);
-    if (isRepeated && !isLast) {
-      const [{ instruction, stitches: covered }] = before.lines;
-      if (instruction.kind !== 'run') return;
-      const joined = { ...instruction, count: instruction.count + made };
-      groups[groups.length - 1] = {
-        ...before,
-        to: number,
-        lines: [
-          {
-            instruction: joined,
-            around: null,
-            stitches: { ...covered, count: covered.count + made },
-          },
-        ],
-      };
-    } else {
-      groups.push({ from: number, to: number, stitches: made, isLast, lines: contents[i] });
-    }
-  });
-  return groups;
 }

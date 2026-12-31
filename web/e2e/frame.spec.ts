@@ -1,6 +1,7 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
   choosePoint,
+  controls,
   draw,
   expectNothingUnderEdit,
   field,
@@ -12,21 +13,13 @@ import {
   type,
 } from './helpers.ts';
 
-/** Where every control of the page is, by what it is. The drawing itself may follow the shape. */
-const controls = (page: Page, within = 'body') =>
-  page.locator(within).evaluate((root) => {
-    const places: Record<string, string> = {};
-    for (const element of root.querySelectorAll('button, input, select, summary, h3, legend')) {
-      if (element.closest('.mat, .line, .chip, .findings')) continue;
-      const { x, y, width, height } = element.getBoundingClientRect();
-      const kind = [...(element.closest('[class]')?.classList ?? [])].join('.');
-      const name = `${element.tagName}.${kind} ${Object.keys(places).length}`;
-      // Headings say what they are about, and may get longer.
-      const isText = element.matches('h3, legend');
-      places[name] = (isText ? [x, y] : [x, y, width, height]).map(Math.round).join(' ');
-    }
-    return places;
-  });
+/** Without the stitches that the chosen one is worked into. */
+const withoutLinks = (places: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(places)
+      .filter(([name]) => !name.includes('.link'))
+      .map(([name, place], i) => [name.replace(/ \d+$/, ` ${i}`), place]),
+  );
 
 test('no control moves while an object is changed', async ({ page }) => {
   await startWith(page, 'Mushroom hat');
@@ -154,6 +147,71 @@ test('a second click on a button never meets another one', async ({ page }) => {
     await page.keyboard.press('Control+z');
     await expect(parts).toHaveCount(5);
     await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  }
+});
+
+test('no control moves in the stage for stitches', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await goTo(page, 'Stitches');
+  await settled(page);
+  await type(page, 'Stitch', '700');
+  const before = await controls(page);
+  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const show = (name: string) => page.getByRole('radio', { name, exact: true }).check();
+  const line = page.getByRole('slider', { name: 'Follow the spiral' });
+  const steps: Record<string, () => Promise<void>> = {
+    'the next stitch': () => press('Next stitch'),
+    'a stitch once around': () => line.press('ArrowUp'),
+    'an increase or decrease': () => press('Next increase or decrease'),
+    'the magic ring': () => line.press('Home'),
+    'the last stitch': () => line.press('End'),
+    'off the shape': () => show('Off the shape'),
+    stitches: () => show('Stitches'),
+    'the spiral': () => press('Spiral'),
+    'up to here': () => press('Up to here'),
+    'a refused number': () => type(page, 'Stitch', '99999'),
+  };
+  for (const [what, step] of Object.entries(steps)) {
+    await step();
+    const now = await controls(page);
+    // What it is worked into are one or two buttons in a line of text, or none.
+    expect(withoutLinks(now), what).toEqual(withoutLinks(before));
+  }
+  await page.getByRole('button', { name: 'Cut open' }).click();
+  await expect(page.getByRole('region', { name: 'Cut' })).toBeVisible();
+  const open = await controls(page);
+  expect(Object.values(open)).toEqual(expect.arrayContaining(Object.values(withoutLinks(before))));
+  await page.getByRole('radio', { name: 'Across' }).check();
+  expect(withoutLinks(await controls(page))).toEqual(withoutLinks(open));
+});
+
+test('a second click in the stage for stitches meets nothing else', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await goTo(page, 'Stitches');
+  await settled(page);
+  const stitch = field(page, 'Stitch');
+  const cut = page.getByRole('button', { name: 'Cut open' });
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 720],
+    [844, 390],
+    [600, 440],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await type(page, 'Stitch', '700');
+    await page.getByRole('button', { name: 'Choose no stitch' }).dblclick();
+    await expect(stitch).toHaveValue('');
+    await page.getByRole('button', { name: 'Show it' }).dblclick();
+    await expect(stitch).not.toHaveValue('');
+    const furthest = await stitch.inputValue();
+    await page.getByRole('button', { name: 'Choose no stitch' }).click();
+    await page.getByRole('button', { name: 'Show it' }).click();
+    await expect(stitch).toHaveValue(furthest);
+    await cut.dblclick();
+    await expect(cut).toHaveAttribute('aria-pressed', 'false');
+    await cut.click();
+    await expect(stitch).toHaveValue(furthest);
+    await cut.click();
   }
 });
 

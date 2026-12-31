@@ -69,9 +69,10 @@ export async function type(page: Page, label: string, value: string): Promise<vo
 export async function patternLines(page: Page) {
   await goTo(page, 'Stitches');
   await settled(page);
-  const text = await page.locator('.lines').evaluate((element) => element.textContent);
+  const text = await page.locator('.lines [role="listbox"]').textContent();
   await goTo(page, 'Shape');
-  return text;
+  // Spaces that keep a step on one line say no more than others.
+  return text?.replaceAll('\u00a0', ' ');
 }
 
 /** Looks for anything that acts where "Edit drawing" was, once it has been pressed. */
@@ -99,3 +100,22 @@ export async function expectNothingUnderEdit(
     await done.click();
   }
 }
+
+/**
+ * Where every control of the page is, by what it is. The drawing itself may follow the shape, and
+ * the list of instructions scrolls to the one that is chosen.
+ */
+export const controls = (page: Page, within = 'body') =>
+  page.locator(within).evaluate((root) => {
+    const places: Record<string, string> = {};
+    for (const element of root.querySelectorAll('button, input, select, summary, h3, legend')) {
+      if (element.closest('.mat, .line, .chip, .findings, .lines')) continue;
+      const { x, y, width, height } = element.getBoundingClientRect();
+      const kind = [...(element.closest('[class]')?.classList ?? [])].join('.');
+      const name = `${element.tagName}.${kind} ${Object.keys(places).length}`;
+      // Headings say what they are about, and may get longer.
+      const isText = element.matches('h3, legend');
+      places[name] = (isText ? [x, y] : [x, y, width, height]).map(Math.round).join(' ');
+    }
+    return places;
+  });
