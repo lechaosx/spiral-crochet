@@ -1,4 +1,5 @@
 import type { PatternSummary } from '../pattern/summary.ts';
+import { METHOD_NAMES } from '../pattern/text.ts';
 import type { ProjectContent } from '../projects/project.ts';
 import { fabricOf, sizeOf } from '../shape/edits.ts';
 import { sizesOf } from '../shape/view.ts';
@@ -26,6 +27,7 @@ export function WholePanel({ content, pattern, isBusy, onPreview, onCommit }: Wh
     ...content,
     design: { ...design, generation: { ...generation, ridgeAvoidance } },
   });
+  const isInRounds = generation.method === 'even-rounds';
   const endAcross = sizeOf(shape, shape.segments.length) / Math.PI;
   const { height, width, depth } = sizesOf(shape);
   const fabric = shape.segments.reduce((sum, _, part) => sum + fabricOf(shape, part), 0);
@@ -84,7 +86,12 @@ export function WholePanel({ content, pattern, isBusy, onPreview, onCommit }: Wh
         digits={2}
         onPreview={(value) => onPreview(setSpread(value))}
         onCommit={(value, joins) => onCommit(setSpread(value), joins)}
-        hint="Increases right above each other form visible lines. More of this scatters them, and single rounds meet their size a little less exactly."
+        isDisabled={isInRounds}
+        hint={
+          isInRounds
+            ? `Only for “${METHOD_NAMES.spiral}”. Even rounds are always scattered.`
+            : 'Increases right above each other form visible lines. More of this scatters them, and single rounds meet their size a little less exactly.'
+        }
         lines={3}
       />
       <Choice

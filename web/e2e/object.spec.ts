@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import {
   choosePoint,
   field,
   goTo,
   objectShown,
+  placeBy,
   seen,
   settled,
   startWith,
+  test,
   type,
 } from './helpers.ts';
 
@@ -349,6 +351,89 @@ test('the pattern is split by round, and the same stitches stay chosen', async (
   await split.uncheck();
   await expect(chosenLine(page)).toBeInViewport();
   expect(await stitchNumber(page)).toBe(1000);
+});
+
+test('the other way to place increases is chosen, compared and undone', async ({ page }) => {
+  await lookAt(page, 'Vase');
+  await type(page, 'Stitch', '1000');
+  const lines = () => options(page).allTextContents();
+  const fact = async (name: string) =>
+    Number.parseInt(
+      await about(page)
+        .locator('.facts > div')
+        .filter({ has: page.getByText(name, { exact: true }) })
+        .locator('dd')
+        .innerText(),
+      10,
+    );
+  const undo = page.getByRole('button', { name: 'Undo' });
+  const [made, round, nth] = [
+    await lines(),
+    await fact('Round'),
+    await fact('Stitch of the round'),
+  ];
+  await expect(undo).toBeDisabled();
+
+  await placeBy(page, 'Even rounds');
+  const even = await lines();
+  expect(even).not.toEqual(made);
+  expect(await fact('Round')).toBe(round);
+  expect(Math.abs((await fact('Stitch of the round')) - nth)).toBeLessThanOrEqual(2);
+  await expect(chosenLine(page)).toBeInViewport();
+  const total = async (column: number) => {
+    const row = page.getByRole('row', { name: /^Stitches/ });
+    return Number((await row.getByRole('cell').nth(column).innerText()).replace(',', ''));
+  };
+  const stretch = (await stretches(page)).at(-1)?.last;
+  expect(await total(1)).toBe(stretch);
+
+  await undo.click();
+  await settled(page);
+  expect(await lines()).toEqual(made);
+  expect(await fact('Round')).toBe(round);
+  await expect(undo).toBeDisabled();
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await settled(page);
+  await page.reload();
+  await goTo(page, 'Stitches');
+  await settled(page);
+  await expect(page.getByRole('radio', { name: 'Even rounds' })).toBeChecked();
+  expect(await lines()).toEqual(even);
+});
+
+test('the view and the cut stay when increases are placed the other way', async ({ page }) => {
+  await lookAt(page, 'Vase');
+  const front = await look(page);
+  await page.getByRole('button', { name: 'Cut open' }).click();
+  await page.getByRole('radio', { name: 'Across' }).check();
+  await page.getByRole('region', { name: 'Cut' }).getByRole('slider').press('PageDown');
+  await picture(page).press('ArrowLeft');
+  // The object has no outline while something else has the focus.
+  await page.getByRole('radio', { name: 'Stitch by stitch' }).focus();
+  await page.mouse.move(0, 0);
+  const turned = await look(page);
+  expect(turned).not.toBe(front);
+  const place = page.getByRole('region', { name: 'Cut' }).locator('label');
+  const height = await place.allTextContents();
+  await placeBy(page, 'Even rounds');
+  expect(await place.allTextContents()).toEqual(height);
+  expect(await look(page)).not.toBe(turned);
+  await placeBy(page, 'Stitch by stitch');
+  await page.mouse.move(0, 0);
+  expect(await look(page)).toBe(turned);
+});
+
+test('the spread of increases is only for those that are placed stitch by stitch', async ({
+  page,
+}) => {
+  await lookAt(page, 'Ball');
+  await placeBy(page, 'Even rounds');
+  await goTo(page, 'Shape');
+  await page.locator('.row.whole').click();
+  await expect(field(page, 'Spread of increases')).toBeDisabled();
+  await expect(page.locator('.panel')).toContainText('Stitch by stitch');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(field(page, 'Spread of increases')).toBeEnabled();
 });
 
 test('the object turns and goes back to the front', async ({ page }) => {

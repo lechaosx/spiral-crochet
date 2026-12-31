@@ -117,6 +117,38 @@ it('says where the count was given up for placement', () => {
   expect(find(shape, 'shaping-too-fast')).toEqual([]);
 });
 
+describe('even rounds', () => {
+  const inEvenRounds = (shape: Design, rowHeight = GAUGE.rowHeight): Design => ({
+    ...shape,
+    gauge: { ...shape.gauge, rowHeight },
+    generation: { ...shape.generation, method: 'even-rounds' },
+  });
+
+  // The taller the stitches, the more of them a round adds, and the further it is off half way.
+  it.each([6, 12, 20])('are right by their ends, with rows of %d mm', (rowHeight) => {
+    for (const shape of [...SHAPES, MUSHROOM_HAT, cone(90, 150)]) {
+      const design = inEvenRounds(shape, rowHeight);
+      expect(find(design, 'count-given-up'), shape.name).toEqual([]);
+      expect(find(design, 'shaping-too-fast'), shape.name).toEqual([]);
+    }
+  });
+
+  it('are reported where even increasing in every stitch is not enough', () => {
+    const nail = design('nail', node(stitches(3)), [
+      [rise(60), node(stitches(3))],
+      [rise(0), node(radius(70))],
+    ]);
+    const [found, ...others] = find(inEvenRounds(nail), 'shaping-too-fast');
+    expect(others).toEqual([]);
+    expect(found).toMatchObject({ direction: 'increase', possibleRatio: 2 });
+    expect(found.requiredRatio).toBeGreaterThan(2);
+    expect(found.stitches).toBeGreaterThan(1.5);
+    expect(found.region.from).toBeGreaterThan(50);
+    expect(found.region.to).toBeLessThan(80);
+    expect(find(inEvenRounds(nail), 'count-given-up')).toEqual([]);
+  });
+});
+
 it('reports a tube with room for fewer than three stitches', () => {
   const [found] = find(cylinder(2, 60), 'too-narrow');
   expect(found.stitches).toBeCloseTo(2, 9);

@@ -108,10 +108,17 @@ export const designFields = {
   /** Dimensions of the worked fabric, in mm. */
   gauge: z.strictObject({ stitchWidth: length, rowHeight: length, thickness: length }),
   generation: z.strictObject({
+    /**
+     * How increases and decreases are placed along the one spiral that every pattern is: each where
+     * the shape needs it, or evenly over rounds that have a whole number of stitches each. Documents
+     * that do not say are from when there was only the first.
+     */
+    method: z.enum(['spiral', 'even-rounds']).default('spiral'),
     stitch: stitchSchema,
     /**
      * What it costs to shape right above shaping of the turn before, in squared stitches of misfit.
-     * More of it staggers shaping between turns; 0 places all shaping for the best fit.
+     * More of it staggers shaping between turns; 0 places all shaping for the best fit. Even rounds
+     * have no use for it, as their counts leave no misfit to weigh it against.
      */
     ridgeAvoidance: finite.min(0).max(4),
   }),
@@ -129,6 +136,7 @@ export type Segment = z.infer<typeof segment>;
 export type SideCurve = z.infer<typeof curve>;
 export type Join = DesignNode['join'];
 export type Section = z.infer<typeof section>;
+export type Method = Design['generation']['method'];
 export type Gauge = z.infer<typeof designSchema>['gauge'];
 
 export interface DesignIssue {

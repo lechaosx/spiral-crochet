@@ -14,6 +14,7 @@ Draw the side of an object, type its sizes, and get a crochet pattern for it, wo
 - **Takes any stitch**, as long as you work the whole piece in it. Say how large it comes out with your yarn and hook, or start from an estimate.
 - **Checks every stitch against the drawing.** Choose one in the 3D view to see where it goes and how far off the drawing it is.
 - **Says what will not work.** Where crochet cannot follow the shape, it marks the place and suggests what would help.
+- **Shapes it in two ways and compares them:** with each increase and decrease where the drawing needs it, or in even rounds as in classical patterns.
 - **Gives you the pattern** to copy, print or save as text, as one spiral or split by round.
 
 ## Known limits

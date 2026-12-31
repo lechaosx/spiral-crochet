@@ -369,6 +369,72 @@ h2 {
   font-variant-numeric: tabular-nums;
 }
 
+/* Both ways to make the pattern, with the present one marked as in the choice below. */
+.methods table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.methods :is(th, td) {
+  padding: 3px 8px;
+  line-height: 18px;
+  text-align: right;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.methods thead th {
+  width: 70px;
+  padding-inline: 4px 8px;
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 16px;
+  white-space: normal;
+}
+
+.methods tbody th {
+  padding-inline: 0;
+  text-align: left;
+  white-space: normal;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.methods tbody tr {
+  border-top: 1px solid var(--rule);
+}
+
+.methods tbody th[scope="rowgroup"] {
+  padding-block: 8px 2px;
+  color: var(--ink);
+}
+
+.methods tr:has([scope="rowgroup"]) + tr {
+  border-top: 0;
+}
+
+.methods .current {
+  background: var(--well);
+}
+
+.methods td.current {
+  font-weight: 650;
+}
+
+.methods .hint {
+  margin-top: 8px;
+  /* What it says comes later than the rest. */
+  min-height: 4lh;
+}
+
+.method {
+  flex: none;
+  padding: 10px 16px 6px;
+  border-top: 1px solid var(--rule-strong);
+}
+
 /* It has the height that it takes to say why it cannot be. */
 .check.even {
   min-height: 40px;
@@ -610,6 +676,12 @@ h2 {
 
   .keys {
     display: none;
+  }
+}
+
+@media (560px <= width < 940px) {
+  .methods .hint {
+    min-height: 6lh;
   }
 }
 

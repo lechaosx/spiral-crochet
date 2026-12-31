@@ -79,3 +79,7 @@ export function foldRepeats<T>(items: readonly T[]): Folded<T>[] {
   }
   return folded;
 }
+
+/** Items that are written, each once however often it is repeated. */
+export const countItems = <T>(folded: readonly Folded<T>[]): number =>
+  folded.reduce((sum, one) => sum + ('item' in one ? 1 : countItems(one.body)), 0);

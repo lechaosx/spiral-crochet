@@ -3,7 +3,7 @@ import { Check, Copy, Download, Printer } from 'lucide-react';
 import { useDeferredValue, useEffect, useState } from 'react';
 import type { Chosen } from '../pattern/chosen.ts';
 import type { PatternState, PatternSummary } from '../pattern/summary.ts';
-import { aboutRounds, handednessOf, legendOf } from '../pattern/text.ts';
+import { aboutMethod, aboutRounds, handednessOf, legendOf } from '../pattern/text.ts';
 import { fileNameOf } from '../projects/file.ts';
 import { download } from '../ui/download.ts';
 import { usePreferences } from '../ui/preferences.ts';
@@ -69,7 +69,7 @@ export function PatternPanel(props: PatternPanelProps) {
               <p>
                 {shown.start === 'chain' && 'Chain and join. After that, '}
                 {shown.start === 'chain' ? 'work' : 'Work'} one continuous spiral, without joining
-                or turning.
+                or turning. {aboutMethod[shown.method]}
               </p>
               {hasRounds && <p>{aboutRounds(shown)}</p>}
               <dl>

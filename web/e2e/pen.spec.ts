@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test';
-import { field, patternLines, settled } from './helpers.ts';
+import { expect, type Page } from '@playwright/test';
+import { field, patternLines, settled, test } from './helpers.ts';
 
 async function begin(page: Page) {
   await page.goto('/');

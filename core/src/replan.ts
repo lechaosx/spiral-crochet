@@ -3,17 +3,11 @@ import type { Design } from './design.ts';
 import { type Diagnostic, diagnoseShaping, diagnoseSurface } from './diagnostics.ts';
 import type { Estimate, LearnedGauge } from './gauge.ts';
 import { describePattern, type Generation, generate, workOn } from './generate.ts';
+import { largestLean } from './measures.ts';
 import { interpolate } from './numerics.ts';
 import { MINIMUM_LIVE, type WorkedOperation } from './pattern.ts';
 import { RECOUNT, type Worked } from './progress.ts';
-import {
-  buildSpiral,
-  columnAhead,
-  fittedAt,
-  lastRowDistance,
-  type Path,
-  type Spiral,
-} from './spiral.ts';
+import { buildSpiral, fittingAt, lastRowDistance, type Path, type Spiral } from './spiral.ts';
 import { OPERATIONS, type Operation } from './stitches.ts';
 import { rowAt, type Surface } from './surface.ts';
 
@@ -120,9 +114,6 @@ function blendTurnsFor(spiral: Spiral, from: number, surplus: number): number {
   return shortest;
 }
 
-const fittingAt = (spiral: Spiral, turn: number): number =>
-  fittedAt(spiral, columnAhead(spiral, turn)) - fittedAt(spiral, turn);
-
 function replay(course: Course, operations: readonly Operation[]): void {
   let next = 0;
   while (next < operations.length || course.consumed >= course.lap.to) {
@@ -215,7 +206,7 @@ export function replan(design: Design, worked: Worked): Generation {
   if (Math.abs(lengthMm) > NOTABLE_ROWS * rowHeight || Math.abs(stitches) > NOTABLE_STITCHES) {
     diagnostics.push({ kind: 'left-over', lengthMm, stitches });
   }
-  return { ok: true, surface, path, pattern, diagnostics };
+  return { ok: true, surface, path, pattern, lean: largestLean(course), diagnostics };
 }
 
 /** A size that a pattern gives with the gauge it was made for, and with the learned one. */

@@ -1,6 +1,5 @@
 import type { Design } from '../src/design.ts';
 import { generate } from '../src/generate.ts';
-import { workInRounds } from './baselines.ts';
 import { type CountAccuracy, measureCount, measurePlacement, ridgeShare } from './evaluate.ts';
 import { MUSHROOM_HAT } from './examples.ts';
 import { reportGauge } from './gauge-report.ts';
@@ -11,6 +10,11 @@ import { ellipsoid, SHAPES } from './shapes.ts';
 const withAvoidance = (design: Design, ridgeAvoidance: number): Design => ({
   ...design,
   generation: { ...design.generation, ridgeAvoidance },
+});
+
+const inEvenRounds = (design: Design): Design => ({
+  ...design,
+  generation: { ...design.generation, method: 'even-rounds' },
 });
 
 function run(design: Design) {
@@ -37,17 +41,13 @@ const countOf = (codes: readonly string[], code: string) => codes.filter((c) => 
 
 const runs = [...SHAPES, withAvoidance(MUSHROOM_HAT, 0)].map(run);
 const nameOf = ({ design }: Run) => design.name;
+const accuracyOf = ({ design, surface, ringStitches, codes }: Run) =>
+  measureCount(surface, design, ringStitches, codes);
 const compared = new Map(
-  runs.map(({ design, surface, ringStitches, codes }) => {
-    const rounds = workInRounds(surface, design);
-    return [
-      design,
-      {
-        rounds,
-        spiral: measureCount(surface, design, ringStitches, codes),
-        byRounds: measureCount(surface, design, rounds.ringStitches, rounds.codes),
-      },
-    ] as const;
+  runs.map((spiral) => {
+    const rounds = run(inEvenRounds(spiral.design));
+    const byRounds = accuracyOf(rounds);
+    return [spiral.design, { rounds, spiral: accuracyOf(spiral), byRounds }] as const;
   }),
 );
 
@@ -57,10 +57,9 @@ const columns = ({ design }: Run, read: (accuracy: CountAccuracy) => number) => 
 };
 
 console.log(`
-The generated spiral is compared with patterns made round by round, whose stitch counts are read off
-the shape at the finished edge of each round and whose shaping is spread evenly over the round. Both
-are measured from their instructions alone, with rows counted by a stitch marker unless stated. Ridge
-avoidance is 0 unless stated.`);
+The spiral that places every stitch by itself is compared with the one in even rounds. Both are
+measured from their instructions alone, with rows counted by a stitch marker unless stated. Ridge
+avoidance is 0 unless stated, and even rounds have none.`);
 
 print('Largest error of the live stitch count, in stitches', runs, nameOf, (item) =>
   columns(item, ({ largest }) => largest),
@@ -119,26 +118,31 @@ print(
   'Percentage of shaping within a stitch of shaping one, two and three turns before',
   runs.filter(({ codes }) => codes.some((code) => code !== 'PLAIN')),
   nameOf,
-  ({ design }) =>
-    Object.fromEntries(
-      [0, 0.25, 1].map((avoidance) => {
-        const { surface, ringStitches, codes } = run(withAvoidance(design, avoidance));
-        const shares = [1, 2, 3].map((turns) => ridgeShare(ringStitches, codes, turns));
-        const { largest } = measureCount(surface, design, ringStitches, codes);
-        const text = shares.map((share) => (100 * share).toFixed(0)).join(' / ');
-        return [`avoidance ${avoidance}`, `${text}, error ${largest.toFixed(2)}`];
-      }),
-    ),
+  ({ design }) => {
+    const describe = (made: Run) => {
+      const shares = [1, 2, 3].map((turns) => ridgeShare(made.ringStitches, made.codes, turns));
+      const text = shares.map((share) => (100 * share).toFixed(0)).join(' / ');
+      return `${text}, error ${accuracyOf(made).largest.toFixed(2)}`;
+    };
+    const spirals = [0, 0.25, 1].map(
+      (avoidance) =>
+        [`avoidance ${avoidance}`, describe(run(withAvoidance(design, avoidance)))] as const,
+    );
+    return { ...Object.fromEntries(spirals), rounds: describe(compared.get(design)!.rounds) };
+  },
 );
 
 print('Size and processor time', runs, nameOf, ({ design, pattern }) => ({
   stitches: pattern.stitches.length,
   ms: show(medianTime(design), 0),
+  'rounds: ms': show(medianTime(inEvenRounds(design)), 0),
 }));
 
 console.log('\nDiagnostics');
 for (const { design, diagnostics } of runs) {
+  const { rounds } = compared.get(design)!;
   for (const diagnostic of diagnostics) console.log(design.name, JSON.stringify(diagnostic));
+  for (const { kind } of rounds.diagnostics) console.log(`${design.name}, in even rounds: ${kind}`);
 }
 
 reportGauge();

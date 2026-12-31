@@ -54,6 +54,7 @@ export interface DesignOptions {
   readonly end?: Design['shape']['end'];
   readonly gauge?: Gauge;
   readonly ridgeAvoidance?: number;
+  readonly method?: Design['generation']['method'];
 }
 
 const joined = ({ tangent, ...drawn }: DrawnNode): DesignNode => ({
@@ -66,7 +67,7 @@ export function design(
   name: string,
   tip: DrawnNode,
   segments: readonly (readonly [Placement, DrawnNode])[],
-  { end = 'open', gauge = GAUGE, ridgeAvoidance = 0 }: DesignOptions = {},
+  { end = 'open', gauge = GAUGE, ridgeAvoidance = 0, method = 'spiral' }: DesignOptions = {},
 ): Design {
   const nodes = [tip, ...segments.map(([, to]) => to)];
   return {
@@ -88,7 +89,7 @@ export function design(
       end,
     },
     gauge,
-    generation: { stitch: { name: 'any stitch', abbreviation: 'ST' }, ridgeAvoidance },
+    generation: { method, stitch: { name: 'any stitch', abbreviation: 'ST' }, ridgeAvoidance },
   };
 }
 

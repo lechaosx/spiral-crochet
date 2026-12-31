@@ -46,6 +46,7 @@ const design = (name: string, made: Shape): Design => ({
   shape: made,
   gauge: EARLIER_HAT.gauge,
   generation: {
+    method: 'spiral',
     stitch: EARLIER_HAT.stitch,
     ridgeAvoidance: 1,
   },

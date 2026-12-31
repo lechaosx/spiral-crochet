@@ -1,4 +1,9 @@
-import { type Design, formatInstruction, type StitchLabel } from '@spiral-crochet/core';
+import {
+  type Design,
+  formatInstruction,
+  type Method,
+  type StitchLabel,
+} from '@spiral-crochet/core';
 import { isMirrorSymmetric } from '../shape/view.ts';
 import { formatLength, type Unit } from '../units.ts';
 import type { Line, PatternSummary } from './summary.ts';
@@ -10,6 +15,18 @@ export const legendOf = ({ name, abbreviation }: StitchLabel) => [
   ['DEC', `decrease: the next two stitches together, with one ${abbreviation}`],
   ['[…] × 3', 'what is in the brackets, three times in a row'],
 ];
+
+export const METHOD_NAMES: Readonly<Record<Method, string>> = {
+  spiral: 'Stitch by stitch',
+  'even-rounds': 'Even rounds',
+};
+
+/** How the pattern was made. */
+export const aboutMethod: Readonly<Record<Method, string>> = {
+  spiral: 'Increases and decreases are placed stitch by stitch, each where the shape needs it.',
+  'even-rounds':
+    'Increases and decreases are placed in even rounds: each round has the whole number of stitches that fits it, and its increases or decreases are spread evenly over it, shifted from those below.',
+};
 
 /** How to work a shape so that it does not come out as its mirror image; null if that is the same. */
 export const handednessOf = (shape: Design['shape']): string | null =>
@@ -52,7 +69,7 @@ export function patternSheet(
   pattern: PatternSummary,
   { hasRounds, unit }: { readonly hasRounds: boolean; readonly unit: Unit },
 ): string {
-  const { sections, byRound, start, stitch, stitches } = pattern;
+  const { method, sections, byRound, start, stitch, stitches } = pattern;
   const handedness = handednessOf(shape);
   const head = [
     name,
@@ -60,6 +77,7 @@ export function patternSheet(
     start === 'chain'
       ? `A chain joined into a ring, and ${stitches} stitches in one continuous spiral. After that, don’t join or turn.`
       : `${stitches} stitches in one continuous spiral. Don't join or turn.`,
+    aboutMethod[method],
     ...(handedness === null ? [] : [handedness]),
     `Stitches ${formatLength(gauge.stitchWidth, unit, 1)} wide, rows ${formatLength(gauge.rowHeight, unit, 1)} high.`,
     '',

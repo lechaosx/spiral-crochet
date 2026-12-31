@@ -1,5 +1,6 @@
 import {
   type Course,
+  lastToWorkInto,
   layAhead,
   layLiveEdge,
   startCourse,
@@ -8,6 +9,7 @@ import {
 } from './course.ts';
 import type { Design } from './design.ts';
 import { type Diagnostic, diagnoseShaping, diagnoseSurface } from './diagnostics.ts';
+import { largestLean } from './measures.ts';
 import { meridianStitches } from './meridian.ts';
 import { lastIndexAtOrBelow } from './numerics.ts';
 import {
@@ -17,6 +19,7 @@ import {
   type Stitch,
   type WorkedOperation,
 } from './pattern.ts';
+import { workEvenRounds } from './rounds.ts';
 import { planShaping } from './shaping.ts';
 import {
   buildSpiral,
@@ -37,6 +40,11 @@ export type Generation =
       /** Where on the shape the working edge is, by the turns that `Stitch.turn` counts. */
       readonly path: Path;
       readonly pattern: Pattern;
+      /**
+       * The furthest that shaping pushes a stitch along its row, away from where the drawn shape has
+       * it, in stitches. None on surfaces of revolution.
+       */
+      readonly lean: number;
       readonly diagnostics: readonly Diagnostic[];
     }
   | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] };
@@ -119,13 +127,7 @@ export function workOn(
     // shaping put off past the horizon does not gather anywhere.
     workLap(course, (until) => workUntil(until, course.produced));
   }
-  // The taper is worked into the turn before the edge levels off, so the last stitch to work into
-  // is the one that ends nearest to that point.
-  const { levelTurn } = spiral;
-  let last = course.consumed;
-  const isCloser = (a: number, b: number) =>
-    Math.abs(turns[a] - levelTurn) < Math.abs(turns[b] - levelTurn);
-  while (last < course.lap.to && isCloser(last + 1, last)) last++;
+  const last = lastToWorkInto(course);
   workUntil(last, last);
   layLiveEdge(course);
 }
@@ -208,13 +210,17 @@ export function generateWith(design: Design, resolution: number): Generation {
     buildSpiral(surface, design, path, resolution),
     Math.max(MINIMUM_LIVE, Math.round(fitting)),
   );
-  workOn(course, design);
+  if (design.generation.method === 'even-rounds') {
+    workEvenRounds(course);
+    layLiveEdge(course);
+  } else workOn(course, design);
   const pattern = describePattern(course, design, start);
   return {
     ok: true,
     surface,
     path,
     pattern,
+    lean: largestLean(course),
     diagnostics: [
       ...diagnoseSurface(surface, design, lastRowDistance(surface, design)),
       ...diagnoseShaping(pattern, course, design),

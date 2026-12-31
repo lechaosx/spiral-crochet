@@ -3,8 +3,10 @@ import { drawnHandle, isSmooth, sizeOf, spaceNodes } from '../shape/edits.ts';
 import { nodesOf, type Shape, sketchOf } from '../shape/nodes.ts';
 import { isRoundOutline } from '../shape/view.ts';
 import { formatLength, roundUp, type Unit } from '../units.ts';
+import type { Comparison } from './compare.ts';
 import type { Spot } from './spot.ts';
 import type { Finding } from './summary.ts';
+import { METHOD_NAMES } from './text.ts';
 
 /**
  * - `stop`: nothing can be crocheted.
@@ -78,10 +80,13 @@ function lookAt(stretch: Finding['stretch'], shape: Shape, reach = 0) {
   };
 }
 
+const CHOOSE_SPIRAL = `choose “${METHOD_NAMES.spiral}” in the stage “Stitches”`;
+
 /** Explains a finding about a new design in the words of someone who crochets. */
 export function explain(finding: Finding, design: Design, unit: Unit): Explanation {
   const { diagnostic, stretch } = finding;
   const { gauge, shape, generation } = design;
+  const isInRounds = generation.method === 'even-rounds';
   const length = (mm: number) => formatLength(mm, unit);
   const least = (mm: number) => formatLength(roundUp(mm, unit), unit);
   // Fabric is thin, so its thickness would be lost in centimetres.
@@ -144,10 +149,12 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
       const { live, fitting, radiusMm } = diagnostic;
       const isShort = live < fitting;
       // The first stitches have none before them to be kept apart from.
-      const isSpread = generation.ridgeAvoidance > 0 && diagnostic.operations.from > 0;
+      const isSpread =
+        !isInRounds && generation.ridgeAvoidance > 0 && diagnostic.operations.from > 0;
       const { isRound, isShifted, withExtraFabric } = lookAt(stretch, shape, nearby);
       const hasExtraFabric = withExtraFabric.length > 0;
-      const isSudden = isRound && !isShifted && (hasExtraFabric || !isSpread);
+      // Even rounds only miss the count where there is no room for enough increases or decreases.
+      const isSudden = isInRounds || (isRound && !isShifted && (hasExtraFabric || !isSpread));
       const onlySpread = isRound && !isShifted && !isSudden;
       const reasons = [
         !isRound && 'where the outline needs them',
@@ -175,13 +182,16 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
     case 'misplaced-shaping': {
       const { isShifted } = lookAt(stretch, shape, nearby);
       const { offCentreMm } = diagnostic;
+      const cause = isShifted ? 'sideways shift' : 'outline';
       return {
         weight: 'change',
         title: isShifted ? 'Straighter than drawn' : 'Rounder than drawn',
-        what: `The increases and decreases cannot all go where the ${isShifted ? 'sideways shift' : 'outline'} needs them${offCentreMm >= 1 ? `. The fabric ends up to ${length(offCentreMm)} off to the side` : ''}.`,
-        help: isShifted
-          ? 'Make it wider here, or let it shift sideways over a longer distance.'
-          : 'Make the outline rounder, or let the size change over a longer distance.',
+        what: `${isInRounds ? `Even rounds spread increases and decreases all the way around, and not to where the ${cause} needs them` : `The increases and decreases cannot all go where the ${cause} needs them`}${offCentreMm >= 1 ? `. The fabric ends up to ${length(offCentreMm)} off to the side` : ''}.`,
+        help: isInRounds
+          ? `${sentence([CHOOSE_SPIRAL])}, which follows it better.`
+          : isShifted
+            ? 'Make it wider here, or let it shift sideways over a longer distance.'
+            : 'Make the outline rounder, or let the size change over a longer distance.',
       };
     }
     case 'too-narrow': {
@@ -269,6 +279,58 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
     case 'left-over':
       throw new Error(`${diagnostic.kind} is not about a new design`);
   }
+}
+
+/** Differences in mm that are not seen in what is shown of them. */
+const UNSEEN = 0.05;
+
+/** What the two ways to make a pattern of a design mean for this one, as the pattern is shown. */
+export function verdictOn(
+  { spiral, 'even-rounds': rounds }: Comparison,
+  { shape, gauge }: Design,
+  unit: Unit,
+  hasRounds: boolean,
+): string {
+  if (spiral.stacked === null && rounds.stacked === null) {
+    return 'Nothing has to be increased or decreased here, so both ways come out the same.';
+  }
+  const { isRound, isShifted } = lookAt(null, shape);
+  const perStitch = gauge.stitchWidth / Math.PI / 2;
+  if (isShifted && rounds.furthest - spiral.furthest > perStitch) {
+    return `Even rounds cannot follow a sideways shift. Here they come out up to ${formatLength(rounds.furthest, unit)} off the drawing.`;
+  }
+  // Above zero where even rounds are further off.
+  const apart = [rounds.furthest - spiral.furthest, rounds.typical - spiral.typical];
+  const isFurther = apart.some((mm) => mm > UNSEEN);
+  const isCloser = apart.some((mm) => mm < -UNSEEN);
+  if (!isRound && rounds.lean - spiral.lean > 1 && !(isCloser && !isFurther)) {
+    return `Even rounds do not gather increases and decreases where the outline needs them. Here some stitches end up ${Math.round(rounds.lean)} places along the row from where they are drawn.`;
+  }
+
+  const isLittle = apart.every((mm) => Math.abs(mm) <= perStitch);
+  const closer = isLittle
+    ? 'a little closer to the drawing, by less than one stitch in a round'
+    : 'closer to the drawing';
+  const [steps, others] = hasRounds
+    ? [rounds.stepsByRound, spiral.stepsByRound]
+    : [rounds.steps, spiral.steps];
+  return [
+    isFurther && isCloser
+      ? 'Neither comes closer to the drawing everywhere.'
+      : isFurther
+        ? `Stitch by stitch comes ${closer}.`
+        : isCloser
+          ? `Even rounds come ${closer}.`
+          : 'Both come as close to the drawing.',
+    hasRounds ? 'Split by round,' : 'Without the split by round,',
+    steps < 0.9 * others
+      ? hasRounds
+        ? 'even rounds repeat more and are easier to remember.'
+        : 'even rounds take fewer steps to read.'
+      : others < 0.9 * steps
+        ? 'stitch by stitch takes fewer steps to read.'
+        : 'both take about as many steps to read.',
+  ].join(' ');
 }
 
 const sentence = (alternatives: readonly string[]): string => {

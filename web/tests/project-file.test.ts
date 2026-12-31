@@ -12,7 +12,8 @@ const file = () => JSON.parse(writeProjectFile(content));
 it('reads back what it wrote', () => {
   const { design } = content;
   const loose = { ...content, design: { ...design, shape: letGo(design.shape, 4) } };
-  for (const one of [content, loose]) {
+  const generation = { ...design.generation, method: 'even-rounds' as const };
+  for (const one of [content, loose, { ...content, design: { ...design, generation } }]) {
     expect(readProjectFile(writeProjectFile(one))).toEqual({ ok: true, content: one });
   }
 });
@@ -22,7 +23,7 @@ it.each([
   ['a cut-off file', writeProjectFile(content).slice(0, 500), 'damaged'],
   ['another JSON file', '{"name": "x"}', 'not a project file'],
   ['a list', '[]', 'not a project file'],
-  ['a newer version', JSON.stringify({ ...file(), version: 5 }), 'newer version'],
+  ['a newer version', JSON.stringify({ ...file(), version: 6 }), 'newer version'],
   ['a missing part', JSON.stringify({ ...file(), startsAt: undefined }), 'damaged'],
   ['a hook without a size', JSON.stringify({ ...file(), material: { yarn: '' } }), 'damaged'],
 ])('refuses %s with a reason', (_, text, reason) => {
@@ -76,6 +77,13 @@ describe('a file from before', () => {
 
   it('parts could be let go of has the same content', () => {
     expect(opened({ ...file(), version: 3 })).toEqual(content);
+  });
+
+  it('there were even rounds is worked stitch by stitch', () => {
+    const before = file();
+    delete before.design.generation.method;
+    expect(opened({ ...before, version: 4 })).toEqual(content);
+    expect(content.design.generation.method).toBe('spiral');
   });
 
   it('the yarn was noted keeps its own gauge, also once the yarn and the hook are', () => {

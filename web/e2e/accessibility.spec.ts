@@ -1,6 +1,16 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
-import { choosePoint, draw, goTo, settled, startWith, type } from './helpers.ts';
+import { expect } from '@playwright/test';
+import {
+  choosePoint,
+  compared,
+  draw,
+  goTo,
+  placeBy,
+  settled,
+  startWith,
+  test,
+  type,
+} from './helpers.ts';
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`no accessibility rule is broken in ${colorScheme} colours`, async ({ page }) => {
@@ -44,7 +54,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Control+z');
     await goTo(page, 'Stitches');
     await type(page, 'Stitch', '500');
+    await compared(page);
     await check('a stitch');
+    await placeBy(page, 'Even rounds');
+    await page.keyboard.press('Escape');
+    await check('all stitches, in even rounds');
+    await type(page, 'Stitch', '500');
     await page.getByRole('radio', { name: 'Off the shape' }).check();
     await page.getByRole('button', { name: 'Cut open' }).click();
     await page.getByRole('button', { name: 'Up to here' }).click();

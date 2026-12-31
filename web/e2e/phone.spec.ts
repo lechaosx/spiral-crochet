@@ -1,17 +1,20 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import {
   centreOf,
   choosePoint,
+  controls,
   draw,
   expectNothingUnderEdit,
   field,
   goTo,
   objectShown,
   patternLines,
+  placeBy,
   pointAt,
   seen,
   settled,
   startWith,
+  test,
   type,
 } from './helpers.ts';
 
@@ -307,6 +310,30 @@ test('a cut leaves what is said about the stitch where it is', async ({ page }) 
     );
     expect(isSeen, at).toBe(true);
     await cut.tap();
+  }
+});
+
+test('the way to place increases is chosen by touch at every size', async ({ page }) => {
+  await startWith(page, 'Ball');
+  await goTo(page, 'Stitches');
+  await settled(page);
+  for (const [width, height] of [...TOUCHED, ...WITH_BARS]) {
+    await page.setViewportSize({ width, height });
+    const at = `at ${width} × ${height}`;
+    for (const way of ['Even rounds', 'Stitch by stitch'] as const) {
+      const before = await controls(page);
+      const choice = page.getByRole('radio', { name: way });
+      await expect(choice, at).toBeInViewport({ ratio: 1 });
+      expect((await boxOf(choice)).height, at).toBeGreaterThanOrEqual(42);
+      await choice.tap();
+      await placeBy(page, way);
+      const now = await controls(page);
+      // The way to the stitch that is furthest off stands in a sentence.
+      for (const places of [before, now]) {
+        for (const name of Object.keys(places)) if (name.includes('link')) delete places[name];
+      }
+      expect(now, at).toEqual(before);
+    }
   }
 });
 

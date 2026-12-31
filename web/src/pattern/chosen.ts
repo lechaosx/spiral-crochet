@@ -1,5 +1,5 @@
 import { type Instruction, placeOf, TILES } from '@spiral-crochet/core';
-import type { StitchTable } from '../object/model.ts';
+import type { ObjectModel, StitchTable } from '../object/model.ts';
 import type { StartsAt } from '../shape/view.ts';
 import type { Line } from './summary.ts';
 
@@ -52,6 +52,18 @@ export function chosenIn(lines: readonly Line[], chosen: Chosen): Chosen | null 
   if (lineOf(lines, chosen) >= 0) return chosen;
   const line = lines.findLast(({ instruction }) => instruction.kind === by);
   return line === undefined ? null : choose(line);
+}
+
+/** The stitch of another pattern of the same shape that is as far around in the same round. */
+export function samePlace(from: ObjectModel, to: ObjectModel, stitch: number): number {
+  const spanOf = ({ rounds, stitches }: ObjectModel, round: number) => ({
+    first: rounds[round],
+    count: (rounds[round + 1] ?? stitches.count) - rounds[round],
+  });
+  const round = from.rounds.findLastIndex((first) => first <= stitch);
+  const own = spanOf(from, round);
+  const other = spanOf(to, Math.min(round, to.rounds.length - 1));
+  return other.first + Math.floor(((stitch - own.first + 0.5) / own.count) * other.count);
 }
 
 /** The first stitch of the next or previous increase or decrease; null if there is none. */

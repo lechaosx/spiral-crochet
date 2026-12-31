@@ -7,6 +7,7 @@ import {
   inRounds,
   inSections,
   liveStitchesAt,
+  type Method,
   type Pattern,
   partNames,
   type Round,
@@ -14,6 +15,8 @@ import {
   type Start,
   type StitchLabel,
   type Surface,
+  stackedShare,
+  wordsOf,
 } from '@spiral-crochet/core';
 import { asWorked, describeObject, type ObjectModel } from '../object/model.ts';
 import { stitchesOfParts } from '../object/parts.ts';
@@ -53,7 +56,25 @@ export interface Section {
   readonly lines: readonly Line[];
 }
 
+/** What tells one pattern of a design from another. */
+export interface PatternMeasures {
+  /** How far the stitches lie off the drawn shape, sideways in mm: at most, and as a mean square. */
+  readonly furthest: number;
+  readonly typical: number;
+  readonly stitches: number;
+  /** Steps that are written, each once however often it is repeated. */
+  readonly steps: number;
+  /** The same where the pattern is split by round. */
+  readonly stepsByRound: number;
+  /** Part of the increases and decreases right above one of the round below. Null without any. */
+  readonly stacked: number | null;
+  /** The furthest that a stitch is pushed along its row, in stitches. */
+  readonly lean: number;
+}
+
 export interface PatternSummary {
+  readonly method: Method;
+  readonly measures: PatternMeasures;
   readonly sections: readonly Section[];
   /** The same split by round. */
   readonly byRound: readonly Section[];
@@ -137,11 +158,24 @@ function summarise(
   const starts = stitchesOfParts(object, names.length)
     .slice(1)
     .map(({ first }) => pattern.stitches[first]?.operation ?? pattern.operations.length);
+  const sections = withNames(names, inSections(pattern, starts), (instruction) =>
+    toLine(pattern, instruction),
+  );
+  const byRound = toRounds(pattern, rounds, names, starts);
+  const { outside } = object.stitches;
   return {
-    sections: withNames(names, inSections(pattern, starts), (instruction) =>
-      toLine(pattern, instruction),
-    ),
-    byRound: toRounds(pattern, rounds, names, starts),
+    method: design.generation.method,
+    measures: {
+      furthest: Math.abs(outside[object.furthest]),
+      typical: Math.sqrt(outside.reduce((sum, mm) => sum + mm * mm, 0) / outside.length),
+      stitches: pattern.stitches.length,
+      steps: stepsIn(sections),
+      stepsByRound: stepsIn(byRound),
+      stacked: stackedShare(pattern),
+      lean: generation.lean,
+    },
+    sections,
+    byRound,
     takesOwnFirst: rounds.some((round) => round.takesOwnFirst),
     stitch: design.generation.stitch,
     stitches: pattern.stitches.length,
@@ -154,6 +188,18 @@ function summarise(
     object,
   };
 }
+
+const stepsIn = (sections: readonly Section[]): number =>
+  sections
+    .flatMap(({ lines }) => lines)
+    .reduce(
+      (sum, { instruction }) =>
+        sum +
+        (instruction.kind === 'work'
+          ? wordsOf(instruction.phrases, '').filter(({ operation }) => operation !== null).length
+          : 1),
+      0,
+    );
 
 function withNames<T>(
   names: readonly string[],

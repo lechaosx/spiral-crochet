@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import {
   choosePoint,
   dragPoint,
@@ -9,6 +9,7 @@ import {
   pointAt,
   settled,
   startWith,
+  test,
   type,
 } from './helpers.ts';
 

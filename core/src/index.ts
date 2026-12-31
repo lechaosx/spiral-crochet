@@ -5,6 +5,7 @@ export {
   type Gauge,
   type Join,
   LARGEST_BEND,
+  type Method,
   partNames,
   type Section,
   type Segment,
@@ -57,6 +58,7 @@ export {
   startingProfile,
   type Working,
 } from './material.ts';
+export { stackedShare } from './measures.ts';
 export { type Place, placeIn, type RoundCount } from './measuring.ts';
 export { layNet, type Net, placeNet, TILES } from './net.ts';
 export type { Pattern, Start, Stitch, WorkedOperation } from './pattern.ts';

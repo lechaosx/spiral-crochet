@@ -15,6 +15,8 @@ interface StitchPanelProps {
   readonly unit: Unit;
   /** It is that of an earlier shape. */
   readonly isOld: boolean;
+  /** What holds for the pattern as a whole, whichever stitch is chosen. */
+  readonly children: ReactNode;
 }
 
 const whole = (count: number) => count.toLocaleString('en');
@@ -23,7 +25,7 @@ const small = (unit: Unit) => (unit === 'in' ? 'in' : 'mm');
 
 /** What is known about the chosen stitch, or about all of them. */
 export function StitchPanel(props: StitchPanelProps) {
-  const { pattern, chosen, line, onChoose, unit, isOld } = props;
+  const { pattern, chosen, line, onChoose, unit, isOld, children } = props;
   if (pattern === null) return <p className="hint empty">Stitches appear with the pattern.</p>;
   const stitch = chosen?.stitch ?? null;
   const place = stitch === null || line === null ? null : placeIn(pattern, line, stitch);
@@ -47,9 +49,11 @@ export function StitchPanel(props: StitchPanelProps) {
         )}
       </div>
       {stitch === null || place === null ? (
-        <All pattern={pattern} unit={unit} onChoose={isOld ? null : onChoose} />
+        <All pattern={pattern} unit={unit} onChoose={isOld ? null : onChoose}>
+          {children}
+        </All>
       ) : (
-        <One {...{ pattern, stitch, place, unit, onChoose }} />
+        <One {...{ pattern, stitch, place, unit, onChoose }}>{children}</One>
       )}
       <p className="visually-hidden" role="status">
         {stitch !== null &&
@@ -101,9 +105,10 @@ interface OneProps {
   readonly place: PlaceInLine;
   readonly unit: Unit;
   readonly onChoose: (chosen: Chosen) => void;
+  readonly children: ReactNode;
 }
 
-function One({ pattern, stitch, place, unit, onChoose }: OneProps) {
+function One({ pattern, stitch, place, unit, onChoose, children }: OneProps) {
   const { start, object } = pattern;
   const { stitches, rounds } = object;
   const below = Array.from(
@@ -168,6 +173,7 @@ function One({ pattern, stitch, place, unit, onChoose }: OneProps) {
         Arrow keys: ← → one stitch, ↑ ↓ once around, or one line in the list. Esc lets go of the
         stitch.
       </p>
+      {children}
     </>
   );
 }
@@ -188,9 +194,10 @@ interface AllProps {
   readonly unit: Unit;
   /** Null where none can be chosen. */
   readonly onChoose: ((chosen: Chosen) => void) | null;
+  readonly children: ReactNode;
 }
 
-function All({ pattern: { object }, unit, onChoose }: AllProps) {
+function All({ pattern: { object }, unit, onChoose, children }: AllProps) {
   const furthest = offAt(object, object.furthest);
   const share = Math.floor(object.closeShare * 100);
   return (
@@ -199,6 +206,14 @@ function All({ pattern: { object }, unit, onChoose }: AllProps) {
         Choose one on the object, in the pattern or on the line along the bottom. The other two
         follow.
       </p>
+      {children}
+      <section>
+        <h3>What the object shows</h3>
+        <p className="hint">
+          Every stitch, where its size and the counts put it. An increase or decrease adds a
+          triangle. Stretch, drape, stuffing and corners that soften are not shown.
+        </p>
+      </section>
       <section>
         <h3>How close they come to the drawing</h3>
         <p>
@@ -220,13 +235,6 @@ function All({ pattern: { object }, unit, onChoose }: AllProps) {
               )}
             </>
           )}
-        </p>
-      </section>
-      <section>
-        <h3>What the object shows</h3>
-        <p className="hint">
-          Every stitch, where its size and the counts put it. An increase or decrease adds a
-          triangle. Stretch, drape, stuffing and corners that soften are not shown.
         </p>
       </section>
     </>

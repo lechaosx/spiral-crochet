@@ -11,6 +11,7 @@ import {
   setJoin,
   setOffset,
   setSection,
+  sizeOf,
   spaceNodes,
 } from '../src/shape/edits.ts';
 import type { Shape } from '../src/shape/nodes.ts';
@@ -221,6 +222,45 @@ describe('a round shape that changes within a row or two', () => {
       expect(what).not.toContain('apart');
       expect(help).toContain('extra fabric at the start');
       expect(help).not.toContain('spread');
+    }
+  });
+});
+
+describe('even rounds', () => {
+  const inRounds = (design: Design): Design => ({
+    ...design,
+    generation: { ...design.generation, method: 'even-rounds' },
+  });
+
+  it.each([
+    ['a shift', 'vase', (shape: Shape) => setOffset(shape, 0, { x: 30 }), 'sideways shift'],
+    ['ovals', 'basket', (shape: Shape) => setSection(shape, 1, { aspect: 2.5 }), 'outline'],
+  ])('are told of %s that they cannot follow, and of what can', (_, id, edit, cause) => {
+    const { what, help } = find(inRounds(edited(designOf(id), edit)), 'misplaced-shaping');
+    expect(what).toContain('Even rounds');
+    expect(what).toContain(cause);
+    expect(help).toContain('Stitch by stitch');
+  });
+
+  it('are never told to change a spread that they do not have', () => {
+    const designs = STARTING_SHAPES.flatMap(({ content: { design } }) => [
+      design,
+      edited(design, (shape) => setSection(shape, 1, { lobeDepth: 0.6 })),
+      edited(design, (shape) => resizeNode(shape, 1, 2.5 * sizeOf(shape, 1))),
+      edited(design, (shape) => setFullness(shape, 1, 1.5)),
+    ]);
+    const found = designs.flatMap((design) => findings(inRounds(design)));
+    expect(found.some(({ diagnostic }) => diagnostic.kind === 'shaping-too-fast')).toBe(true);
+    for (const { what, help } of found) {
+      expect(help).not.toMatch(/spread of increases/i);
+      expect(what).not.toContain('apart from each other');
+    }
+  });
+
+  it('do not trouble a starting shape', () => {
+    for (const { content } of STARTING_SHAPES) {
+      const kinds = (design: Design) => findings(design).map(({ diagnostic }) => diagnostic.kind);
+      expect(kinds(inRounds(content.design))).toEqual(kinds(content.design));
     }
   });
 });

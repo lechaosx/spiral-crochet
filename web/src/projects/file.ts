@@ -4,12 +4,13 @@ import { contentOf, type ProjectContent } from './project.ts';
 
 const FORMAT = 'spiral-crochet-project';
 /** Goes up when files gain content that older versions of the app would drop or misread. */
-const VERSION = 4;
+const VERSION = 5;
 /**
  * Versions that can be read. Version 1 has no name and abbreviation of the stitch. Up to version 2
- * the material is not noted. Version 3 has no parts whose ends are let go of each other.
+ * the material is not noted. Version 3 has no parts whose ends are let go of each other. Up to version
+ * 4 there are no even rounds.
  */
-const READABLE: readonly unknown[] = [1, 2, 3, VERSION];
+const READABLE: readonly unknown[] = [1, 2, 3, 4, VERSION];
 const WITHOUT_MATERIAL: readonly unknown[] = [1, 2];
 
 export function writeProjectFile(content: ProjectContent): string {
@@ -47,6 +48,7 @@ const PLACES: Record<string, string> = {
   thickness: 'thickness',
   stitch: 'stitch',
   abbreviation: 'abbreviation',
+  method: 'way to place increases and decreases',
   ridgeAvoidance: 'spread of increases',
 };
 

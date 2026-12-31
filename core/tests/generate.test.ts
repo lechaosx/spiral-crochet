@@ -2,7 +2,6 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { Design } from '../src/design.ts';
 import { generate, generateWith } from '../src/generate.ts';
-import { workInRounds } from '../validation/baselines.ts';
 import { measureCount, measurePlacement, ridgeShare } from '../validation/evaluate.ts';
 import { columnFrom, replay, rowsBelow } from '../validation/replay.ts';
 import {
@@ -112,9 +111,10 @@ describe('stitch count', () => {
   });
 
   it.each(ROUND_SHAPES)('is closer to a $name than that of a pattern made in rounds', (shape) => {
-    const { surface } = made(shape);
-    const rounds = workInRounds(surface, shape);
-    const byRounds = measureCount(surface, shape, rounds.ringStitches, rounds.codes);
+    const byRounds = accuracyOf({
+      ...shape,
+      generation: { ...shape.generation, method: 'even-rounds' },
+    });
     expect(accuracyOf(shape).largest).toBeLessThan(byRounds.largest);
     expect(accuracyOf(shape).rms).toBeLessThan(byRounds.rms);
   });

@@ -28,4 +28,4 @@ Magic ring: 5 HDC
 | `npm run check` | lint, type check and test |
 | `npm run test:e2e` | only the tests that use the built app in a browser |
 | `npm run format` | format and apply safe fixes |
-| `npm run validate` | print the evidence: patterns against round-by-round ones, the material model against measurements, planning again on made-up pieces |
+| `npm run validate` | print the evidence: both ways to make a pattern against each other, the material model against measurements, planning again on made-up pieces |

@@ -78,6 +78,20 @@ it('writes the pattern with and without rounds', () => {
   expect(split).toMatch(/HDC {2}\(\d+, not a full round\)\nFasten off$/m);
 });
 
+it.each([
+  ['spiral', /each where the shape needs it/, /whole number of stitches/],
+  ['even-rounds', /whole number of stitches/, /each where the shape needs it/],
+] as const)('says that it was made as %s', (method, said, unsaid) => {
+  const vase = designOf('vase');
+  const design = { ...vase, generation: { ...vase.generation, method } };
+  for (const hasRounds of [true, false]) {
+    const sheet = patternSheet(design, patternOf(design), { hasRounds, unit: 'cm' });
+    expect(sheet).toMatch(said);
+    expect(sheet).not.toMatch(unsaid);
+    expect(sheet).toContain('one continuous spiral');
+  }
+});
+
 it('says of a decrease across the marker what it takes, where there is one', () => {
   const across = 'takes the first stitch of that same round, the one with the marker';
   const sheet = (id: string, hasRounds: boolean) =>

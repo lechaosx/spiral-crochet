@@ -10,11 +10,10 @@ export interface Operation {
 /** One stitch into the next, in whichever stitch the piece is worked. */
 export const PLAIN: Operation = { code: 'PLAIN', consumes: 1, produces: 1 };
 
-export const OPERATIONS: readonly Operation[] = [
-  PLAIN,
-  { code: 'INC', consumes: 1, produces: 2 },
-  { code: 'DEC', consumes: 2, produces: 1 },
-];
+export const INC: Operation = { code: 'INC', consumes: 1, produces: 2 };
+export const DEC: Operation = { code: 'DEC', consumes: 2, produces: 1 };
+
+export const OPERATIONS: readonly Operation[] = [PLAIN, INC, DEC];
 
 /** Whether an abbreviation would read as one of the other instructions of a pattern. */
 export const isTakenAbbreviation = (abbreviation: string): boolean =>

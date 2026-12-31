@@ -1,5 +1,6 @@
 import type { Course } from './course.ts';
 import type { Design } from './design.ts';
+import { roundsOf } from './instructions.ts';
 import { BEND_ALONG_COLUMN, findContacts } from './layers.ts';
 import { MINIMUM_LIVE, type Pattern } from './pattern.ts';
 import { distanceAt } from './spiral.ts';
@@ -445,12 +446,14 @@ function diagnosePlacement({ spiral, turns, leans, offsets }: Course): Diagnosti
 
 /** Checks how well the operations from the given one on follow the surface. */
 export function diagnoseShaping(
-  { operations, start }: Pattern,
+  pattern: Pattern,
   course: Course,
   design: Design,
   first = 0,
 ): Diagnostic[] {
+  const { operations, start } = pattern;
   const { spiral, turns, fitted, targets } = course;
+  const { rowHeight, stitchWidth } = design.gauge;
   const found: Diagnostic[] = diagnosePlacement(course);
   // An entry that corrects the count works into no stitch or adds none.
   const isWork = ({ consumes, produces }: Operation) => consumes > 0 && produces > 0;
@@ -460,6 +463,7 @@ export function diagnoseShaping(
     const oneRowOn = (parent: number) => fitted[parent] + targets[parent];
     return {
       operation: index,
+      boundary,
       live,
       distance: distanceAt(spiral, turns[boundary] + 0.5),
       missing: target - live,
@@ -478,16 +482,23 @@ export function diagnoseShaping(
   const [strongestDecrease, strongestIncrease] = [Math.min(...possible), Math.max(...possible)];
   // A round into a chain cannot shape. On a flat shape that leaves its top half a row's growth off,
   // which the next round makes up for.
-  const leeway =
-    start === 'chain' ? (Math.PI * design.gauge.rowHeight) / design.gauge.stitchWidth : 0;
+  const leeway = start === 'chain' ? (Math.PI * rowHeight) / stitchWidth : 0;
+  // Even rounds meet the count at their ends. How far off they are in between only follows from how
+  // many stitches a round adds, which is more the taller they are.
+  const isInRounds = design.generation.method === 'even-rounds';
+  const roundEnds = new Set(roundsOf(pattern).map(({ stitch }) => stitch));
+  const isEnd = ({ operation, boundary }: (typeof states)[number]) =>
+    roundEnds.has(boundary) || operation === operations.length - 1;
   // The same corner comes up again a row later.
   const regions = findRegions(
-    states,
+    isInRounds ? states.filter(isEnd) : states,
     ({ missing, isIntoFirst }) =>
       Math.abs(missing) - NOTABLE_DEVIATION - (isIntoFirst ? leeway : 0),
-    1.5 * design.gauge.rowHeight,
+    1.5 * rowHeight,
   );
-  for (const { region, peak } of regions) {
+  for (const { region: reached, peak } of regions) {
+    // An end stands for its whole round.
+    const region = { ...reached, from: reached.from - (isInRounds ? rowHeight : 0) };
     const inside = states.filter((s) => s.distance >= region.from && s.distance <= region.to);
     const isIncrease = peak.missing > 0;
     const extreme = (values: readonly number[]) =>
@@ -495,8 +506,7 @@ export function diagnoseShaping(
     const possibleRatio = isIncrease ? strongestIncrease : strongestDecrease;
     const due = extreme(inside.map((state) => state.due));
     const { fullness } = rowAt(spiral.surface, region.peak).value;
-    const radiusMm =
-      (Math.abs(peak.missing) * design.gauge.stitchWidth) / (2 * Math.PI * (1 + fullness));
+    const radiusMm = (Math.abs(peak.missing) * stitchWidth) / (2 * Math.PI * (1 + fullness));
     const at = {
       region,
       operations: { from: inside[0].operation, to: inside[inside.length - 1].operation },

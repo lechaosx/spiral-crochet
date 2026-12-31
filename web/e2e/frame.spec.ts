@@ -1,15 +1,18 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
   choosePoint,
+  compared,
   controls,
   draw,
   expectNothingUnderEdit,
   field,
   goTo,
   objectShown,
+  placeBy,
   pointAt,
   settled,
   startWith,
+  test,
   type,
 } from './helpers.ts';
 
@@ -169,6 +172,8 @@ test('no control moves in the stage for stitches', async ({ page }) => {
     stitches: () => show('Stitches'),
     'the spiral': () => press('Spiral'),
     'up to here': () => press('Up to here'),
+    'even rounds': () => placeBy(page, 'Even rounds'),
+    'stitch by stitch': () => placeBy(page, 'Stitch by stitch'),
     'a refused number': () => type(page, 'Stitch', '99999'),
   };
   for (const [what, step] of Object.entries(steps)) {
@@ -183,6 +188,69 @@ test('no control moves in the stage for stitches', async ({ page }) => {
   expect(Object.values(open)).toEqual(expect.arrayContaining(Object.values(withoutLinks(before))));
   await page.getByRole('radio', { name: 'Across' }).check();
   expect(withoutLinks(await controls(page))).toEqual(withoutLinks(open));
+});
+
+test('comparing the two ways moves nothing, whichever is chosen', async ({ page }) => {
+  await startWith(page, 'Ball');
+  await goTo(page, 'Stitches');
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 720],
+    [768, 1024],
+    [600, 440],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await placeBy(page, 'Stitch by stitch');
+    const table = page.getByRole('table', { name: 'The two ways compared' });
+    const [before, numbers] = [await controls(page), await table.textContent()];
+    const { height: high } = (await table.boundingBox())!;
+    await page.getByRole('radio', { name: 'Even rounds' }).dblclick();
+    await settled(page);
+    await compared(page);
+    // The way to the stitch that is furthest off stands in a sentence.
+    expect(withoutLinks(await controls(page))).toEqual(withoutLinks(before));
+    expect(await table.textContent()).toBe(numbers);
+    expect((await table.boundingBox())!.height).toBe(high);
+  }
+});
+
+test('rounds are asked for beside the way to place increases, and never come by themselves', async ({
+  page,
+}) => {
+  await startWith(page, 'Cone');
+  await goTo(page, 'Stitches');
+  const split = page.getByRole('checkbox', { name: 'Split by round' });
+  const beside = page.getByRole('checkbox', { name: 'Split the pattern by round' });
+  const right = page.getByRole('complementary', { name: 'The chosen stitch' });
+  const verdict = right.locator('.methods .hint');
+  for (const [width, height] of [
+    [1440, 900],
+    [768, 1024],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await placeBy(page, 'Even rounds');
+    await expect(split).not.toBeChecked();
+    await expect(verdict).toContainText('stitch by stitch takes fewer steps');
+    const places = () =>
+      right
+        .locator('h3, table, input, button')
+        .evaluateAll((all) => all.map((one) => JSON.stringify(one.getBoundingClientRect())));
+    const before = await places();
+    await beside.check();
+    await expect(split).toBeChecked();
+    await expect(verdict).toContainText('Split by round');
+    expect(await places()).toEqual(before);
+    await split.uncheck();
+    await expect(beside).not.toBeChecked();
+    expect(await places()).toEqual(before);
+  }
+});
+
+test('it is said if the two ways could not be compared', async ({ page }) => {
+  await page.route('**/*compare-worker*', (route) => route.abort());
+  await startWith(page, 'Ball');
+  await goTo(page, 'Stitches');
+  await expect(page.locator('.methods').getByRole('alert')).toContainText('could not be compared');
 });
 
 test('a second click in the stage for stitches meets nothing else', async ({ page }) => {

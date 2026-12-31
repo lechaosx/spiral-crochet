@@ -1,4 +1,22 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
+
+/**
+ * On a busy machine Chromium can take up to a minute after its start before it draws anything, even
+ * an empty page. Every worker waits for that once, before the time of its first test counts.
+ */
+export const test = base.extend<object, { firstFrames: undefined }>({
+  firstFrames: [
+    async ({ browser }, use) => {
+      const page = await browser.newPage();
+      await page.evaluate(
+        () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+      );
+      await page.close();
+      await use(undefined);
+    },
+    { scope: 'worker', auto: true, timeout: 120_000 },
+  ],
+});
 
 export async function startWith(page: Page, name: string): Promise<void> {
   await page.goto('/');
@@ -15,6 +33,16 @@ export async function settled(page: Page): Promise<void> {
 
 export const goTo = (page: Page, stage: 'Shape' | 'Stitches') =>
   page.getByRole('button', { name: stage, exact: true }).click();
+
+/** Chooses how increases and decreases are placed, and waits for the pattern and the comparison. */
+export async function placeBy(page: Page, way: 'Stitch by stitch' | 'Even rounds'): Promise<void> {
+  await page.getByRole('radio', { name: way }).check();
+  await settled(page);
+  await compared(page);
+}
+
+export const compared = (page: Page) =>
+  expect(page.locator('.methods')).toHaveAttribute('aria-busy', 'false');
 
 /** Goes to the drawing, unless that is where it is. */
 export async function draw(page: Page): Promise<void> {

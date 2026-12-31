@@ -1,4 +1,4 @@
-import { partNames } from '@spiral-crochet/core';
+import { type Method, partNames } from '@spiral-crochet/core';
 import { ArrowLeft, Download, Ellipsis, Magnet, PencilRuler } from 'lucide-react';
 import {
   Fragment,
@@ -15,14 +15,16 @@ import { addressOf } from '../address.ts';
 import { undo as back, commit, redo as forth, type History, startHistory } from '../history.ts';
 import { CutControls, type CutPlace, planeOf, startingCut } from '../object/CutControls.tsx';
 import { cutThrough } from '../object/cut.ts';
+import { MethodChoice, MethodTable } from '../object/Methods.tsx';
 import { ObjectView } from '../object/ObjectView.tsx';
 import { partOfStitch, stitchesOfParts } from '../object/parts.ts';
 import { StitchPanel } from '../object/StitchPanel.tsx';
 import { StitchSteps } from '../object/StitchSteps.tsx';
 import type { ObjectScene, Picture } from '../object/scene.ts';
-import { type Chosen, chosenIn, lineOf, walk } from '../pattern/chosen.ts';
+import { type Chosen, chosenIn, lineOf, samePlace, walk } from '../pattern/chosen.ts';
 import type { Finding, PatternState } from '../pattern/summary.ts';
 import { patternSheet } from '../pattern/text.ts';
+import { useComparison } from '../pattern/use-comparison.ts';
 import { useResult } from '../pattern/use-result.ts';
 import { explain } from '../pattern/wording.ts';
 import { knownGauge } from '../projects/material.ts';
@@ -116,6 +118,17 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const { shape } = design;
   const latest = useResult(content);
   const { result, of: explained, isCurrent, pattern, hasFailed } = latest;
+  const compared = useComparison(content, stage === 'stitches');
+
+  // Another way to make the pattern numbers its stitches differently, so the choice keeps its place.
+  const [patternBefore, setPatternBefore] = useState(pattern);
+  if (pattern !== patternBefore) {
+    setPatternBefore(pattern);
+    const isOtherWay = pattern?.method !== patternBefore?.method;
+    if (isOtherWay && pattern && patternBefore && chosen !== null && chosen.by === undefined) {
+      setChosen({ stitch: samePlace(patternBefore.object, pattern.object, chosen.stitch) });
+    }
+  }
 
   const change = useCallback((next: ProjectContent, joins?: string) => {
     setHeld(null);
@@ -132,6 +145,13 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     (next: Shape | null) => setHeld(next && withShape(next)),
     [withShape],
   );
+  const chooseMethod = (method: Method) => {
+    const { design } = history.present;
+    change({
+      ...history.present,
+      design: { ...design, generation: { ...design.generation, method } },
+    });
+  };
   const commitShape = useCallback(
     (next: Shape, joins?: string) => change(withShape(next), joins),
     [change, withShape],
@@ -581,7 +601,9 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
                 onChoose={setChosen}
                 unit={unit}
                 isOld={state === 'old'}
-              />
+              >
+                <MethodTable {...compared} design={design} unit={unit} />
+              </StitchPanel>
             </div>
             {cutPlace !== null && model !== null && (
               <CutControls
@@ -596,6 +618,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
                 onFace={() => view.current?.faceCut()}
               />
             )}
+            <MethodChoice method={design.generation.method} onChange={chooseMethod} />
           </>
         )}
       </aside>

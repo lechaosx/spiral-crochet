@@ -189,3 +189,7 @@ export function columnAhead(spiral: Spiral, turn: number): number {
   }
   return 1 + angle / (2 * Math.PI);
 }
+
+/** Stitches that fit on the live edge when it starts at a turn, all the way to one row further on. */
+export const fittingAt = (spiral: Spiral, turn: number): number =>
+  fittedAt(spiral, columnAhead(spiral, turn)) - fittedAt(spiral, turn);

@@ -1,13 +1,15 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
   choosePoint,
   dragPoint,
   field,
   goTo,
   patternLines,
+  placeBy,
   settled,
   startWith,
+  test,
   type,
 } from './helpers.ts';
 
@@ -107,6 +109,9 @@ test('an exported project opens in a browser that has never seen it', async ({ p
   await dragPoint(page, 2, { x: 10, y: 0 });
   await page.getByLabel('Name of the object').fill('Čepice');
   await page.getByLabel('Name of the object').press('Enter');
+  await goTo(page, 'Stitches');
+  await placeBy(page, 'Even rounds');
+  await goTo(page, 'Shape');
   await settled(page);
   const pattern = await patternLines(page);
   const download = page.waitForEvent('download');

@@ -103,7 +103,7 @@ export function workLap(course: Course, work: (until: number) => void): void {
 }
 
 /** Moves on to the next lap, once all stitches of the present one are consumed. */
-function nextLap(course: Course): void {
+export function nextLap(course: Course): void {
   const { spiral, operations, lap } = course;
   let i = operations.length - 1;
   while (i > 0 && operations[i].firstParent >= lap.to) i--;
@@ -117,6 +117,18 @@ function nextLap(course: Course): void {
     endOffset: lap.endOffset,
   };
   layLap(course);
+}
+
+/**
+ * The end of the last stitch to work into. The taper is worked into the turn before the edge levels
+ * off, so it is the one that ends nearest to that point.
+ */
+export function lastToWorkInto({ consumed, lap, turns, spiral: { levelTurn } }: Course): number {
+  let last = consumed;
+  const isCloser = (a: number, b: number) =>
+    Math.abs(turns[a] - levelTurn) < Math.abs(turns[b] - levelTurn);
+  while (last < lap.to && isCloser(last + 1, last)) last++;
+  return last;
 }
 
 /** Lays the stitches left on the live edge after the last operation. */
