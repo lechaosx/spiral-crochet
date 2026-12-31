@@ -527,6 +527,31 @@ test('the object of an earlier shape is marked as such', async ({ page }) => {
   await expect(about(page).getByRole('heading', { name: 'Stitch 500' })).toBeVisible();
 });
 
+test('what was asked for is drawn over what can be made, and so is what a fix would do', async ({
+  page,
+}) => {
+  await startWith(page, 'Mushroom hat');
+  await objectShown(page);
+  await page.locator('.parts').getByRole('button', { name: /^Brim/ }).click();
+  const [wanted, proposal] = ['.wanted', '.fixed'].map((one) => page.locator(`.outlines ${one}`));
+  await expect(wanted).toHaveAttribute('d', '');
+  await type(page, 'Along the fabric', '1');
+  await expect(wanted).toHaveAttribute('d', /^M/);
+  await expect(proposal).toHaveAttribute('d', '');
+  const fix = page.locator('.findings .remedy');
+  await fix.hover();
+  await expect(proposal).toHaveAttribute('d', /^M/);
+  expect(await proposal.getAttribute('d')).not.toBe(await wanted.getAttribute('d'));
+  await page.mouse.move(700, 20);
+  await expect(proposal).toHaveAttribute('d', '');
+  await fix.focus();
+  await expect(proposal).toHaveAttribute('d', /^M/);
+  await expect(field(page, 'Along the fabric')).toHaveValue('1');
+  await fix.press('Enter');
+  await expect(page.locator('.findings')).not.toContainText('Not enough fabric');
+  for (const line of [wanted, proposal]) await expect(line).toHaveAttribute('d', '');
+});
+
 test('everything else works in a browser without WebGL', async ({ page }) => {
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;

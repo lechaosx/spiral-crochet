@@ -74,6 +74,25 @@ export async function placeBy(page: Page, way: 'Stitch by stitch' | 'Even rounds
 export const compared = (page: Page) =>
   expect(page.locator('.methods')).toHaveAttribute('aria-busy', 'false');
 
+/** The button for everything that can be done with an object on the first page. */
+export const menuOf = (page: Page, name: string) =>
+  page.getByRole('button', { name: new RegExp(`export or delete ${name}$`) });
+
+/** Opens the menu of an object on the first page. */
+export async function openMenu(page: Page, name: string): Promise<void> {
+  await menuOf(page, name).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+}
+
+export async function doWith(
+  page: Page,
+  name: string,
+  action: 'Rename' | 'Duplicate' | 'Export' | 'Delete',
+): Promise<void> {
+  await openMenu(page, name);
+  await page.getByRole('dialog').getByRole('button', { name: action }).click();
+}
+
 /** Goes to the drawing, unless that is where it is. */
 export async function draw(page: Page): Promise<void> {
   const edit = page.getByRole('button', { name: 'Edit drawing' });

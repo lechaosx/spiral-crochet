@@ -1,15 +1,27 @@
-import { Copy, Download, FolderOpen, Pencil, PencilRuler, RotateCcw, Trash2 } from 'lucide-react';
+import {
+  Copy,
+  Download,
+  Ellipsis,
+  FolderOpen,
+  Pencil,
+  PencilRuler,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { howFar } from '../crochet/steps.ts';
 import { readProjectFile } from '../projects/file.ts';
 import { newProject, type Project, type ProjectContent, renamed } from '../projects/project.ts';
 import { STARTING_SHAPES } from '../projects/starting-shapes.ts';
 import type { ProjectStorage } from '../projects/storage.ts';
 import { keepUnfinished } from '../projects/unfinished.ts';
-import type { Work } from '../projects/work.ts';
+import { followed, type Work } from '../projects/work.ts';
+import { distanceMade } from '../shape/made.ts';
 import type { Shape } from '../shape/nodes.ts';
 import { sizesOf } from '../shape/view.ts';
 import { downloadProject } from '../ui/download.ts';
 import { Mark } from '../ui/Mark.tsx';
+import { closePopup, Popup } from '../ui/Popup.tsx';
 import { usePreferences } from '../ui/preferences.ts';
 import { ThemeButton } from '../ui/ThemeButton.tsx';
 import { Thumbnail } from '../ui/Thumbnail.tsx';
@@ -71,7 +83,14 @@ export function Start({ projects, storage, onOpen, onChanged }: StartProps) {
   const widest = Math.max(1, ...sizes.map(({ width }) => width));
 
   return (
-    <div className="start">
+    // biome-ignore lint/a11y/noStaticElementInteractions: only keeps the focus where it is
+    <div
+      className="start"
+      onMouseDown={(event) => {
+        // The second of two clicks on "Rename" would take the focus from the field that the first brought.
+        if (event.detail > 1 && !(event.target instanceof HTMLInputElement)) event.preventDefault();
+      }}
+    >
       <header className="top">
         <Mark />
         <h1>Spiral Crochet</h1>
@@ -240,35 +259,67 @@ interface ProjectItemProps {
 
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
+/** How far a project is in words, and along its side. A damaged one says nothing. */
+function progressOf({ work }: Project): { readonly text: string; readonly made: number } {
+  if (!work) return { text: 'Not begun yet', made: 0 };
+  try {
+    const { share, isDone } = howFar(work);
+    return {
+      // Only what is done is all of it.
+      text: isDone ? 'Finished' : `Crocheting, ${Math.floor(100 * share)} %`,
+      made: isDone
+        ? Number.POSITIVE_INFINITY
+        : distanceMade(followed(work).content.design.shape, share),
+    };
+  } catch {
+    return { text: '', made: 0 };
+  }
+}
+
 function ProjectItem(props: ProjectItemProps) {
   const { project, isUnsaved, onRename, onDuplicate, onDelete } = props;
-  const { id, design, editedAt } = project;
+  const { id, design, startsAt, editedAt } = project;
   const [name, setName] = useState<string | null>(null);
+  const { text, made } = progressOf(project);
   const finish = () => {
     if (name !== null && name !== design.name) onRename(name);
     setName(null);
   };
-  const action = (label: string, icon: ReactNode, onClick: () => void) => (
-    <button type="button" className="icon quiet" title={label} onClick={onClick}>
+  const action = (label: string, icon: ReactNode, act: () => void) => (
+    <button
+      type="button"
+      className="quiet"
+      onClick={({ currentTarget }) => {
+        closePopup(currentTarget);
+        act();
+      }}
+    >
       {icon}
-      <span className="visually-hidden">
-        {label} {design.name}
-      </span>
+      {label}
     </button>
   );
+  const picture = <Thumbnail {...{ design, startsAt, made }} />;
   return (
     <li>
       {name === null ? (
-        <a className="object" href={`#/object/${id}`}>
-          <Thumbnail {...project} />
+        <a
+          className="object"
+          href={`#/object/${id}`}
+          onClick={(event) => {
+            // The menu lies over other objects, and the second of two clicks there meets one of them.
+            if (event.detail > 1) event.preventDefault();
+          }}
+        >
+          {picture}
           <strong>{design.name}</strong>
+          <span className="how-far">{text}</span>
           <span className={isUnsaved ? 'error' : undefined}>
             {isUnsaved ? 'Not saved in this browser' : DATE.format(editedAt)}
           </span>
         </a>
       ) : (
         <div className="object">
-          <Thumbnail {...project} />
+          {picture}
           <input
             aria-label="New name"
             // biome-ignore lint/a11y/noAutofocus: it appears because the user asked to type here
@@ -284,11 +335,22 @@ function ProjectItem(props: ProjectItemProps) {
           />
         </div>
       )}
-      <div className="object-actions">
-        {action('Rename', <Pencil aria-hidden="true" />, () => setName(design.name))}
-        {action('Duplicate', <Copy aria-hidden="true" />, onDuplicate)}
-        {action('Export', <Download aria-hidden="true" />, () => downloadProject(project))}
-        {action('Delete', <Trash2 aria-hidden="true" />, onDelete)}
+      <div className="object-menu">
+        <Popup
+          label={`What to do with ${design.name}`}
+          className="icon quiet"
+          opener={
+            <>
+              <Ellipsis aria-hidden="true" />
+              <span className="visually-hidden">Rename, copy, export or delete {design.name}</span>
+            </>
+          }
+        >
+          {action('Rename', <Pencil aria-hidden="true" />, () => setName(design.name))}
+          {action('Duplicate', <Copy aria-hidden="true" />, onDuplicate)}
+          {action('Export', <Download aria-hidden="true" />, () => downloadProject(project))}
+          {action('Delete', <Trash2 aria-hidden="true" />, onDelete)}
+        </Popup>
       </div>
     </li>
   );

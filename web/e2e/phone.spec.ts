@@ -10,7 +10,9 @@ import {
   fillStorage,
   goOnAt,
   goTo,
+  menuOf,
   objectShown,
+  openMenu,
   patternLines,
   placeBy,
   pointAt,
@@ -187,12 +189,31 @@ test('all buttons can be pressed on the narrowest phone', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Export' })).toBeInViewport({ ratio: 1 });
 });
 
-test('what can be done with an object is in reach on the first page', async ({ page }) => {
-  await startWith(page, 'Cone');
+test('what can be done with an object is in reach on the first page, and nothing lies over it', async ({
+  page,
+}) => {
+  for (const name of ['Cone', 'Vase', 'Ball']) await startWith(page, name);
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'New object' })).toBeInViewport({ ratio: 1 });
-  for (const name of ['Rename Cone', 'Delete Cone']) {
-    await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  for (const [width, height] of TOUCHED) {
+    await page.setViewportSize({ width, height });
+    await expect(page.getByRole('link', { name: 'New object' })).toBeInViewport({ ratio: 1 });
+    for (const name of ['Cone', 'Vase', 'Ball']) {
+      const menu = menuOf(page, name);
+      await menu.evaluate((element) => element.scrollIntoView({ block: 'end' }));
+      const isFree = await menu.evaluate((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        return [0.1, 0.9].every((share) =>
+          element.contains(document.elementFromPoint(left + width / 2, top + share * height)),
+        );
+      });
+      expect(isFree, `${name}, ${width} × ${height}`).toBe(true);
+      await openMenu(page, name);
+      for (const action of ['Rename', 'Duplicate', 'Export', 'Delete']) {
+        const button = page.getByRole('dialog').getByRole('button', { name: action });
+        await expect(button, `${width} × ${height}`).toBeInViewport({ ratio: 1 });
+      }
+      await page.keyboard.press('Escape');
+    }
   }
 });
 
@@ -560,6 +581,73 @@ test('the sign of a problem leads to what it says and what helps', async ({ page
   await expect(page.locator('.findings .remedy')).toBeInViewport({ ratio: 1 });
 });
 
+test('a bar beside the piece of a long run says how far along it is', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await startCrocheting(page);
+  await page.getByRole('button', { name: 'Pattern', exact: true }).tap();
+  await goOnAt(page, '102\u00a0HDC');
+  const step = page.locator('.step');
+  const share = () =>
+    step.locator('.run').evaluate((run) => {
+      const [all, piece] = [run, run.children[0]].map((one) => one.getBoundingClientRect());
+      return [piece.left - all.left, piece.right - all.left].map(
+        (at) => Math.round((10 * at) / all.width) / 10,
+      );
+    });
+  await expect(step).toContainText('1–50 of 102');
+  expect(await share()).toEqual([0, 0.5]);
+  await done(page).tap();
+  await expect(step).toContainText('51–100 of 102');
+  expect(await share()).toEqual([0.5, 1]);
+  await page.getByRole('button', { name: 'Count', exact: true }).tap();
+  await type(page, 'Made of these 50', '3');
+  await page.getByRole('button', { name: 'Count', exact: true }).tap();
+  await expect(step).toContainText('left of 50');
+  for (const [width, height] of [[740, 360], ...TOUCHED, ...WITH_BARS]) {
+    await page.setViewportSize({ width, height });
+    const isWhole = await step.locator('small').evaluate((note) => {
+      const [row, bar] = [note.closest('.to-do'), note.querySelector('.run')].map((one) =>
+        one?.getBoundingClientRect(),
+      );
+      const { top, bottom } = note.getBoundingClientRect();
+      if (!row || !bar) return false;
+      const isInside = note.scrollWidth <= note.clientWidth && bar.right <= row.right;
+      return isInside && top >= row.top && bottom <= row.bottom;
+    });
+    expect.soft(isWhole, `${width}x${height}`).toBe(true);
+  }
+});
+
+test('a problem can be read whole, and its fix is shown before it is taken', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await objectShown(page);
+  await page.locator('.parts').getByRole('button', { name: /^Brim/ }).tap();
+  await type(page, 'Along the fabric', '1');
+  const findings = page.locator('.findings');
+  await expect(findings).toContainText('Not enough fabric');
+  const [fix, show] = [findings.locator('.remedy'), findings.getByText('Show it first')];
+  const proposal = page.locator('.outlines .fixed');
+  for (const [width, height] of [[740, 360], ...TOUCHED]) {
+    await page.setViewportSize({ width, height });
+    for (const text of ['.what', '.help']) {
+      await findings.locator(text).scrollIntoViewIfNeeded();
+      await expect(findings.locator(text)).toBeInViewport({ ratio: 0.99 });
+    }
+    const isInside = findings
+      .locator('.advice')
+      .evaluate(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth);
+    expect(await isInside, `${width}x${height}`).toBe(true);
+    await show.tap();
+    await expect(proposal).toHaveAttribute('d', /^M/);
+    await expect(findings).toContainText('Not enough fabric');
+    await show.tap();
+    await expect(proposal).toHaveAttribute('d', '');
+  }
+  await show.tap();
+  await fix.tap();
+  await expect(findings).not.toContainText('Not enough fabric');
+});
+
 test('the row of parts keeps its places and shows the one that is chosen', async ({ page }) => {
   await startWith(page, 'Mushroom hat');
   await draw(page);
@@ -755,8 +843,30 @@ test('a second tap in the same place does nothing once the first has changed the
   await page.locator('.parts').getByRole('button', { name: /^Neck/ }).tap();
   await type(page, 'Around', '20');
   await settled(page);
-  await goTo(page, 'Crochet');
+  await tapTwice('Look at it');
+  await tapTwice('Decide later');
+  await tapTwice('Look at it');
   await tapTwice('Use the new plan');
+});
+
+test('a second tap on the way to a problem meets nothing', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await page.locator('.parts').getByRole('button', { name: /^Brim/ }).tap();
+  await type(page, 'Along the fabric', '1');
+  await settled(page);
+  for (const [width, height] of [[740, 360], [375, 553], ...TOUCHED]) {
+    await page.setViewportSize({ width, height });
+    await goTo(page, 'Crochet');
+    const box = await page.getByRole('button', { name: 'Go to Brim' }).boundingBox();
+    if (box === null) throw new Error('there is no way to it');
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.touchscreen.tap(x, y);
+    const met = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.closest('button, input, label')?.textContent,
+      [x, y],
+    );
+    expect.soft(met, `${width}x${height}`).toBeUndefined();
+  }
 });
 
 test('what to do and the button for it are in view at every size', async ({ page }) => {

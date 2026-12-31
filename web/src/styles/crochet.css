@@ -90,8 +90,26 @@
 }
 
 .to-do small {
+  align-self: center;
   margin-left: 10px;
   font-size: 15px;
+  line-height: 1.12;
+  white-space: normal;
+}
+
+/* Which piece of a long run it is. */
+.to-do .run {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 8px;
+  border: 1px solid var(--stitch);
+}
+
+.to-do .run i {
+  position: absolute;
+  inset-block: 0;
+  background: var(--stitch);
 }
 
 .to-do svg {
@@ -195,6 +213,27 @@
   min-height: 100%;
 }
 
+/* The panel and the object both say that this is not where the work is. */
+.crochet .looking {
+  gap: 6px;
+  padding: 10px 12px 12px;
+  border-left: 4px solid var(--marker);
+  background: var(--pick);
+}
+
+.looking .where {
+  color: var(--on-pick);
+  font-weight: 650;
+}
+
+[data-looking] .mat::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 5px solid var(--marker);
+  pointer-events: none;
+}
+
 .looking .there strong {
   font: 700 34px / 1.1 var(--font-narrow);
 }
@@ -205,6 +244,10 @@
   flex-wrap: nowrap;
   margin-top: auto;
   padding-top: 6px;
+  background: inherit;
+}
+
+.proposal-text {
   background: var(--panel);
 }
 
@@ -229,13 +272,8 @@
   text-align: left;
 }
 
-.proposal-text thead {
+.proposal-text th {
   color: var(--ink-soft);
-  font-size: 12.5px;
-}
-
-.proposal-text tbody tr:first-child {
-  font-weight: 650;
 }
 
 .counting {
@@ -246,6 +284,10 @@
 
 .counting > :last-child {
   grid-column: 1 / -1;
+}
+
+.looking .actions > :last-child {
+  flex-grow: 1.6;
 }
 
 /* Before anything is accepted */
@@ -264,6 +306,17 @@
   min-height: 52px;
   margin-top: 8px;
   font-size: 17px;
+}
+
+:is(.accept, .proposal-text) .reason {
+  line-height: 1.4;
+}
+
+:is(.accept, .proposal-text) .reason .title {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-weight: 650;
 }
 
 .accept .about {
@@ -293,13 +346,77 @@
   opacity: 0.99;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
   padding: 7px 12px;
   border-top: 4px solid var(--marker);
   background: var(--panel);
   color: var(--ink);
   font-weight: 550;
+}
+
+.plan-card > .look {
+  margin-left: auto;
+}
+
+/* In the bar above the object, whose room is there without it as well */
+.mode-bar > .plan-notice {
+  flex: 0 1 auto;
+  align-self: stretch;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 6px;
+  padding: 0 4px 0 12px;
+  border-left: 4px solid var(--marker);
+  font-weight: 550;
+  line-height: 1.2;
+}
+
+.plan-notice > .look {
+  flex: none;
+}
+
+.plan-notice .short {
+  display: none;
+}
+
+@container middle (width < 640px) {
+  /* The tools of the drawing take all of the bar. */
+  [data-mode="drawing"] .plan-notice {
+    display: none;
+  }
+}
+
+@container middle (width < 500px) {
+  .mode-bar > .plan-notice {
+    gap: 6px;
+    margin-left: 0;
+    padding: 0 0 0 6px;
+    font: 600 17px / 1.1 var(--font-narrow);
+  }
+
+  .plan-notice > .look {
+    padding: 0 7px;
+  }
+}
+
+@container middle (width < 440px) {
+  [data-stage="stitches"] .plan-notice .long {
+    display: none;
+  }
+
+  [data-stage="stitches"] .plan-notice .short {
+    display: inline;
+  }
+}
+
+@container middle (width < 360px) {
+  [data-stage="stitches"] .mode-bar > .plan-notice {
+    gap: 3px;
+    padding-left: 3px;
+    font-size: 15px;
+  }
 }
 
 .waits {
@@ -333,6 +450,21 @@
 .instruction.now {
   box-shadow: inset 4px 0 var(--marker);
   font-weight: 550;
+}
+
+.instruction .mark {
+  display: block;
+  margin: 2px 0 1px;
+  padding-top: 3px;
+  border-top: 2px solid var(--marker);
+  color: var(--on-pick);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 18px;
+}
+
+.lines.by-round .mark {
+  margin-left: -40px;
 }
 
 .phrase.next {
@@ -570,9 +702,9 @@ button.tag.locked:not(.chosen) {
     display: none;
   }
 
-  .looking {
+  .crochet .looking {
     gap: 2px;
-    padding-top: 0;
+    padding: 4px 10px 6px;
   }
 }
 

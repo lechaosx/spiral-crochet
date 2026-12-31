@@ -1,4 +1,5 @@
 import { OPERATIONS, PLAIN, type Worked } from '@spiral-crochet/core';
+import { followed, type Work } from '../projects/work.ts';
 import type { Shape } from '../shape/nodes.ts';
 
 /**
@@ -32,6 +33,9 @@ interface Options {
   readonly starts: readonly number[];
   readonly end: Shape['end'];
 }
+
+/** Steps that end only where the instruction changes. */
+export const UNSPLIT = { piece: Number.POSITIVE_INFINITY, hasRounds: false, starts: [] };
 
 type Draft = { -readonly [Key in keyof Step]: Step[Key] };
 
@@ -165,6 +169,15 @@ export function placeAfter(steps: readonly Step[], made: number): Place {
     ...{ index: next, within, stitches: step.stitch + stitchesIn(step, within) },
     around: next === 0 ? 0 : steps[next - 1].around + (step.kind === 'work' ? shaped : 0),
   };
+}
+
+/** The part of all stitches that is made, and whether nothing is left to do. */
+export function howFar(work: Work): { readonly share: number; readonly isDone: boolean } {
+  const { record, content } = followed(work);
+  const steps = stepsOf(record, { ...UNSPLIT, end: content.design.shape.end });
+  const { index, stitches } = placeAfter(steps, work.made);
+  const all = placeAfter(steps, Number.POSITIVE_INFINITY).stitches;
+  return { share: stitches / all, isDone: index === steps.length };
 }
 
 /** Stitches that the first moves of a step make. */

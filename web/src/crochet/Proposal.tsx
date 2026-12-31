@@ -1,7 +1,28 @@
 import type { FindingEntry } from '../editor/Findings.tsx';
-import type { PatternState, PatternSummary } from '../pattern/summary.ts';
+import type { Finding, PatternState } from '../pattern/summary.ts';
+import { METHOD_NAMES } from '../pattern/text.ts';
 import { Choice } from '../ui/fields.tsx';
-import { countAhead } from './ahead.ts';
+import { Reason, ToReason } from './AcceptPanel.tsx';
+import { type Change, changesByPart, type Planned } from './changes.ts';
+
+interface PlanNoticeProps {
+  /** The live stitches were counted, and nothing else changed. */
+  readonly isCount: boolean;
+  readonly onLook: () => void;
+}
+
+/** Says beside the tools of the object that what is seen is not what is crocheted. */
+export const PlanNotice = ({ isCount, onLook }: PlanNoticeProps) => (
+  <div className="plan-notice">
+    <p>
+      <span className="long">Your {isCount ? 'count' : 'change'} is not</span>
+      <span className="short">Not</span> in the pattern{'\u00a0'}yet
+    </p>
+    <button type="button" className="look" onClick={onLook}>
+      Look at it
+    </button>
+  </div>
+);
 
 interface PlanCardProps {
   readonly isOpen: boolean;
@@ -16,33 +37,45 @@ interface PlanCardProps {
 export function PlanCard({ isOpen, state, shown, onShow, onOpen }: PlanCardProps) {
   return (
     <div className="plan-card">
-      {isOpen && state !== 'old' ? (
-        <Choice
-          label="On the object"
-          isLabelHidden
-          value={shown}
-          options={[
-            { value: 'after', label: 'New plan' },
-            { value: 'before', label: 'Plan before' },
-          ]}
-          onChange={onShow}
-        />
+      {/* Each button lies where the other one is not, for a second press in the same place. */}
+      {isOpen ? (
+        <>
+          <button type="button" onClick={() => onOpen(false)}>
+            Decide later
+          </button>
+          {state === 'old' ? (
+            <span>The new shape cannot be crocheted</span>
+          ) : (
+            <Choice
+              label="On the object"
+              isLabelHidden
+              value={shown}
+              options={[
+                { value: 'after', label: 'New plan' },
+                { value: 'before', label: 'Plan before' },
+              ]}
+              onChange={onShow}
+            />
+          )}
+        </>
       ) : (
-        <span>
-          {state === 'old' ? 'The new shape cannot be crocheted' : 'A new plan for the rest'}
-        </span>
+        <>
+          <span>
+            {state === 'old' ? 'The new shape cannot be crocheted' : 'A new plan for the rest'}
+          </span>
+          <button type="button" className="look" onClick={() => onOpen(true)}>
+            Look at it
+          </button>
+        </>
       )}
-      <button type="button" onClick={() => onOpen(!isOpen)}>
-        {isOpen ? 'Decide later' : 'Look at it'}
-      </button>
     </div>
   );
 }
 
 interface ProposalProps {
   /** The plan that is followed, and the one for the rest as it is drawn now. */
-  readonly before: PatternSummary | null;
-  readonly after: PatternSummary | null;
+  readonly before: Planned | null;
+  readonly after: Planned | null;
   /** Stitches that are made, in the plan before and in the new one. */
   readonly made: number;
   readonly madeThen: number;
@@ -50,6 +83,8 @@ interface ProposalProps {
   readonly counted: number | null;
   readonly state: PatternState;
   readonly findings: readonly FindingEntry[];
+  /** Goes to where something is set right, or to the shape as a whole. */
+  readonly onFinding: (finding: Finding | null) => void;
   readonly onKeep: () => void;
   readonly onUse: () => void;
 }
@@ -59,18 +94,13 @@ const whole = (count: number) => count.toLocaleString('en');
 /** Another plan for what is still to come, to be taken or not. */
 export function Proposal(props: ProposalProps) {
   const { before, after, made, madeThen, counted, state, findings, onKeep, onUse } = props;
-  const isPossible = state !== 'old' && after !== null && before !== null;
-  const [old, next] = isPossible ? [countAhead(before, made), countAhead(after, madeThen)] : [];
-  const hasIncreases = [old, next].some((plan) => plan !== undefined && plan.increases > 0);
-  const hasDecreases = [old, next].some((plan) => plan !== undefined && plan.decreases > 0);
+  const { onFinding } = props;
   return (
     <div className="proposal-text" aria-busy={state === 'updating'}>
-      {old === undefined || next === undefined ? (
-        <p role="status">
-          {state === 'updating'
-            ? 'Planning the rest…'
-            : 'The shape as it is now cannot be crocheted, so the plan before still holds. The Shape stage says what is wrong.'}
-        </p>
+      {state === 'old' ? (
+        <Reason findings={findings} />
+      ) : before === null || after === null ? (
+        <p role="status">Planning the rest…</p>
       ) : (
         <>
           <p>
@@ -83,33 +113,11 @@ export function Proposal(props: ProposalProps) {
               'Nothing is crocheted yet, so all of it is new.'
             )}
           </p>
-          <table className={state === 'updating' ? 'busy' : ''}>
-            <thead>
-              <tr>
-                <th>To come</th>
-                <th scope="col">Stitches</th>
-                <th scope="col">Around</th>
-                {hasIncreases && <th scope="col">INC</th>}
-                {hasDecreases && <th scope="col">DEC</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {(
-                [
-                  ['New plan', next],
-                  ['Plan before', old],
-                ] as const
-              ).map(([name, { stitches, rounds, increases, decreases }]) => (
-                <tr key={name}>
-                  <th scope="row">{name}</th>
-                  <td>{whole(stitches)}</td>
-                  <td>{rounds} ×</td>
-                  {hasIncreases && <td>{increases}</td>}
-                  {hasDecreases && <td>{decreases}</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Changes
+            {...{ before, after }}
+            toCome={[before.pattern.stitches - made, after.pattern.stitches - madeThen]}
+            isBusy={state === 'updating'}
+          />
           {findings.length > 0 && (
             <p className="hint">
               Good to know:{' '}
@@ -125,10 +133,93 @@ export function Proposal(props: ProposalProps) {
         <button type="button" onClick={onKeep}>
           Keep the old plan
         </button>
-        <button type="button" className="solid" disabled={state !== 'current'} onClick={onUse}>
-          Use the new plan
-        </button>
+        {state === 'old' ? (
+          <ToReason {...{ findings, onFinding }} />
+        ) : (
+          <button type="button" className="solid" disabled={state !== 'current'} onClick={onUse}>
+            Use the new plan
+          </button>
+        )}
       </div>
     </div>
+  );
+}
+
+interface ChangesProps {
+  readonly before: Planned;
+  readonly after: Planned;
+  /** Stitches that are still to be made, by the one and by the other. */
+  readonly toCome: readonly [number, number];
+  readonly isBusy: boolean;
+}
+
+/** More parts than this are not listed by name, so that the buttons below stay in view. */
+const LISTED = 3;
+
+/** How much of a part is another one, from 0 to 1. */
+const sizeOf = ({ before, after }: Change) =>
+  before === null || after === null ? 1 : Math.abs(after - before) / Math.max(1, before, after);
+
+/** What another plan does, by the parts of the object that it changes. */
+function Changes({ before, after, toCome, isBusy }: ChangesProps) {
+  const parts = changesByPart(before, after);
+  const changes = parts ?? [];
+  const largest = changes.toSorted((a, b) => sizeOf(b) - sizeOf(a)).slice(0, LISTED - 1);
+  const listed =
+    changes.length > LISTED ? changes.filter((change) => largest.includes(change)) : changes;
+  const [methodBefore, method] = [before.pattern.method, after.pattern.method];
+  return (
+    <table className={isBusy ? 'busy' : ''}>
+      <caption className="visually-hidden">
+        What changes, from the plan before to the new one
+      </caption>
+      <tbody>
+        {method !== methodBefore && (
+          <tr>
+            <th scope="row">INC and DEC</th>
+            <td>{METHOD_NAMES[method].toLowerCase()}</td>
+          </tr>
+        )}
+        {listed.map((change, i) => (
+          <tr key={i}>
+            <th scope="row">{change.part}</th>
+            <td>
+              <FromTo {...change} />
+            </td>
+          </tr>
+        ))}
+        {changes.length > listed.length && (
+          <tr>
+            <th scope="row">{changes.length - listed.length} more parts</th>
+            <td>change as well</td>
+          </tr>
+        )}
+        {parts?.length === 0 && method === methodBefore && (
+          <tr>
+            <th scope="row">Every part</th>
+            <td>about as wide as before, INC and DEC move</td>
+          </tr>
+        )}
+        <tr>
+          <th scope="row">To come</th>
+          <td>
+            <FromTo counts="stitches" before={toCome[0]} after={toCome[1]} />
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+function FromTo({ counts, before, after }: Omit<Change, 'part'>) {
+  const unit = counts === 'around' ? 'around' : 'stitches';
+  if (after === null) return 'gone';
+  if (before === null) return `new, ${whole(after)} ${unit}`;
+  if (before === after) return `${whole(after)} ${unit}, as before`;
+  return (
+    <>
+      {whole(before)} <span aria-hidden="true">→</span>
+      <span className="visually-hidden"> to</span> <strong>{whole(after)}</strong> {unit}
+    </>
   );
 }

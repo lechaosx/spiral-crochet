@@ -8,7 +8,7 @@ import { fileNameOf } from '../projects/file.ts';
 import { download } from '../ui/download.ts';
 import { Help } from '../ui/Popup.tsx';
 import { usePreferences } from '../ui/preferences.ts';
-import { type Made, PatternLines } from './PatternLines.tsx';
+import { type LineMark, type Made, PatternLines } from './PatternLines.tsx';
 
 interface PatternPanelProps {
   readonly design: Design;
@@ -20,6 +20,7 @@ interface PatternPanelProps {
   readonly onChoose: ((chosen: Chosen | null) => void) | null;
   readonly onWalk: (key: string) => void;
   readonly made?: Made | null;
+  readonly mark: LineMark | null;
   /** Whether it is in view, which on a phone it may not be. */
   readonly isShown: boolean;
   /** What there is to choose another pattern by, where that is done. */
@@ -30,7 +31,7 @@ interface PatternPanelProps {
 
 export function PatternPanel(props: PatternPanelProps) {
   const { design, pattern, state, chosen, onChoose, onWalk, isShown, sheet } = props;
-  const { made = null, ways } = props;
+  const { made = null, mark, ways } = props;
   const [{ hasRounds }, setPreferences] = usePreferences();
   const [copying, setCopying] = useState<'done' | 'refused' | null>(null);
   const shown = useDeferredValue(pattern);
@@ -86,6 +87,7 @@ export function PatternPanel(props: PatternPanelProps) {
               onChoose={state === 'old' ? null : onChoose}
               onWalk={onWalk}
               made={made}
+              mark={state === 'old' ? null : mark}
               isShown={isShown}
             />
           </>

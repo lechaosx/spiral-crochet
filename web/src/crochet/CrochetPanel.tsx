@@ -14,6 +14,8 @@ interface CrochetPanelProps {
   readonly abbreviation: string;
   /** Something else to read or to answer, in the place of what is done now. */
   readonly instead: ReactNode;
+  /** That is about another step, where nothing can be marked as made. */
+  readonly isElsewhere: boolean;
   readonly isCounting: boolean;
   readonly onCounting: (isCounting: boolean) => void;
   /** The live stitches as they were counted, if that is still to be decided on. */
@@ -38,7 +40,7 @@ const whole = (count: number) => count.toLocaleString('en');
 export function CrochetPanel(props: CrochetPanelProps) {
   const { steps, place, total, abbreviation, instead, isCounting, onCounting, onDone, onBack } =
     props;
-  const { isListed, onListed } = props;
+  const { isListed, onListed, isElsewhere } = props;
   const { index, within, stitches } = place;
   const step = steps[index];
   const before = steps[index - 1];
@@ -81,7 +83,11 @@ export function CrochetPanel(props: CrochetPanelProps) {
           ))}
       </div>
       <div className="tools">
-        <button type="button" disabled={onBack === null} onClick={onBack ?? undefined}>
+        <button
+          type="button"
+          disabled={onBack === null || isElsewhere}
+          onClick={onBack ?? undefined}
+        >
           <Undo2 aria-hidden="true" />
           Back
         </button>
@@ -104,9 +110,21 @@ export function CrochetPanel(props: CrochetPanelProps) {
           Count
         </button>
       </div>
-      <button type="button" className="solid done" disabled={step === undefined} onClick={onDone}>
+      <button
+        type="button"
+        className="solid done"
+        disabled={step === undefined || isElsewhere}
+        onClick={onDone}
+      >
         <Check aria-hidden="true" />
-        <span>Done {step && isAway && <small>with {textOf(step, abbreviation)}</small>}</span>
+        <span>
+          Done{' '}
+          {isElsewhere ? (
+            <small>Go back to your stitch first</small>
+          ) : (
+            step && isAway && <small>with {textOf(step, abbreviation)}</small>
+          )}
+        </span>
       </button>
     </section>
   );
@@ -219,17 +237,23 @@ interface LookingAtProps {
   readonly steps: readonly Step[];
   /** The place that the chosen stitch would be. */
   readonly place: Place;
+  /** It is not in the step that is worked on. */
+  readonly isElsewhere: boolean;
   readonly abbreviation: string;
   readonly onHere: () => void;
   readonly onReturn: () => void;
 }
 
 /** Another place of the piece, which is where the work goes on if the user says so. */
-export function LookingAt({ steps, place, abbreviation, onHere, onReturn }: LookingAtProps) {
+export function LookingAt(props: LookingAtProps) {
+  const { steps, place, isElsewhere, abbreviation, onHere, onReturn } = props;
   const step = steps[place.index];
   return (
     <div className="looking">
-      <p className="hint">Looking at stitch {whole(place.stitches + 1)}</p>
+      <p className="where">
+        Looking at stitch {whole(place.stitches + 1)},{' '}
+        {isElsewhere ? 'not at yours' : 'in the step you are at'}
+      </p>
       <p className="there">
         <strong>{textOf(step, abbreviation)}</strong>
         {place.within > 0 && ` after ${place.within} of ${step.moves}`}
@@ -241,7 +265,7 @@ export function LookingAt({ steps, place, abbreviation, onHere, onReturn }: Look
         <button type="button" onClick={onHere}>
           I am here
         </button>
-        <button type="button" onClick={onReturn}>
+        <button type="button" className="solid" onClick={onReturn}>
           Back to my stitch
         </button>
       </div>

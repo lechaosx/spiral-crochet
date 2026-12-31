@@ -262,21 +262,43 @@ h2 {
 
 .findings {
   flex: none;
+  position: relative;
   height: 172px;
+}
+
+/* The end of what stands above it can be scrolled out from under it. */
+.panel:has(+ .findings) {
+  padding-bottom: 80px;
+}
+
+/* What takes more room goes over the end of the panel, so that it is read whole and nothing moves. */
+.advice {
+  position: absolute;
+  inset: auto 0 0;
+  min-height: 100%;
+  max-height: 60dvh;
   overflow-y: auto;
   padding: 10px 16px;
   border-top: 1px solid var(--rule-strong);
+  background: var(--advice);
+  --advice: var(--panel);
 }
 
-.findings.stop {
-  background: var(--bad-soft);
+.advice.stop {
+  --advice: var(--bad-soft);
 }
 
-.findings li + li {
+.advice li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.advice li + li {
   border-top: 1px solid var(--rule);
 }
 
-.findings .quiet {
+.advice .quiet {
   width: 100%;
   min-height: 28px;
   justify-content: flex-start;
@@ -285,26 +307,42 @@ h2 {
   text-align: left;
 }
 
-.findings p {
+.advice p {
   font-size: 13px;
 }
 
-.findings :is(.what, .help) {
+.advice :is(.what, .help) {
+  grid-column: 1 / -1;
   padding-left: 27px;
 }
 
-.findings li:last-child > :last-child:not(button) {
+.advice li:last-child > :last-child:not(button) {
   padding-bottom: 6px;
 }
 
-.findings .help {
+.advice .help {
   color: var(--ink-soft);
 }
 
-.findings .remedy {
-  margin: 6px 0 8px 27px;
-  height: auto;
-  padding-block: 4px;
+.advice .remedies {
+  grid-area: 1 / 2;
+}
+
+.show-remedy {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  .advice .remedies {
+    grid-area: auto / 1 / auto / -1;
+    display: flex;
+    gap: 8px;
+    padding: 6px 0 8px 27px;
+  }
+
+  .show-remedy {
+    display: inline-flex;
+  }
 }
 
 @media (height < 800px) {
@@ -316,7 +354,31 @@ h2 {
 @media (height < 480px) {
   .findings {
     height: 84px;
+  }
+
+  /* The fields need all the height that there is. A shadow says that there is more to read. */
+  .advice {
+    height: 100%;
     padding-block: 5px;
+    background:
+      linear-gradient(var(--advice), var(--advice)) bottom / 100% 14px local no-repeat,
+      linear-gradient(transparent, var(--rule-strong)) bottom / 100% 10px scroll no-repeat,
+      var(--advice);
+  }
+
+  /* What helps is in view before anything is scrolled. */
+  .advice :is(.what, .help) {
+    order: 1;
+  }
+
+  .advice .remedies {
+    padding: 2px 0 4px;
+    gap: 6px;
+  }
+
+  .advice .remedies button {
+    padding-inline: 8px;
+    white-space: nowrap;
   }
 }
 
@@ -831,7 +893,16 @@ h2 {
 
   .findings {
     height: auto;
+  }
+
+  .panel:has(+ .findings) {
+    padding-bottom: 14px;
+  }
+
+  .advice {
+    position: static;
     min-height: 60px;
+    max-height: none;
     border-block: 1px solid var(--rule);
   }
 }

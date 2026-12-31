@@ -7,9 +7,7 @@ import { useResult } from '../pattern/use-result.ts';
 import type { ProjectContent } from '../projects/project.ts';
 import { followed, isSameObject, type Work, withNamesOf } from '../projects/work.ts';
 import { usePreferences } from '../ui/preferences.ts';
-import { placeAfter, stepsOf } from './steps.ts';
-
-const UNSPLIT = { piece: Number.POSITIVE_INFINITY, hasRounds: false, starts: [] };
+import { placeAfter, stepsOf, UNSPLIT } from './steps.ts';
 
 /**
  * What is crocheted of an object and the pattern for it as it is drawn now, which can be another one
@@ -42,12 +40,10 @@ export function useCrochet(content: ProjectContent, work: Work | null, counted: 
     [offer, end],
   );
 
-  const namesText = JSON.stringify(partNames(design.shape));
+  const named = plan && withNamesOf(plan, content);
+  const namesText = named && JSON.stringify(partNames(named.design.shape));
   // biome-ignore lint/correctness/useExhaustiveDependencies: only what things are called is taken over
-  const planned = useMemo(
-    () => plan && withNamesOf(plan, content),
-    [plan, design.generation.stitch, namesText],
-  );
+  const planned = useMemo(() => named, [plan, design.generation.stitch, namesText]);
   const planAsked = useMemo(
     (): Asked | null =>
       planned &&

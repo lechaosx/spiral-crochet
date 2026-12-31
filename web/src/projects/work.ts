@@ -1,5 +1,6 @@
 import type { Worked } from '@spiral-crochet/core';
 import type { Shape } from '../shape/nodes.ts';
+import { partnersOf } from '../shape/partners.ts';
 import type { ProjectContent } from './project.ts';
 
 /** A pattern that was accepted, whole: what is worked and what is to come. */
@@ -74,14 +75,17 @@ export function isSameObject(a: Drawn, b: Drawn): boolean {
   return isAlike(partsOf(a), partsOf(b));
 }
 
-/** What a plan was made for, by the names that everything has now. */
-export function withNamesOf({ content }: Plan, { design }: ProjectContent): ProjectContent {
+/** What a plan was made for, by the names of now for everything that is known to be the same still. */
+export function withNamesOf(
+  { content }: Pick<Plan, 'content'>,
+  { design }: ProjectContent,
+): ProjectContent {
   const { shape, generation } = content.design;
-  const names = design.shape.segments.map(({ name }) => name);
-  const segments =
-    names.length === shape.segments.length
-      ? shape.segments.map((segment, i) => ({ ...segment, name: names[i] }))
-      : shape.segments;
+  const partners = partnersOf(shape, design.shape) ?? [];
+  const segments = shape.segments.map((segment, i) => {
+    const now = partners.indexOf(i);
+    return now < 0 ? segment : { ...segment, name: design.shape.segments[now].name };
+  });
   return {
     ...content,
     design: {

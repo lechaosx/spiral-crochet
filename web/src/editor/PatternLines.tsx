@@ -25,6 +25,12 @@ export interface Made {
   readonly stitch: number;
 }
 
+/** A word before a line, about everything from there on. */
+export interface LineMark {
+  readonly line: number;
+  readonly text: string;
+}
+
 interface PatternLinesProps {
   readonly sections: readonly Section[];
   /** They are split by round, and count the stitches of each. */
@@ -39,6 +45,7 @@ interface PatternLinesProps {
   readonly chosen: Chosen | null;
   /** How far it is crocheted; null where that is not shown. */
   readonly made: Made | null;
+  readonly mark: LineMark | null;
   /** Whether the list is in view, which on a phone it may not be. */
   readonly isShown: boolean;
 }
@@ -48,7 +55,7 @@ const PAGE = 1500;
 
 export const PatternLines = memo(function PatternLines(props: PatternLinesProps) {
   const { sections, hasRounds, stitches, abbreviation, onChoose, onWalk, chosen, isShown } = props;
-  const { made } = props;
+  const { made, mark } = props;
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const lines = useMemo(() => sections.flatMap((section) => section.lines), [sections]);
@@ -64,25 +71,34 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
     if (pageOfCurrent !== null) setTurned(pageOfCurrent);
   }, [pageOfCurrent]);
   /** What was chosen by pointing at it here stays under the pointer. */
-  const pointedAt = useRef<Chosen | null>(null);
+  const pointedAt = useRef<Chosen | null | undefined>(undefined);
   const isPressing = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page or form moves it as well, and nothing out of view can be scrolled to
   useLayoutEffect(() => {
     if (inView < 0 || isPressing.current) return;
-    const isPointedAt = chosen !== null && pointedAt.current === chosen;
-    pointedAt.current = null;
+    const isPointedAt = pointedAt.current === chosen;
+    pointedAt.current = undefined;
     const line = list.current?.querySelector<HTMLElement>(
       chosen === null ? '.now' : '[aria-selected="true"]',
     );
     if (line && !isPointedAt) bringIntoView(line);
   }, [chosen, made?.line, isShown, page, sections]);
+  const latest = useRef({ chosen, made });
+  latest.current = { chosen, made };
   const point = useCallback(
     (line: Line, step: number | null) => {
-      const next = step === null ? choose(line) : chooseStep(line, step, stitches);
-      pointedAt.current = next;
+      const { chosen: before, made: own } = latest.current;
+      const isOwn =
+        own !== null &&
+        line === lines[own.line] &&
+        (step === null || step === stepOf(line, own.stitch, stitches));
+      // The line and the step that are worked on lead back to there, and not to where they begin.
+      const chosenHere = step === null ? choose(line) : chooseStep(line, step, stitches);
+      const next = isOwn ? null : chosenHere;
+      if (next !== before) pointedAt.current = next;
       onChoose?.(next);
     },
-    [onChoose, stitches],
+    [onChoose, stitches, lines],
   );
 
   const press = (event: KeyboardEvent) => {
@@ -152,6 +168,7 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
                 step={index === current && chosen ? stepOf(line, chosen.stitch, stitches) : null}
                 progress={made === null ? null : progressOf(index, made.line)}
                 next={index === made?.line ? stepOf(line, made.stitch, stitches) : null}
+                mark={index === mark?.line ? mark.text : null}
                 hasRounds={hasRounds}
                 abbreviation={abbreviation}
                 onPoint={point}
@@ -200,6 +217,7 @@ interface OptionProps {
   readonly progress: 'made' | 'now' | null;
   /** The step that is worked now, if it is one of this line. */
   readonly next: number | null;
+  readonly mark: string | null;
   readonly hasRounds: boolean;
   readonly abbreviation: string;
   readonly onPoint: (line: Line, step: number | null) => void;
@@ -207,7 +225,7 @@ interface OptionProps {
 
 const Option = memo(function Option(props: OptionProps) {
   const { id, line, isChosen, step, hasRounds, abbreviation, onPoint } = props;
-  const { progress, next } = props;
+  const { progress, next, mark } = props;
   const { instruction, rounds, around, isCutShort } = line;
   const click = ({ target }: MouseEvent) => {
     const at = (target as Element).closest<HTMLElement>('[data-step]')?.dataset.step;
@@ -223,6 +241,7 @@ const Option = memo(function Option(props: OptionProps) {
       className={`instruction ${instruction.kind === 'work' ? '' : 'other'} ${progress ?? ''}`}
       onClick={click}
     >
+      {mark !== null && <span className="mark">{mark}</span>}
       {rounds && (
         <span className="round">
           <span className="visually-hidden">{roundName(rounds)}: </span>

@@ -17,9 +17,12 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { Selection } from '../editor/selection.ts';
 import type { Stretch } from '../pattern/summary.ts';
+import type { Shape } from '../shape/nodes.ts';
+import type { StartsAt } from '../shape/view.ts';
 import { type Cut, isCutAway, type Plane, workedPairs } from './cut.ts';
 import { arrowMaterial, COLOURS, type Colours, tileMaterial, tileUniforms } from './materials.ts';
 import { CORNERS, LOOKS, middleOf, type ObjectModel, TILE_TRIANGLES } from './model.ts';
+import { boundsOfRings, outlineOf, type Rings, ringsOf } from './outline.ts';
 import { createViewpoint } from './viewpoint.ts';
 
 /** Everything that decides what is seen, apart from where it is seen from. */
@@ -38,12 +41,19 @@ export interface Sight {
   readonly parts: readonly Stretch[] | null;
   /** It is that of an earlier shape. */
   readonly isOld: boolean;
+  /** The shape that was asked for, where the stitches do not come out like it. */
+  readonly wanted: Shape | null;
+  /** What the shape would be with a problem solved. */
+  readonly proposal: Shape | null;
+  readonly startsAt: StartsAt;
 }
 
-/** Elements that are kept over a place of the object. */
+/** Elements that are kept over a place of the object, or around a shape. */
 export interface Tags {
   readonly start: HTMLElement;
   readonly chosen: HTMLElement;
+  readonly wanted: SVGPathElement;
+  readonly proposal: SVGPathElement;
 }
 
 export interface ObjectScene {
@@ -125,6 +135,7 @@ export function createScene(
   for (const part of [fabric, toCome, arrows]) part.frustumCulled = false;
 
   let sight: Sight | null = null;
+  let [wanted, proposal]: (Rings | null)[] = [null, null];
   let frame = 0;
 
   const readColours = () => {
@@ -170,6 +181,13 @@ export function createScene(
     const marked = chosen === null || sight.isOld ? null : markOf(model, chosen.stitch);
     const isThere = marked !== null && !(cut && isCutAway(cut.plane, marked.place));
     tag(tags.chosen, isThere ? marked.place : null, marked?.outward ?? new Vector3());
+    const { clientWidth: width, clientHeight: height } = canvas;
+    for (const [element, rings] of [
+      [tags.wanted, wanted],
+      [tags.proposal, proposal],
+    ] as const) {
+      element.setAttribute('d', rings === null ? '' : outlineOf(rings, view.camera, width, height));
+    }
   };
   const render = () => {
     if (frame === 0) frame = requestAnimationFrame(draw);
@@ -300,7 +318,17 @@ export function createScene(
     const passed = worked === null ? Number.POSITIVE_INFINITY : Math.ceil((worked - 2) / every);
     arrows.geometry.setDrawRange(0, 3 * Math.max(0, passed));
 
-    if (isNew) view.setExtent({ ...model.bounds, places: model.drawn.positions });
+    const { startsAt, isOld } = next;
+    const isOther = before?.wanted !== next.wanted;
+    if (isOther) wanted = next.wanted && ringsOf(next.wanted, startsAt);
+    if (before?.proposal !== next.proposal) {
+      proposal = next.proposal && ringsOf(next.proposal, startsAt);
+    }
+    // A shape that cannot be crocheted is in view as well, however much larger it is.
+    if (isNew || before?.isOld !== isOld || (isOld && isOther)) {
+      const extent = { ...model.bounds, places: model.drawn.positions };
+      view.setExtent(isOld && wanted !== null ? boundsOfRings(wanted, extent) : extent);
+    }
     if (before === null) view.showAll();
     render();
   };

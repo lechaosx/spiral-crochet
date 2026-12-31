@@ -7,7 +7,7 @@ import { usePreferences } from '../ui/preferences.ts';
 import { isCutAway } from './cut.ts';
 import { DifferenceLegend, StitchLegend } from './Legend.tsx';
 import { middleOf } from './model.ts';
-import type { ObjectScene, Sight } from './scene.ts';
+import type { ObjectScene, Sight, Tags } from './scene.ts';
 
 interface ObjectViewProps {
   /** The last pattern that could be made. */
@@ -25,6 +25,8 @@ interface ObjectViewProps {
   readonly isHeld: boolean;
   readonly selection: Selection | null;
   readonly parts: Sight['parts'];
+  readonly wanted: Sight['wanted'];
+  readonly proposal: Sight['proposal'];
   /** It keeps the way it is turned while something else is in its place. */
   readonly isHidden: boolean;
   readonly onChoose: (stitch: number | null) => void;
@@ -39,6 +41,7 @@ interface ObjectViewProps {
 /** The object in 3D. Dragging turns it, and a click chooses. */
 export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
   const { pattern, state, startsAt, hasDrawn, hasSpiral, cut, chosen, selection, parts } = props;
+  const { wanted, proposal } = props;
   const { upTo, hook, isHeld, isHidden, onChoose, onWalk, onOpen, view } = props;
   const [{ theme, unit }] = usePreferences();
   const model = pattern?.object ?? null;
@@ -47,15 +50,20 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
   const host = useRef<HTMLDivElement>(null);
   const start = useRef<HTMLSpanElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
+  const [wantedLine, proposalLine] = [useRef<SVGPathElement>(null), useRef<SVGPathElement>(null)];
   /** The stitch that was pointed at on the object, which is in view already. */
   const pointedAt = useRef<number | null>(null);
-  const { scene, status } = useScene(host, start, marker, {
-    onChoose: (stitch) => {
-      pointedAt.current = stitch;
-      onChoose(stitch);
+  const { scene, status } = useScene(
+    host,
+    { start, chosen: marker, wanted: wantedLine, proposal: proposalLine },
+    {
+      onChoose: (stitch) => {
+        pointedAt.current = stitch;
+        onChoose(stitch);
+      },
+      onOpen,
     },
-    onOpen,
-  });
+  );
   view.current = scene;
 
   useEffect(() => {
@@ -63,8 +71,24 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
     scene.show({
       ...{ model, hasDrawn, hasSpiral, cut, isOld },
       ...{ chosen, upTo, selection, parts },
+      ...{ wanted, proposal, startsAt },
     });
-  }, [scene, model, hasDrawn, hasSpiral, cut, isOld, isHidden, chosen, upTo, selection, parts]);
+  }, [
+    scene,
+    model,
+    hasDrawn,
+    hasSpiral,
+    cut,
+    isOld,
+    isHidden,
+    chosen,
+    upTo,
+    selection,
+    parts,
+    wanted,
+    proposal,
+    startsAt,
+  ]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the theme decides the colours
   useEffect(() => scene?.repaint(), [scene, theme]);
   const stitch = chosen?.stitch ?? null;
@@ -74,7 +98,10 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
     const isMoved = stitchOf.current !== model;
     stitchOf.current = model;
     if (scene === null || stitch === null || stitch === hook || isMoved || isHeld) return;
-    if (stitch !== pointedAt.current) scene.reveal(stitch);
+    if (stitch !== pointedAt.current) {
+      if (hook === null) scene.reveal(stitch);
+      else scene.approach(stitch, false);
+    }
     pointedAt.current = null;
   }, [scene, stitch, hook, model, isHeld]);
   const isAtHook = useRef(false);
@@ -128,6 +155,10 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
           Start
         </span>
         <span ref={marker} className="flag stitch-flag" hidden />
+        <svg className="outlines" aria-hidden="true">
+          <path ref={wantedLine} className="wanted" />
+          <path ref={proposalLine} className="fixed" />
+        </svg>
       </div>
       {scene !== null && model !== null && (
         <ViewButtons
@@ -151,7 +182,7 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
       )}
       {isOld && model !== null && (
         <p className="mat-note old-note" role="status">
-          These are the stitches from before the change. The shape as it is now cannot be crocheted.
+          The dashed shape cannot be crocheted. The stitches are from before the change.
         </p>
       )}
       {model === null && state !== 'updating' && (
@@ -186,18 +217,23 @@ interface Answers {
  */
 function useScene(
   host: RefObject<HTMLDivElement | null>,
-  start: RefObject<HTMLSpanElement | null>,
-  chosen: RefObject<HTMLSpanElement | null>,
+  over: { readonly [Name in keyof Tags]: RefObject<Tags[Name] | null> },
   answers: Answers,
 ) {
   const [scene, setScene] = useState<ObjectScene | null>(null);
   const [status, setStatus] = useState<'fine' | 'missing' | 'impossible'>('fine');
   const latest = useRef(answers);
   latest.current = answers;
+  const places = useRef(over);
   useEffect(() => {
     const element = host.current;
-    if (element === null || start.current === null || chosen.current === null) return;
-    const tags = { start: start.current, chosen: chosen.current };
+    const { start, chosen, wanted, proposal } = places.current;
+    if (!element || !start.current || !chosen.current) return;
+    if (!wanted.current || !proposal.current) return;
+    const tags: Tags = {
+      ...{ start: start.current, chosen: chosen.current },
+      ...{ wanted: wanted.current, proposal: proposal.current },
+    };
     let made: ObjectScene | null = null;
     let isGone = false;
     const make = async () => {
@@ -228,6 +264,6 @@ function useScene(
       made?.dispose();
       setScene(null);
     };
-  }, [host, start, chosen]);
+  }, [host]);
   return { scene, status };
 }

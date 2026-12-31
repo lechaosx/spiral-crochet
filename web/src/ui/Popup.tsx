@@ -57,6 +57,10 @@ export function Popup({ label, className, opener, children }: PopupProps) {
   );
 }
 
+/** Closes what the pressed thing is in, and gives the focus back to the button that opened it. */
+export const closePopup = (within: Element) =>
+  within.closest<HTMLElement>('[popover]')?.hidePopover();
+
 /** Explains what does not change, to whoever asks for it. */
 export const Help = ({ about, children }: { about: string; children: ReactNode }) => (
   <Popup

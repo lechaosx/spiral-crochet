@@ -7,6 +7,7 @@ import {
   draw,
   goOnAt,
   goTo,
+  openMenu,
   placeBy,
   settled,
   startCrocheting,
@@ -75,6 +76,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.goto('/');
     await expect(page.getByRole('link', { name: /^Mushroom hat/ })).toBeVisible();
     await check('objects');
+    await openMenu(page, 'Mushroom hat');
+    await check('the menu of an object');
   });
 
   test(`nor is one while crocheting in ${colorScheme} colours`, async ({ page }) => {

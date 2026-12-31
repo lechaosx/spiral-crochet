@@ -102,7 +102,7 @@
 /* The ground runs on to the edge behind the last one. */
 .objects > li:last-child {
   flex: 1;
-  justify-items: start;
+  grid-template-columns: fit-content(100%);
 }
 
 .objects > li:last-child > * {
@@ -131,6 +131,11 @@
   fill: var(--fabric);
   stroke: var(--fabric);
   stroke-width: 2px;
+}
+
+/* What is still to be made */
+.object .thumbnail .whole {
+  fill: color-mix(in srgb, var(--fabric) 14%, transparent);
 }
 
 .object > :nth-child(2) {
@@ -163,13 +168,41 @@
   color: var(--ink);
 }
 
-.object-actions {
+.object .how-far {
+  min-height: 1lh;
+  color: inherit;
+  font-size: 14px;
+}
+
+.object-menu {
   display: flex;
   justify-content: center;
 }
 
-.object-actions button:hover:not(:disabled) {
+.object-menu > .popup-place > button:hover {
   background: var(--mat-line-strong);
+}
+
+.object-menu .popup {
+  --width: 180px;
+  padding: 6px;
+}
+
+.yours .object-menu .popup > * {
+  width: 100%;
+  margin: 0;
+  justify-content: flex-start;
+}
+
+@media (height < 480px) {
+  .object-menu .popup {
+    --width: 260px;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .object-menu .popup:popover-open {
+    display: grid;
+  }
 }
 
 .yours :focus-visible {
@@ -289,12 +322,13 @@
 
 @media (width < 760px) {
   .start {
-    height: auto;
-    min-height: 100dvh;
+    --bar: 60px;
+    grid-template-rows: 48px minmax(0, 1fr) var(--bar);
   }
 
   .start > main {
     display: block;
+    overflow-y: auto;
   }
 
   .yours {
@@ -302,15 +336,16 @@
   }
 
   .new {
-    padding: 24px 16px 84px;
+    padding: 24px 16px;
   }
 
-  /* It is in reach however many objects there are. */
+  /* It is in reach however many objects there are, in a bar that none of them goes under. */
   .new .solid {
     position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: 1;
-    box-shadow: 0 3px 12px rgb(0 0 0 / 0.35);
+    inset: auto 0 0;
+    width: auto;
+    min-height: 0;
+    height: calc(var(--bar) - 14px);
+    margin: 7px 16px;
   }
 }

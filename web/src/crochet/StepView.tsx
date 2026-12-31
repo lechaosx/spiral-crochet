@@ -24,6 +24,7 @@ export function StepView({ step, within, abbreviation, hasChain }: StepViewProps
     return <Row icon="none" text="Pull closed" note={`yarn through the last ${around} stitches`} />;
   }
   const piece = pieceOf(step);
+  const { before, of } = step.run;
   const plainLeft = plain - Math.min(plain, within);
   const shapingLeft = (shaping?.count ?? 0) - Math.max(0, within - plain);
   return (
@@ -33,7 +34,13 @@ export function StepView({ step, within, abbreviation, hasChain }: StepViewProps
           icon="plain"
           text={`${plainLeft} ${abbreviation}`}
           note={[within > 0 && `left of ${plain}`, piece].filter(Boolean).join(', ')}
-        />
+        >
+          {piece !== null && (
+            <span className="run" aria-hidden="true">
+              <i style={{ left: `${(100 * before) / of}%`, width: `${(100 * plain) / of}%` }} />
+            </span>
+          )}
+        </Row>
       )}
       {shaping && shapingLeft > 0 && (
         <Row
@@ -62,15 +69,20 @@ interface RowProps {
   readonly icon: keyof typeof ICONS;
   readonly text: ReactNode;
   readonly note: string;
+  /** Goes beside the note. */
+  readonly children?: ReactNode;
 }
 
-const Row = ({ icon, text, note }: RowProps) => (
+const Row = ({ icon, text, note, children }: RowProps) => (
   <p className={`to-do ${icon}`}>
     {ICONS[icon] && (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         {ICONS[icon]}
       </svg>
     )}
-    <strong>{text}</strong> <small>{note}</small>
+    <strong>{text}</strong>{' '}
+    <small>
+      {note} {children}
+    </small>
   </p>
 );

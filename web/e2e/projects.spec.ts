@@ -3,10 +3,14 @@ import { expect } from '@playwright/test';
 import {
   choosePoint,
   done,
+  doWith,
   dragPoint,
   field,
   fillStorage,
+  goOnAt,
   goTo,
+  menuOf,
+  openMenu,
   patternLines,
   placeBy,
   settled,
@@ -141,29 +145,84 @@ test('a file that is no project is refused and changes nothing', async ({ page }
 test('projects can be renamed, duplicated, deleted and brought back', async ({ page }) => {
   await startWith(page, 'Ball');
   await page.getByRole('link', { name: 'All objects' }).click();
-  await page.getByRole('button', { name: 'Rename Ball' }).click();
+  await doWith(page, 'Ball', 'Rename');
   await page.getByLabel('New name').fill('Red ball');
   await page.getByLabel('New name').press('Enter');
-  await page.getByRole('button', { name: 'Duplicate Red ball' }).click();
+  await doWith(page, 'Red ball', 'Duplicate');
   await expect(objects(page)).toHaveCount(2);
-  await page.getByRole('button', { name: 'Delete Red ball', exact: true }).click();
+  await doWith(page, 'Red ball', 'Delete');
   await expect(objects(page)).toHaveCount(1);
   await page.getByRole('button', { name: 'Bring it back' }).click();
   await expect(objects(page)).toHaveCount(2);
 
-  await page.getByRole('button', { name: 'Delete Red ball copy' }).click();
+  await doWith(page, 'Red ball copy', 'Delete');
   await expect(objects(page)).toHaveCount(1);
   await page.reload();
   await page.getByText('Deleted objects (1)').click();
   await page.getByRole('button', { name: 'Bring back Red ball copy' }).click();
   await expect(objects(page)).toHaveCount(2);
 
-  await page.getByRole('button', { name: 'Delete Red ball copy' }).click();
+  await doWith(page, 'Red ball copy', 'Delete');
   await page.getByText('Deleted objects (1)').click();
   await page.getByRole('button', { name: 'Delete for good Red ball copy' }).click();
   await expect(page.getByText(/Deleted objects/)).toHaveCount(0);
   await page.reload();
   await expect(objects(page)).toHaveCount(1);
+});
+
+test('an object shows how far it is, and leads to where it goes on', async ({ page }) => {
+  await startWith(page, 'Ball');
+  await page.getByRole('link', { name: 'All objects' }).click();
+  const ball = page.getByRole('link', { name: /^Ball/ });
+  await expect(ball).toContainText('Not begun yet');
+  await ball.click();
+  await startCrocheting(page);
+  await goOnAt(page, 'pull closed');
+  await expect(page.locator('.totals')).toContainText('0 stitches to go');
+  await page.getByRole('link', { name: 'All objects' }).click();
+  await expect(ball).toContainText('Crocheting, 100 %');
+  await ball.click();
+  await done(page).click();
+  await page.getByRole('link', { name: 'All objects' }).click();
+  await expect(ball).toContainText('Finished');
+  await ball.click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.locator('.lines').getByRole('option').nth(6).click();
+  await page.getByRole('button', { name: 'I am here' }).click();
+  await page.getByRole('link', { name: 'All objects' }).click();
+  await expect(ball).toContainText(/Crocheting, [1-9]\d? %/);
+  await page.reload();
+  await expect(ball).toContainText(/Crocheting, [1-9]\d? %/);
+});
+
+test('the menu of an object goes by keys, and a second click in it meets nothing', async ({
+  page,
+}) => {
+  for (const name of ['Ball', 'Vase', 'Cone']) await startWith(page, name);
+  await page.goto('/');
+  await expect(objects(page)).toHaveCount(3);
+  await menuOf(page, 'Cone').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(menuOf(page, 'Cone')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('New name')).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await openMenu(page, 'Cone');
+  await page.getByRole('dialog').getByRole('button', { name: 'Rename' }).dblclick();
+  await expect(page.getByLabel('New name')).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await openMenu(page, 'Cone');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).dblclick();
+  await expect(objects(page)).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Bring it back' })).toBeVisible();
 });
 
 test('two windows on one project stay together', async ({ page, context }) => {
@@ -264,14 +323,14 @@ test('an object deleted in another window can be brought back', async ({ page, c
   await startWith(page, 'Cone');
   const other = await context.newPage();
   await other.goto('/');
-  await other.getByRole('button', { name: 'Delete Cone' }).click();
+  await doWith(other, 'Cone', 'Delete');
   await expect(page.getByText('Deleted in another window')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
   await other.getByRole('button', { name: 'Bring it back' }).click();
   await settled(page);
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
 
-  await other.getByRole('button', { name: 'Delete Cone' }).click();
+  await doWith(other, 'Cone', 'Delete');
   await other.getByText('Deleted objects (1)').click();
   await other.getByRole('button', { name: 'Delete for good Cone' }).click();
   await expect(objects(other)).toHaveCount(0);
