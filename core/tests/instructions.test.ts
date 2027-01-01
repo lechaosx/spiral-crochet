@@ -13,6 +13,7 @@ import {
   wordsOf,
 } from '../src/instructions.ts';
 import type { Pattern } from '../src/pattern.ts';
+import { replay } from '../validation/replay.ts';
 import { cone, cylinder, ellipsoid, GAUGE, SHAPES } from '../validation/shapes.ts';
 import { handMade, steps } from './hand-made.ts';
 
@@ -56,28 +57,24 @@ const workOf = (instructions: readonly Instruction[]) =>
   written(instructions.filter(isWork)).flatMap(workedFrom);
 const codesOf = ({ operations }: Pattern) => operations.map(({ code }) => code);
 
-it('starts an open tube with a chain', () => {
-  expect(textOf(cylinder(12, 30))).toEqual([
-    'Chain 12 and join them into a ring without twisting',
-    '12 DC, one in each chain',
-    '54 DC',
-  ]);
+it.each([
+  ['a tip', cone(90, 12), ['Begin with 7 stitches', '7 INC', '7 DC']],
+  ['an opening', cylinder(12, 30), ['Begin with 12 stitches', '54 DC']],
+])('begins with the stitches of the first round at %s', (_, shape, expected) => {
+  expect(textOf(shape)).toEqual(expected);
+});
+
+it('ends with the last stitches, and knows how many are left', () => {
+  const pattern = patternOf(ellipsoid(60, 60));
+  expect(toInstructions(pattern).at(-1)?.kind).toBe('work');
+  const { live } = replay(pattern.ringStitches, codesOf(pattern));
+  expect(pattern.stitchesLeft).toBe(live.at(-1));
 });
 
 it('sets thousands apart', () => {
   const phrases = [{ code: 'PLAIN', count: 1757 }];
   const run: Instruction = { kind: 'work', phrases, firstOperation: 0, operations: 1757 };
   expect(written([run])).toEqual(['1,757 DC']);
-});
-
-it('starts a disc by doubling the ring', () => {
-  expect(textOf(cone(90, 12))).toEqual(['Magic ring: 7 DC', '7 INC', '7 DC']);
-});
-
-it('draws a closed end together', () => {
-  expect(textOf(ellipsoid(60, 60)).at(-1)).toBe(
-    'Draw the yarn through the last 7 stitches and pull closed',
-  );
 });
 
 describe('repeats', () => {
@@ -258,11 +255,6 @@ describe('rounds', () => {
     expect(isWhole('5 PLAIN 5 PLAIN')).toEqual([true, true, true]);
     expect(isWhole('5 PLAIN 4 PLAIN DEC')).toEqual([true, true, true]);
     expect(roundsOf(handMade(5, []))).toMatchObject([{ isWhole: true }]);
-  });
-
-  it('go on past a corrected count', () => {
-    const pattern = handMade(5, [...steps('5 PLAIN'), [2, 0], ...steps('3 PLAIN'), [0, 1]]);
-    expect(roundsOf(pattern).map(({ stitch }) => stitch)).toEqual([0, 5, 10]);
   });
 });
 

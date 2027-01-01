@@ -11,7 +11,6 @@ import {
   partNames,
   type Round,
   roundsOf,
-  type Start,
   type StitchLabel,
   type Surface,
 } from '@spiral-crochet/core';
@@ -33,11 +32,11 @@ export interface Line {
   readonly instruction: Instruction;
   /** Rounds that begin with it, where the pattern is split by them. */
   readonly rounds: { readonly from: number; readonly to: number } | null;
-  /** Stitches around once it is worked. Split by round it stands where a round ends, and at a chain. */
+  /** Stitches around once it is worked. Split by round it stands where a round ends. */
   readonly around: number | null;
   /** The round that ends with it does not go all the way around. */
   readonly isCutShort: boolean;
-  /** The stitches it is about, or those worked into it for a chain. */
+  /** The stitches that it makes. */
   readonly stitches: Stretch;
 }
 
@@ -65,7 +64,8 @@ export interface PatternSummary {
   /** What the instructions call the stitch. */
   readonly stitch: StitchLabel;
   readonly stitches: number;
-  readonly start: Start;
+  /** Stitches on the edge once all is worked. */
+  readonly stitchesLeft: number;
   /** Stitches in the row at each point of the design; null where no row is worked. */
   readonly around: readonly (number | null)[];
   readonly object: ObjectModel;
@@ -151,11 +151,11 @@ function summarise(
     takesOwnFirst: rounds.some((round) => round.takesOwnFirst),
     stitch: design.generation.stitch,
     stitches: pattern.stitches.length,
-    start: pattern.start,
+    stitchesLeft: pattern.stitchesLeft,
     around: Array.from({ length: last + 1 }, (_, node) => {
       if (node === 0) return pattern.ringStitches;
       const around = liveStitchesAt(design, generation, node);
-      return node === last && around !== null ? pattern.taperStitches : around;
+      return node === last && around !== null ? pattern.stitchesLeft : around;
     }),
     object,
   };
@@ -174,17 +174,10 @@ function withNames<T>(
   );
 }
 
-function aroundAfter(instruction: Instruction, { operations }: Pattern): number | null {
-  switch (instruction.kind) {
-    case 'chain':
-    case 'ring':
-      return instruction.count;
-    case 'work':
-      return operations[instruction.firstOperation + instruction.operations - 1].live;
-    default:
-      return null;
-  }
-}
+const aroundAfter = (instruction: Instruction, { operations }: Pattern): number =>
+  instruction.kind === 'begin'
+    ? instruction.count
+    : operations[instruction.firstOperation + instruction.operations - 1].live;
 
 const toLine = (pattern: Pattern, instruction: Instruction): Line => ({
   instruction,
@@ -203,38 +196,23 @@ function toRounds(
 ): Section[] {
   const groups = inRounds(pattern, starts);
   const contents = names.map((_, i) => groups.filter(({ section }) => section === i));
-  return withNames(names, parts, contents, ({ from, to, stitches, instructions }) => {
-    // Pulling the end closed says nothing about the stitches of the round before it.
-    const last = instructions.findLastIndex(({ kind }) => kind === 'work' || kind === 'ring');
-    return instructions.map((instruction, i) => {
-      const line = toLine(pattern, instruction);
+  return withNames(names, parts, contents, ({ from, to, stitches, instructions }) =>
+    instructions.map((instruction, i) => {
+      const isLast = i === instructions.length - 1;
       return {
-        ...line,
+        ...toLine(pattern, instruction),
         rounds: i === 0 ? { from, to } : null,
-        around: i === last ? stitches : instruction.kind === 'chain' ? line.around : null,
-        isCutShort: i === last && !rounds[to - 1].isWhole,
+        around: isLast ? stitches : null,
+        isCutShort: isLast && !rounds[to - 1].isWhole,
       };
-    });
-  });
+    }),
+  );
 }
 
 function stitchesOf(instruction: Instruction, { operations, stitches }: Pattern): Stretch {
-  const until = (first: number, end: number) => ({ first, count: end - first });
-  const total = stitches.length;
-  switch (instruction.kind) {
-    case 'chain':
-    case 'ring':
-      return until(0, instruction.count);
-    case 'work': {
-      const { firstOperation } = instruction;
-      const next = operations[firstOperation + instruction.operations]?.firstChild ?? total;
-      return until(operations[firstOperation].firstChild, next);
-    }
-    case 'recount': {
-      const { firstChild, live } = operations[instruction.operation];
-      return until(firstChild, Math.min(total, firstChild + live));
-    }
-    case 'draw-closed':
-      return until(total - instruction.stitches, total);
-  }
+  if (instruction.kind === 'begin') return { first: 0, count: instruction.count };
+  const { firstOperation } = instruction;
+  const first = operations[firstOperation].firstChild;
+  const next = operations[firstOperation + instruction.operations]?.firstChild ?? stitches.length;
+  return { first, count: next - first };
 }

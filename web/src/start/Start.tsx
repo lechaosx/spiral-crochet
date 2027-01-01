@@ -13,7 +13,7 @@ import { howFar } from '../crochet/steps.ts';
 import { readProjectFile } from '../projects/file.ts';
 import { newProject, type Project, type ProjectContent, renamed } from '../projects/project.ts';
 import { STARTING_SHAPES } from '../projects/starting-shapes.ts';
-import type { ProjectStorage } from '../projects/storage.ts';
+import type { Listed, ProjectStorage } from '../projects/storage.ts';
 import { keepUnfinished } from '../projects/unfinished.ts';
 import { followed, type Work } from '../projects/work.ts';
 import { distanceMade } from '../shape/made.ts';
@@ -27,15 +27,14 @@ import { Settings } from '../ui/Settings.tsx';
 import { Thumbnail } from '../ui/Thumbnail.tsx';
 import { formatLength } from '../units.ts';
 
-interface StartProps {
-  readonly projects: readonly Project[];
+interface StartProps extends Listed {
   readonly storage: ProjectStorage;
   readonly onOpen: (id: string) => void;
   /** Calls for the list to be read again. */
   readonly onChanged: () => void;
 }
 
-export function Start({ projects, storage, onOpen, onChanged }: StartProps) {
+export function Start({ projects, outdated, storage, onOpen, onChanged }: StartProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const [justDeleted, setJustDeleted] = useState<Project | null>(null);
   const [{ unit }] = usePreferences();
@@ -165,6 +164,23 @@ export function Start({ projects, storage, onOpen, onChanged }: StartProps) {
             </>
           ) : (
             <p className="nothing">What you make stands here.</p>
+          )}
+          {outdated.length > 0 && (
+            <div className="bin">
+              <p>From an earlier version of the app, and cannot be opened:</p>
+              <ul>
+                {outdated.map(({ id, name }) => (
+                  <li key={id}>
+                    <span>{name}</span>
+                    <button type="button" onClick={() => attempt(() => storage.erase(id))}>
+                      <Trash2 aria-hidden="true" />
+                      Delete for good
+                      <span className="visually-hidden"> {name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {binned.length > 0 && (
             <details className="bin">

@@ -77,8 +77,8 @@ export function workEvenRounds(course: Course, surplus: (turn: number) => number
  */
 function endOfRound({ operations, consumed, produced }: Course): number {
   let end = 0;
-  for (const { firstParent, firstChild, consumes } of operations) {
-    if (firstParent >= end && consumes > 0) end = firstChild;
+  for (const { firstParent, firstChild } of operations) {
+    if (firstParent >= end) end = firstChild;
   }
   return consumed >= end ? produced : end;
 }
@@ -96,7 +96,7 @@ function sharesOf({ operations }: Course, { from, to }: Lap): Shares {
   };
   return operations
     .slice(firstInto(from), firstInto(to))
-    .filter(({ consumes, produces }) => consumes > 0 && consumes !== produces)
+    .filter(({ consumes, produces }) => consumes !== produces)
     .map(({ firstParent, consumes }) => (firstParent + consumes / 2 - from) / (to - from));
 }
 

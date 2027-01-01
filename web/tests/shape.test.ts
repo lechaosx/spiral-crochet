@@ -15,7 +15,6 @@ import {
   arcOf,
   canBeOval,
   drawnHandle,
-  endedAsDrawn,
   hasRoomFor,
   hasRoomToTurn,
   measurePlacement,
@@ -32,7 +31,6 @@ import {
   setFullness,
   setJoin,
   setOffset,
-  setSection,
   setSectionEverywhere,
   spaceNodes,
   turnOver,
@@ -279,37 +277,15 @@ describe('a part whose ends are equally wide', () => {
     expect(across(moveNode(roundHat, 2, { r: 100, z: 165 }))).toEqual([0, 170, 200]);
   });
 
-  it('leaves its end as it is where a file says so', () => {
-    const own = withSegment(roundHat, 1, { keepsWidth: false });
-    expect(across(resizeEven(own, 1, 200 * Math.PI))).toEqual([0, 200, 170]);
-    expect(across(moveNode(own, 1, { r: 100, z: 85 }))).toEqual([0, 200, 170]);
+  it('keeps its end where the point where it begins closes', () => {
+    const closed = resizeEven(roundHat, 1, 0);
+    expect(across(closed)).toEqual([0, 0, 170]);
+    expect(across(resizeEven(closed, 1, 170 * Math.PI))).toEqual([0, 170, 170]);
+    expect(across(moveNode(roundHat, 1, { r: 0, z: 85 }))).toEqual([0, 0, 170]);
   });
 
   it('stays so when its side is dragged', () => {
     expect(across(moveSection(roundHat, 1, { r: 15, z: 0 }))).toEqual([0, 200, 200]);
-  });
-});
-
-describe('the end of the work', () => {
-  const ball = shapeOf('ball');
-  const last = ball.segments.length;
-  const ended = (before: Shape, edit: (shape: Shape) => Shape) =>
-    endedAsDrawn(before, edit(before)).end;
-
-  it('is pulled closed where it comes to the centre line, and open where it leaves that', () => {
-    const hat = shapeOf('round-hat');
-    expect(hat.end).toBe('open');
-    expect(ended(hat, (shape) => resizeNode(shape, 2, 0))).toBe('closed');
-    expect(ball.end).toBe('closed');
-    expect(ended(ball, (shape) => resizeNode(shape, last, 50))).toBe('open');
-    expect(ended(ball, (shape) => removePart(shape, last - 1))).toBe('open');
-  });
-
-  it('stays as an older file has it while it does neither', () => {
-    const pouch: Shape = { ...shapeOf('round-hat'), end: 'closed' };
-    expect(ended(pouch, (shape) => resizeNode(shape, 2, 300))).toBe('closed');
-    const hole: Shape = { ...ball, end: 'open' };
-    expect(ended(hole, (shape) => resizeNode(shape, 1, 300))).toBe('open');
   });
 });
 
@@ -784,25 +760,23 @@ describe('a shape', () => {
   const vase = shapeOf('vase');
   const shifted = (shape: Shape, ...by: readonly [number, number][]) =>
     by.reduce((next, [x, y], i) => setOffset(next, i + 1, { x, y }), shape);
-  const oval = setSectionEverywhere(vase, { aspect: 1.5, twist: 30 });
-  const lobed = setSectionEverywhere({ ...vase, lobes: 5 }, { lobeDepth: 0.2 });
-  const slope = Math.tan(Math.PI / 6);
+  const oval = setSectionEverywhere(vase, { aspect: 1.5 });
+  const square = setSectionEverywhere(vase, { squareness: 0.8 });
 
   it.each([
     ['round', vase],
     ['round and shifted in one direction', shifted(vase, [5, 10], [-10, -20])],
-    ['oval and turned', oval],
-    ['oval and shifted along it', shifted(oval, [20, 20 * slope])],
-    ['lobed and shifted along a lobe', shifted(lobed, [20, 0])],
+    ['oval', oval],
+    ['oval and shifted along it', shifted(oval, [20, 0])],
+    ['square and shifted towards a corner', shifted(square, [20, 20])],
   ])('that is %s is its own mirror image', (_, shape) => {
     expect(isMirrorSymmetric(shape)).toBe(true);
   });
 
   it.each([
     ['round and shifted in two directions', shifted(vase, [10, 0], [0, 10])],
-    ['twisted', setSection(oval, 2, { twist: 60 })],
-    ['oval and shifted at a slant to it', shifted(oval, [20, 0])],
-    ['of five lobes and shifted at a right angle to one', shifted(lobed, [0, 20])],
+    ['oval and shifted at a slant to it', shifted(oval, [20, 20])],
+    ['square and shifted at a slant to it', shifted(square, [20, 10])],
   ])('that is %s is not its own mirror image', (_, shape) => {
     expect(isMirrorSymmetric(shape)).toBe(false);
   });

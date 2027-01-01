@@ -51,7 +51,7 @@ const shorterWay = (way: number, circle: number) => way - circle * Math.round(wa
 
 /** Places all over the surface. One column stands for all of those of a surface of revolution. */
 function samplePlaces(surface: Surface, thickness: number): { spacing: number; places: Sample[] } {
-  const { length, lobes, isRevolution, rowSamples, segments } = surface;
+  const { length, isRevolution, rowSamples, segments } = surface;
   const area = segments.reduce(
     (sum, { rows, distance }) =>
       rows.reduce(
@@ -71,7 +71,7 @@ function samplePlaces(surface: Surface, thickness: number): { spacing: number; p
     const row = rowAt(surface, distance).value;
     const around = 2 * Math.PI * row.radius;
     const add = (angle: number, along: number) =>
-      places.push({ distance, angle, along, around, point: rowPoint(row, lobes, angle) });
+      places.push({ distance, angle, along, around, point: rowPoint(row, angle) });
     if (isRevolution) {
       add(0, 0);
       continue;
@@ -82,7 +82,7 @@ function samplePlaces(surface: Surface, thickness: number): { spacing: number; p
     let passed = 0;
     let next = 0;
     for (let k = 0; k < rowSamples; k++) {
-      sampleOutline(row, row, lobes, k * turn - row.twist, outline);
+      sampleOutline(row, row, k * turn, outline);
       const step = row.scale * Math.hypot(outline.radius, outline.slope) * turn;
       for (; next < Math.min(around - apart / 2, passed + step); next += apart) {
         add((k + (next - passed) / step) * turn, next);

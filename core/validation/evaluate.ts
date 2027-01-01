@@ -1,4 +1,4 @@
-import type { Design } from '../src/design.ts';
+import { type Design, isClosed } from '../src/design.ts';
 import { fabricPerRadian, followColumn, rowAt, type Surface, tangentsAt } from '../src/surface.ts';
 import { boundariesBelow, columnFrom, type Replay, replay, rowsBelow } from './replay.ts';
 
@@ -37,7 +37,7 @@ function countAccuracy(
   { consumed, live }: Replay,
   rowsAt: RowsAt,
 ): Accuracy {
-  const last = surface.length - (shape.end === 'closed' ? gauge.rowHeight : 0);
+  const last = surface.length - (isClosed(shape) ? gauge.rowHeight : 0);
   const fitting = (rows: number) => {
     const { radius, fullness } = rowAt(surface, (rows + 0.5) * gauge.rowHeight).value;
     return Math.max(3, (2 * Math.PI * radius * (1 + fullness)) / gauge.stitchWidth);
@@ -105,7 +105,7 @@ export function measurePlacement(
   ringStitches: number,
   codes: readonly string[],
 ): Placement {
-  const last = surface.length - (shape.end === 'closed' ? gauge.rowHeight : 0);
+  const last = surface.length - (isClosed(shape) ? gauge.rowHeight : 0);
   const worked = replay(ringStitches, codes);
   const passes = columnFrom(worked, 0);
   const below = boundariesBelow(worked, worked.parents.length);

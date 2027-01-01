@@ -16,10 +16,7 @@ export interface Plan {
   readonly kept: number | null;
 }
 
-/**
- * What is crocheted. Moves are counted: the chain, the ring, every operation and pulling the end
- * closed are one each.
- */
+/** What is crocheted. Moves are counted: the first stitches together are one, and so is every operation. */
 export interface Work {
   /** The last one is followed. Each has the operations of the one before, as far as it kept them. */
   readonly plans: readonly Plan[];
@@ -30,23 +27,10 @@ export interface Work {
 
 export const followed = ({ plans }: Work): Plan => plans[plans.length - 1];
 
-/** Moves before the first operation. */
-export const movesToStart = ({ start }: Worked): number => (start === 'chain' ? 2 : 1);
-
 export const operationsIn = ({ steps }: Worked): number =>
-  steps.reduce((sum, step) => sum + ('times' in step ? step.times : 1), 0);
+  steps.reduce((sum, step) => sum + step.times, 0);
 
-/**
- * The most moves that can be made. Older projects count one more than is worked for an open end,
- * where fastening off was a move.
- */
-export const movesIn = (record: Worked): number => movesToStart(record) + operationsIn(record) + 1;
-
-/** Operations that are worked, those that note a count included. */
-export const operationsMade = (work: Work): number => {
-  const { record } = followed(work);
-  return Math.min(operationsIn(record), Math.max(0, work.made - movesToStart(record)));
-};
+export const movesIn = (record: Worked): number => 1 + operationsIn(record);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -68,9 +52,8 @@ const unnamed = ({ segments }: Shape) => segments.map((segment) => ({ ...segment
 /** Whether two objects are to be worked alike. What they and what is in them are called does not count. */
 export function isSameObject(a: Drawn, b: Drawn): boolean {
   const partsOf = ({ design: { shape, gauge, generation }, startsAt }: Drawn) => {
-    const { method, ridgeAvoidance } = generation;
-    const segments = unnamed(shape);
-    return { shape: { ...shape, segments }, gauge, method, ridgeAvoidance, startsAt };
+    const { method } = generation;
+    return { shape: { ...shape, segments: unnamed(shape) }, gauge, method, startsAt };
   };
   return isAlike(partsOf(a), partsOf(b));
 }
@@ -110,24 +93,9 @@ export const goOn = (work: Work, made: number): Work => ({ ...work, made });
 export const jumpTo = (work: Work, made: number): Work =>
   made === work.made ? work : { ...work, made, jump: { from: work.made, to: made } };
 
-/** Whether the last thing that was done is a count that did not agree with the plan. */
-function endsInCount(work: Work): boolean {
-  const { kept, record } = followed(work);
-  if (work.plans.length < 2 || kept === null || work.made !== movesToStart(record) + kept) {
-    return false;
-  }
-  let at = 0;
-  for (const step of record.steps) {
-    at += 'times' in step ? step.times : 1;
-    if (at >= kept) return at === kept && !('times' in step);
-  }
-  return false;
-}
-
-/** Takes back what was done last: a jump, a count that did not agree, or a step from `stepBefore` on. */
+/** Takes back what was done last: a jump, or a step from `stepBefore` on. */
 export function takeBack(work: Work, stepBefore: number): Work {
-  const { plans, made, jump } = work;
+  const { made, jump } = work;
   if (jump?.to === made) return { ...work, made: jump.from, jump: null };
-  if (endsInCount(work)) return { ...work, plans: plans.slice(0, -1), made: made - 1 };
   return { ...work, made: stepBefore };
 }

@@ -110,8 +110,8 @@ export function roundStep(pixelsPerMm: number, unit: Unit): number {
 export const centreOf = (row: Pick<RowProfile, 'x' | 'y'>, seenFrom: SeenFrom): number =>
   seenFrom === 'front' ? row.x : row.y;
 
-export const isRoundOutline = ({ aspect, squareness, lobeDepth }: Section): boolean =>
-  aspect === 1 && squareness === 0 && lobeDepth === 0;
+export const isRoundOutline = ({ aspect, squareness }: Section): boolean =>
+  aspect === 1 && squareness === 0;
 
 /** Whether every row is a circle around the same centre, so that all views are alike. */
 export const isTurned = (shape: Shape): boolean =>
@@ -123,9 +123,7 @@ export const isTurned = (shape: Shape): boolean =>
 /** Whether a mirror image of it is the same object, only turned. */
 export function isMirrorSymmetric(shape: Shape): boolean {
   const nodes = nodesOf(shape);
-  const { offset: first, section } = shape.tip;
-  const isRound = nodes.every((node) => isRoundOutline(node.section));
-  if (!isRound && nodes.some((node) => node.section.twist !== section.twist)) return false;
+  const { offset: first } = shape.tip;
 
   // The mirror has to stand along the shift, if there is one.
   const shifts = nodes.map(({ offset }) => ({ x: offset.x - first.x, y: offset.y - first.y }));
@@ -135,16 +133,13 @@ export function isMirrorSymmetric(shape: Shape): boolean {
   const isStraight = shifts.every(
     ({ x, y }) => Math.abs(y * Math.cos(angle) - x * Math.sin(angle)) < 1e-6,
   );
-  const fromOutline = angle - (section.twist * Math.PI) / 180;
   // An outline that repeats n times around has a mirror every half of a repeat.
-  const isAlong = (repeats: number) => Math.abs(Math.sin(repeats * fromOutline)) < 1e-6;
+  const isAlong = (repeats: number) => Math.abs(Math.sin(repeats * angle)) < 1e-6;
   return (
     isStraight &&
     nodes.every(
-      ({ section: { aspect, squareness, lobeDepth } }) =>
-        (aspect === 1 || isAlong(2)) &&
-        (squareness === 0 || isAlong(4)) &&
-        (lobeDepth === 0 || isAlong(shape.lobes)),
+      ({ section: { aspect, squareness } }) =>
+        (aspect === 1 || isAlong(2)) && (squareness === 0 || isAlong(4)),
     )
   );
 }
@@ -158,9 +153,9 @@ export function extentOf(
   const centre = centreOf(row, seenFrom);
   if (isTurned(shape)) return { left: centre - row.radius, right: centre + row.radius };
   let [left, right] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
-  const count = Math.max(48, 8 * shape.lobes);
+  const count = 48;
   for (let i = 0; i < count; i++) {
-    const point = rowPoint(row, shape.lobes, (2 * Math.PI * i) / count);
+    const point = rowPoint(row, (2 * Math.PI * i) / count);
     const at = seenFrom === 'front' ? point.x : point.y;
     left = Math.min(left, at);
     right = Math.max(right, at);

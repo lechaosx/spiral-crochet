@@ -7,7 +7,7 @@ import {
   workLap,
   workOperation,
 } from './course.ts';
-import type { Design } from './design.ts';
+import { type Design, isClosed } from './design.ts';
 import { type Diagnostic, diagnoseShaping, diagnoseSurface } from './diagnostics.ts';
 import { meridianStitches } from './meridian.ts';
 import { lastIndexAtOrBelow } from './numerics.ts';
@@ -74,15 +74,11 @@ export function workOn(
   // A single row is only a ring.
   if (course.spiral.levelTurn < 1) return;
   if (design.generation.method === 'even-rounds') workEvenRounds(course, surplus);
-  else workStitchByStitch(course, design, surplus);
+  else workStitchByStitch(course, surplus);
   layLiveEdge(course);
 }
 
-function workStitchByStitch(
-  course: Course,
-  { generation: { ridgeAvoidance } }: Design,
-  surplus: (turn: number) => number,
-): void {
+function workStitchByStitch(course: Course, surplus: (turn: number) => number): void {
   const { spiral, turns, targets, leans } = course;
   const { surface, stitchWidth } = spiral;
   const middleTurn = (consumed: number, consumes: number) =>
@@ -107,11 +103,9 @@ function workStitchByStitch(
       return Math.abs(change) < 1e-6 ? 0 : Math.sign(change);
     },
     minimumLive: MINIMUM_LIVE,
+    // In squared stitches of misfit. A higher cost makes hardly a difference.
     shapingCost: (consumed: number, consumes: number) =>
-      ridgeAvoidance === 0
-        ? 0
-        : ridgeAvoidance *
-          crowdingAt(shapedTurns, middleTurn(consumed, consumes), targets[consumed]),
+      crowdingAt(shapedTurns, middleTurn(consumed, consumes), targets[consumed]),
   };
   /** Works into stitches up to `until`, planned so that it suits what follows up to `horizon`. */
   const workUntil = (until: number, horizon: number) => {
@@ -194,7 +188,7 @@ export function generateWith(design: Design, resolution: number): Generation {
   }
   const { surface } = built;
   const { rowHeight, stitchWidth } = design.gauge;
-  const shortestMm = design.shape.end === 'closed' ? 2 * rowHeight : rowHeight;
+  const shortestMm = isClosed(design.shape) ? 2 * rowHeight : rowHeight;
   if (surface.length < shortestMm - 1e-9) {
     const { length: mm } = surface;
     const problem = { problem: 'shorter-than-a-row', mm, shortestMm } as const;
@@ -205,9 +199,13 @@ export function generateWith(design: Design, resolution: number): Generation {
 
   const path = evenPath(surface, design);
   const start = startOf(surface, design);
-  // The stitches of a magic ring are as many as fit around their top. Between a chain and the top of
+  // Around a tip there are as many as fit around their top. From the edge of an opening to the top of
   // the first round the count cannot change, so it suits the size halfway up.
-  const fitting = rowStitches(surface, start === 'chain' ? rowHeight / 2 : rowHeight, stitchWidth);
+  const fitting = rowStitches(
+    surface,
+    start === 'opening' ? rowHeight / 2 : rowHeight,
+    stitchWidth,
+  );
   const course = startCourse(
     buildSpiral(surface, design, path, resolution),
     Math.max(MINIMUM_LIVE, Math.round(fitting)),
@@ -227,16 +225,15 @@ export function generateWith(design: Design, resolution: number): Generation {
 }
 
 /**
- * An opening up to one row in radius is worked as a magic ring: the stitches of one that is pulled
- * closed lie flat around the centre and reach that far. A wider one would be lost, so it is left open
- * by a chain. That is also when a flat shape can go on from a chain: with fewer chains, doubling
- * every stitch of the first round would not be enough for the second.
+ * An opening up to one row in radius is worked as a tip: stitches that lie flat around one point reach
+ * that far. They would close a wider one. That is also when a flat shape can go on from its edge: with
+ * fewer stitches along it, doubling every one of them would not be enough for the second round.
  */
 function startOf(surface: Surface, { gauge }: Design): Start {
   const isWide = rowAt(surface, 0).value.radius > gauge.rowHeight;
   return isWide && Math.round(rowStitches(surface, 0, gauge.stitchWidth)) >= MINIMUM_LIVE
-    ? 'chain'
-    : 'magic-ring';
+    ? 'opening'
+    : 'tip';
 }
 
 export function describePattern(course: Course, { shape }: Design, start: Start): Pattern {
@@ -247,11 +244,11 @@ export function describePattern(course: Course, { shape }: Design, start: Start)
   }));
   return {
     start,
-    end: shape.end,
+    end: isClosed(shape) ? 'closed' : 'open',
     ringStitches,
     operations,
     stitches: describeStitches(course.spiral, ringStitches, operations, course),
-    taperStitches: operations.at(-1)?.live ?? ringStitches,
+    stitchesLeft: operations.at(-1)?.live ?? ringStitches,
   };
 }
 

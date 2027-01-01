@@ -22,7 +22,7 @@ export function workedWith({ material, design }: ProjectContent, unit: Unit): st
     const { stitches, size } = swatchOf(design.gauge, unit);
     return `${design.generation.stitch.abbreviation}, ${stitches} stitches in ${size}`;
   }
-  return hookMm === null ? yarn : `${yarn}, ${hookText(hookMm)}`;
+  return `${yarn}, ${hookText(hookMm)}`;
 }
 
 function refuseStitch(text: string): string | null {

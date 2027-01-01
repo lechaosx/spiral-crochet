@@ -3,7 +3,7 @@
 What the dimensions in `mushroom-hat.json` come from. "The earlier hat" is one worked with the same yarn, hook and stitch.
 
 - **Gauge:** what [the measurements of the earlier hat](../../doc/material.md) say. The stitch counts below are what the sizes come to with it. With another gauge the sizes stay, and the counts change.
-- **Tip:** 26 mm around, a ring of 5 stitches.
+- **Tip:** 26 mm around, which 5 stitches begin.
 - **Crown opening:** 516 mm around, 100 stitches. The earlier hat's opening of 114 stitches was loose, and about 15 fewer were judged to fit. That is no promise of a fit: an opening planned for 516 mm can turn out several centimetres larger or smaller, and how far it stretches is not known.
 - **Sides:** antenna, shoulder and brim are arcs of circles, and the crown is a quarter of an oval. Each runs on into the next. The oval follows the shoulder at one end and the brim at the other, so that the opening stays upright when a size above it is changed.
 - **Antenna:** 62 mm around after 300 mm, 12 stitches. The earlier hat had as many at 310 mm. It leaves the tip parallel to the centre line and widens faster and faster, so that most of its length stays slender enough to curl.

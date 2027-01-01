@@ -1,5 +1,5 @@
 import { type Join, type JoinObstacle, partNames, type SideCurve } from '@spiral-crochet/core';
-import { Scissors, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Scissors, Trash2 } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
 import { nameNode } from '../pattern/wording.ts';
 import {
@@ -26,6 +26,7 @@ import { Details } from '../ui/Details.tsx';
 import { Choice, LengthField, NameField } from '../ui/fields.tsx';
 import { usePreferences } from '../ui/preferences.ts';
 import { CloseButton, useOpened } from '../ui/Sheet.tsx';
+import { formatLength } from '../units.ts';
 import { PointDetails } from './PointDetails.tsx';
 import { Picture, SIDES, SideChoice } from './SideChoice.tsx';
 import type { Topic } from './selection.ts';
@@ -48,6 +49,8 @@ interface PartPanelProps extends PanelProps {
   /** Which of the two things that belong to a part is chosen, where they can be chosen apart. */
   readonly chosen: 'side' | 'end' | null;
   readonly onTopic: (topic: Topic) => void;
+  /** Leads to the point where the first part begins. */
+  readonly onStart: () => void;
 }
 
 /** Why none of it can be changed. */
@@ -146,6 +149,15 @@ export function PartPanel(props: PartPanelProps) {
             </div>
           </div>
         </section>
+        {part === 0 && (
+          <section className="to-start">
+            <button type="button" className="opening" onClick={props.onStart}>
+              <span>Start</span>
+              <span className="value">{formatLength(sizeOf(shape, 0), unit)} around</span>
+              <ChevronRight aria-hidden="true" />
+            </button>
+          </section>
+        )}
         <section>
           <h3>Shape</h3>
           <div className={markOf('side')}>
@@ -206,16 +218,24 @@ export function PartPanel(props: PartPanelProps) {
   );
 }
 
-/** The row with which the work begins. */
+/** The point where the first part begins, which that leads to. */
 export function StartPanel(props: PanelProps) {
   const { shape, onCommit, onPreview, begun, onClose } = props;
   const commit = (next: Shape, joins?: string) => onCommit(next, joins && `start: ${joins}`);
   const press = useOpened(onClose);
   return (
-    <section className="panel part-panel" aria-labelledby="part-title" onKeyDown={press}>
+    <section
+      className="panel part-panel start-panel"
+      aria-labelledby="part-title"
+      tabIndex={-1}
+      onKeyDown={press}
+    >
+      <button type="button" className="quiet back" title="Back (Esc)" onClick={onClose}>
+        <ChevronLeft aria-hidden="true" />
+        {partNames(shape)[0]}
+      </button>
       <div className="heading">
         <h2 id="part-title">Start</h2>
-        <CloseButton onClose={onClose} />
       </div>
       {begun > 0 && <Locked />}
       <fieldset className="lockable" disabled={begun > 0}>

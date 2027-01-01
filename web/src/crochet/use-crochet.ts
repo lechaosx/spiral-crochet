@@ -49,12 +49,7 @@ export function useCrochet(content: ProjectContent, work: Work | null) {
 
   const starts = useMemo(() => (plan ? partStartsOf(plan) : []), [plan]);
   const steps = useMemo(
-    () =>
-      plan &&
-      stepsOf(plan.record, {
-        ...{ piece: Number(piece), hasRounds, starts },
-        end: plan.content.design.shape.end,
-      }),
+    () => plan && stepsOf(plan.record, { piece: Number(piece), hasRounds, starts }),
     [plan, piece, hasRounds, starts],
   );
   if (work === null || planned === null || steps === null)

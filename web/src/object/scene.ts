@@ -276,7 +276,7 @@ export function createScene(
     if (hit?.faceIndex == null) return null;
     const tile = Math.floor((hit.faceIndex * 3) / TILE_TRIANGLES.length);
     const stitch = model.net.stitches[tile];
-    // Where a closed end is drawn together there are only the stitches around it.
+    // The fabric that closes an end up to its point is of no stitch, and the ones around it are there.
     return stitch < model.stitches.count ? stitch : model.net.corners[CORNERS * tile];
   };
   /** Lights up the part that a press at a stitch would choose. */

@@ -1,18 +1,17 @@
 import type { Pattern, Stitch } from '../src/pattern.ts';
-import { replay, type Step } from '../validation/replay.ts';
+import { replay } from '../validation/replay.ts';
 
 const NOWHERE = { x: 0, y: 0, z: 0 };
 
-/** A pattern of the given operations on a magic ring. It has no shape, so its places say nothing. */
-export function handMade(ringStitches: number, steps: readonly Step[]): Pattern {
-  const { parents, consumed, live } = replay(ringStitches, steps);
+/** A pattern of the given operations. It has no shape, so its places say nothing. */
+export function handMade(ringStitches: number, codes: readonly string[]): Pattern {
+  const { parents, consumed, live } = replay(ringStitches, codes);
   let produced = ringStitches;
-  const operations = steps.map((step, i) => {
+  const operations = codes.map((code, i) => {
     const firstParent = consumed[i - 1] ?? 0;
     const firstChild = produced;
     const consumes = consumed[i] - firstParent;
     produced = consumed[i] + live[i];
-    const code = typeof step === 'string' ? step : 'RECOUNT';
     const produces = produced - firstChild;
     return { code, consumes, produces, firstParent, firstChild, live: live[i], target: live[i] };
   });
@@ -30,12 +29,12 @@ export function handMade(ringStitches: number, steps: readonly Step[]): Pattern 
     };
   });
   return {
-    start: 'magic-ring',
+    start: 'tip',
     end: 'open',
     ringStitches,
     operations,
     stitches,
-    taperStitches: 0,
+    stitchesLeft: live.at(-1) ?? ringStitches,
   };
 }
 

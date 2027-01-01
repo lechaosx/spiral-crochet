@@ -23,6 +23,7 @@ import {
   openSetting,
   openSettings,
   openShare,
+  openStart,
   patternLines,
   placeBy,
   pointAt,
@@ -56,7 +57,7 @@ test('a shape is dragged by touch and its pattern read on a phone', async ({ pag
   await touch('touchEnd', []);
   await settled(page);
   expect(Number(await field(page, 'Across').inputValue())).toBeGreaterThan(11);
-  expect(await patternLines(page)).toContain('Magic ring');
+  expect(await patternLines(page)).toContain('Begin with');
 });
 
 test('a drag that would change what is crocheted leaves a word, clear of the drawing', async ({
@@ -293,6 +294,8 @@ test('numbers can be read and typed at every size of a touch screen', async ({ p
     ] as const) {
       if (name === 'Yarn and stitch') {
         await openSetting(page, name);
+      } else if (name === 'Start') {
+        await openStart(page, 'Bottom');
       } else {
         await choosePart(page, name);
         await expect(details).toHaveCount(4);
@@ -336,13 +339,11 @@ test('the sizes of a part can be read below the object, and why they cannot be c
   await startCrocheting(page);
   for (let i = 0; i < 3; i++) await done(page).tap();
   await goTo(page, 'Design');
-  for (const part of ['Start', 'Antenna']) {
-    await choosePart(page, part);
-    await expect(field(page, 'Around')).toBeDisabled();
-    await expect(page.getByText('Crocheted already')).toBeInViewport({ ratio: 1 });
-    await openFull(page);
-    await expect(page.getByText('Crocheted already')).toHaveCount(1);
-  }
+  await choosePart(page, 'Antenna');
+  await expect(field(page, 'Around')).toBeDisabled();
+  await expect(page.getByText('Crocheted already')).toBeInViewport({ ratio: 1 });
+  await openFull(page);
+  await expect(page.getByText('Crocheted already')).toHaveCount(1);
 });
 
 test('nothing on the picture covers the object of a changed plan, or a size of it', async ({

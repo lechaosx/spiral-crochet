@@ -2,6 +2,7 @@ import { formatCount } from '@spiral-crochet/core';
 import { Check, ChevronRight, List, Undo2 } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { leftText } from '../pattern/text.ts';
 import { NumberField } from '../ui/fields.tsx';
 import { usePreferences } from '../ui/preferences.ts';
 import { parseCount } from '../units.ts';
@@ -55,7 +56,7 @@ export function CrochetPanel(props: CrochetPanelProps) {
         <Last step={steps[index - 1]} abbreviation={abbreviation} />
         <div className="step" aria-live="polite">
           {step ? (
-            <StepView {...{ step, within, abbreviation }} hasChain={steps[0].kind === 'chain'} />
+            <StepView {...{ step, within, abbreviation }} />
           ) : (
             <p className="to-do">
               <strong>All done</strong>
@@ -64,7 +65,9 @@ export function CrochetPanel(props: CrochetPanelProps) {
         </div>
         <Next {...{ steps, place, abbreviation }} />
       </div>
-      <p className="around-now">{formatCount(around)} stitches around now</p>
+      <p className="around-now">
+        {step ? `${formatCount(around)} stitches around now` : leftText(around)}
+      </p>
       <div className="move">
         <button
           type="button"
@@ -158,9 +161,7 @@ const Progress = ({ made, total, part }: ProgressProps) => (
 /** The step that was marked last, for whoever is not sure any more. */
 const Last = ({ step, abbreviation }: { step: Step | undefined; abbreviation: string }) => (
   <p className="last">
-    {step === undefined ? (
-      'To go on from another stitch, choose it.'
-    ) : (
+    {step && (
       <>
         <Check className="tick" aria-hidden="true" />
         <span className="visually-hidden">Marked last: </span>
@@ -170,7 +171,7 @@ const Last = ({ step, abbreviation }: { step: Step | undefined; abbreviation: st
   </p>
 );
 
-/** What follows the step, and where a stitch marker moves up. */
+/** What follows the step, and the round that it is part of. */
 function Next({
   steps,
   place,
@@ -181,13 +182,14 @@ function Next({
   const next = steps[place.index + 1];
   return (
     <>
-      <p className="then">{next ? `Then ${withPiece(next, abbreviation)}` : null}</p>
+      <p className="then">
+        {step && `Then ${next ? withPiece(next, abbreviation) : leftText(step.around)}`}
+      </p>
       {hasRounds && (
         <p className="round-now">
           {step &&
-            step.kind !== 'end' &&
             (step.round.isEnd
-              ? `Round ${step.round.number} ends: ${formatCount(step.round.stitches)} stitches. Move marker up.`
+              ? `Round ${step.round.number} ends: ${formatCount(step.round.stitches)} stitches`
               : `Round ${step.round.number}, ${formatCount(step.round.stitches)} stitches`)}
         </p>
       )}

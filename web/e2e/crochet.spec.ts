@@ -8,11 +8,13 @@ import {
   field,
   goOnAt,
   goTo,
+  goToLastStep,
   openDetails,
   openFile,
   openRest,
   openSettings,
   openShare,
+  openStart,
   placeBy,
   settled,
   splitByRound,
@@ -40,7 +42,7 @@ async function exported(page: Page) {
 test('a pattern is followed step by step, taken back, and found again', async ({ page }) => {
   await startWith(page, 'Ball');
   await startCrocheting(page);
-  await expect(page.locator('.step')).toContainText('7 HDC into a magic ring');
+  await expect(page.locator('.step')).toContainText('Begin with 7 stitches');
   await done(page).click();
   await expect(page.locator('.step')).toContainText('8 INC');
   await expect(page.locator('.then')).toContainText('Then');
@@ -60,6 +62,31 @@ test('a pattern is followed step by step, taken back, and found again', async ({
   await expect(button(page, 'Undo')).toHaveCount(0);
   await page.keyboard.press('Control+z');
   expect(await toDo(page)).toBe(later);
+});
+
+test('what a piece begins with is read whole at every size', async ({ page }) => {
+  await startWith(page, 'Cone');
+  await openStart(page, 'Side');
+  await type(page, 'Around', '100');
+  await settled(page);
+  await startCrocheting(page);
+  const begin = page.locator('.step strong');
+  await expect(begin).toHaveText('Begin with 190 stitches');
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [740, 360],
+    [390, 844],
+    [320, 568],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(begin, `${width}`).toBeInViewport({ ratio: 1 });
+    const [text, step] = [
+      (await begin.boundingBox())!,
+      (await page.locator('.step').boundingBox())!,
+    ];
+    expect(text.height, `${width}`).toBeLessThanOrEqual(step.height + 1);
+  }
 });
 
 test('what cannot be crocheted yet says why, and leads to where it is set right', async ({
@@ -128,7 +155,6 @@ test('a file brings back the pattern as it was accepted, whatever it says', asyn
 test('the place is set by hand for a piece that is begun already', async ({ page }) => {
   await startWith(page, 'Vase');
   await startCrocheting(page);
-  await expect(page.getByText('To go on from another stitch')).toBeVisible();
   await done(page).click();
   const own = await toDo(page);
   const lines = page.locator('.lines').getByRole('option');
@@ -470,8 +496,7 @@ test('at the start of the piece, going back with the same key does nothing', asy
 test('at the end of the piece, going on with the same key does nothing', async ({ page }) => {
   await startWith(page, 'Ball');
   await startCrocheting(page);
-  await goOnAt(page, 'pull closed');
-  await expect(page.locator('.step')).toContainText('Pull closed');
+  await goToLastStep(page);
   await done(page).click({ trial: true });
   await done(page).focus();
   for (let i = 0; i < 4; i++) await page.keyboard.press('Enter');
@@ -636,31 +661,6 @@ test('the old plan can still be kept once a changed part is begun by it', async 
   await expect(field(page, 'Around')).toHaveValue(size);
 });
 
-test('work in which a count was taken by an earlier version goes on by its plan', async ({
-  page,
-}) => {
-  await startWith(page, 'Ball');
-  await startCrocheting(page);
-  await done(page).click();
-  await done(page).click();
-  const file = await exported(page);
-  const [plan] = file.work.plans;
-  const { record } = plan;
-  const counted = { ...record, steps: [{ code: 'INC', times: 7 }, { liveStitches: 24 }] };
-  counted.steps.push({ code: 'PLAIN', times: 200 } as never);
-  file.work = { ...file.work, plans: [plan, { ...plan, record: counted, kept: 8 }], made: 9 };
-  await openFile(page, file);
-  await expect(done(page)).toBeVisible();
-  await expect(page.getByText('24 stitches around now')).toBeVisible();
-  await expect(page.locator('.lines')).toContainText('Counted: 24 live stitches');
-  await expect(page.locator('.step')).toContainText('1–50 of 200');
-  expect(await exported(page)).toEqual(file);
-
-  await button(page, 'Back').click();
-  await expect(page.getByText('14 stitches around now')).toBeVisible();
-  await expect(page.locator('.lines')).not.toContainText('Counted');
-});
-
 test('where one stopped in the middle of a long step is set beside it', async ({ page }) => {
   await startWithWalledHat(page);
   await startCrocheting(page);
@@ -725,7 +725,7 @@ test('steps end with the rounds if the pattern is split by them', async ({ page 
   await expect(page.getByText('Round 2 ends: 14 stitches')).toBeVisible();
 });
 
-test('that the marker moves up is read whole at every size', async ({ page }) => {
+test('where a round ends is read whole at every size', async ({ page }) => {
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
   await splitByRound(page);
@@ -751,13 +751,14 @@ test('that the marker moves up is read whole at every size', async ({ page }) =>
 test('a piece is worked to its end', async ({ page }) => {
   await startWith(page, 'Ball');
   await startCrocheting(page);
-  await goOnAt(page, 'pull closed');
-  await expect(page.locator('.step')).toContainText('Pull closed');
+  await goToLastStep(page);
+  const last = await toDo(page);
   await done(page).click();
   await expect(page.locator('.step')).toContainText('All done');
+  await expect(page.getByText('8 stitches are left.').first()).toBeVisible();
   await expect(done(page)).toBeDisabled();
   await button(page, 'Back').click();
-  await expect(page.locator('.step')).toContainText('Pull closed');
+  expect(await toDo(page)).toBe(last);
 });
 
 test.describe('without a network', () => {

@@ -1,6 +1,5 @@
 import type { Design } from '@spiral-crochet/core';
 import { useDeferredValue } from 'react';
-import type { Chosen } from '../pattern/chosen.ts';
 import type { PatternState, PatternSummary } from '../pattern/summary.ts';
 import { handednessOf, OWN_FIRST } from '../pattern/text.ts';
 import { usePreferences } from '../ui/preferences.ts';
@@ -11,9 +10,9 @@ interface PatternPanelProps {
   readonly pattern: PatternSummary | null;
   /** `old` belongs to an earlier shape, because the present one has none. */
   readonly state: PatternState;
-  readonly chosen: Chosen | null;
+  readonly chosen: number | null;
   /** Null where none can be chosen. */
-  readonly onChoose: ((chosen: Chosen | null) => void) | null;
+  readonly onChoose: ((stitch: number | null) => void) | null;
   readonly onWalk: (key: string) => void;
   readonly made: Made | null;
   readonly mark: LineMark | null;
@@ -42,6 +41,7 @@ export function PatternPanel(props: PatternPanelProps) {
               sections={hasRounds ? shown.byRound : shown.sections}
               hasRounds={hasRounds}
               stitches={shown.object.stitches}
+              stitchesLeft={shown.stitchesLeft}
               abbreviation={shown.stitch.abbreviation}
               chosen={state === 'old' ? null : chosen}
               onChoose={state === 'old' ? null : onChoose}

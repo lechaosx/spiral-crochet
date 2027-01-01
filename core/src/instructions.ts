@@ -1,5 +1,4 @@
-import type { Pattern, Start, WorkedOperation } from './pattern.ts';
-import { RECOUNT } from './progress.ts';
+import type { Pattern, WorkedOperation } from './pattern.ts';
 import { type Folded, foldRepeats } from './repeats.ts';
 import { PLAIN } from './stitches.ts';
 
@@ -12,20 +11,15 @@ export interface Run {
 }
 
 export type Instruction =
-  /** Chains to be joined into a ring. The first round is worked into them. */
-  | { readonly kind: 'chain'; readonly count: number }
   /** The stitches of the first round. */
-  | { readonly kind: 'ring'; readonly count: number; readonly start: Start }
+  | { readonly kind: 'begin'; readonly count: number }
   /** Operations one after another, from the first one on. */
   | {
       readonly kind: 'work';
       readonly phrases: readonly Phrase[];
       readonly firstOperation: number;
       readonly operations: number;
-    }
-  /** The live stitches were counted, and the pattern goes on from there. */
-  | { readonly kind: 'recount'; readonly liveStitches: number; readonly operation: number }
-  | { readonly kind: 'draw-closed'; readonly stitches: number };
+    };
 
 /** A run of plain stitches and the shaping after it. Either can be missing. */
 type Step = readonly Run[];
@@ -48,32 +42,20 @@ function write(
   starts: readonly number[],
   arrange: (steps: readonly Step[]) => readonly (readonly Phrase[])[],
 ): Instruction[][] {
-  const { start, operations, ringStitches, taperStitches, end } = pattern;
-  const sections: Instruction[][] = [[], ...starts.map(() => [])];
-  let section = 0;
-  const add = (instruction: Instruction) => sections[section].push(instruction);
-  if (start === 'chain') add({ kind: 'chain', count: ringStitches });
-  add({ kind: 'ring', count: ringStitches, start });
-
+  const { operations, ringStitches } = pattern;
   const known = new Map<string, Step>();
-  let written = 0;
-  const writeUntil = (until: number) => {
-    for (const phrases of arrange(stepsOf(operations, written, until, known))) {
+  return [0, ...starts].map((from, section) => {
+    const instructions: Instruction[] =
+      section === 0 ? [{ kind: 'begin', count: ringStitches }] : [];
+    let written = from;
+    const until = Math.min(starts[section] ?? operations.length, operations.length);
+    for (const phrases of arrange(stepsOf(operations, from, until, known))) {
       const count = operationsIn(phrases);
-      add({ kind: 'work', phrases, firstOperation: written, operations: count });
+      instructions.push({ kind: 'work', phrases, firstOperation: written, operations: count });
       written += count;
     }
-  };
-  operations.forEach(({ code, live }, i) => {
-    if (code === RECOUNT || starts[section] === i) writeUntil(i);
-    while (starts[section] === i) section++;
-    if (code !== RECOUNT) return;
-    add({ kind: 'recount', liveStitches: live, operation: i });
-    written = i + 1;
+    return instructions;
   });
-  writeUntil(operations.length);
-  if (end === 'closed') add({ kind: 'draw-closed', stitches: taperStitches });
-  return sections;
 }
 
 /** Equal steps are one and the same object, which is kept in `known`. */
@@ -206,18 +188,10 @@ export const formatPhrases = (phrases: readonly Phrase[], stitch: string): strin
 
 export function formatInstruction(instruction: Instruction, stitch: string): string {
   switch (instruction.kind) {
-    case 'chain':
-      return `Chain ${formatCount(instruction.count)} and join them into a ring without twisting`;
-    case 'ring':
-      return instruction.start === 'chain'
-        ? `${formatCount(instruction.count)} ${stitch}, one in each chain`
-        : `Magic ring: ${formatCount(instruction.count)} ${stitch}`;
+    case 'begin':
+      return `Begin with ${formatCount(instruction.count)} stitches`;
     case 'work':
       return formatPhrases(instruction.phrases, stitch);
-    case 'recount':
-      return `Counted: ${formatCount(instruction.liveStitches)} live stitches`;
-    case 'draw-closed':
-      return `Draw the yarn through the last ${formatCount(instruction.stitches)} stitches and pull closed`;
   }
 }
 
@@ -241,8 +215,8 @@ export interface Round {
 export function roundsOf({ operations, stitches }: Pattern): Round[] {
   const starts: { stitch: number; operation: number | null }[] = [{ stitch: 0, operation: null }];
   let below = 0;
-  operations.forEach(({ firstParent, firstChild, consumes }, operation) => {
-    if (firstParent < below || consumes === 0 || firstChild === stitches.length) return;
+  operations.forEach(({ firstParent, firstChild }, operation) => {
+    if (firstParent < below) return;
     below = firstChild;
     starts.push({ stitch: firstChild, operation });
   });
@@ -257,7 +231,7 @@ export function roundsOf({ operations, stitches }: Pattern): Round[] {
       operation,
       stitches: (next?.stitch ?? stitches.length) - stitch,
       isWhole: usedUp >= stitch,
-      takesOwnFirst: !isRing && last.produces > 0 && usedUp > stitch,
+      takesOwnFirst: !isRing && usedUp > stitch,
     };
   });
 }

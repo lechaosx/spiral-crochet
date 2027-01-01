@@ -5,7 +5,7 @@ import type { Estimate, LearnedGauge } from './gauge.ts';
 import { describePattern, type Generation, generate, workOn } from './generate.ts';
 import { interpolate } from './numerics.ts';
 import { MINIMUM_LIVE, type Start, type WorkedOperation } from './pattern.ts';
-import { RECOUNT, type Worked } from './progress.ts';
+import type { Worked } from './progress.ts';
 import { buildSpiral, fittingAt, lastRowDistance, type Path, type Spiral } from './spiral.ts';
 import { OPERATIONS, type Operation } from './stitches.ts';
 import { buildSurface, rowAt, type Surface } from './surface.ts';
@@ -41,21 +41,13 @@ export function operationsOf({ ringStitches, steps, path: { turns, distances } }
   const operations: Operation[] = [];
   let live = ringStitches;
   for (const [index, step] of steps.entries()) {
-    if ('liveStitches' in step) {
-      const change = step.liveStitches - live;
-      const [consumes, produces] = [Math.max(0, -change), Math.max(0, change)];
-      operations.push({ code: RECOUNT, consumes, produces });
-      live = step.liveStitches;
-    } else {
-      const operation = OPERATIONS.find(({ code }) => code === step.code);
-      if (operation === undefined) return refuse(index);
-      for (let i = 0; i < step.times; i++) {
-        operations.push(operation);
-        live += operation.produces - operation.consumes;
-        if (live < MINIMUM_LIVE) break;
-      }
+    const operation = OPERATIONS.find(({ code }) => code === step.code);
+    if (operation === undefined) return refuse(index);
+    for (let i = 0; i < step.times; i++) {
+      operations.push(operation);
+      live += operation.produces - operation.consumes;
+      if (live < MINIMUM_LIVE) return refuse(index);
     }
-    if (!(live >= MINIMUM_LIVE)) return refuse(index);
   }
   return { ok: true, operations } as const;
 }
@@ -87,11 +79,11 @@ function resumePath(surface: Surface, design: Design, { path }: Worked): Path {
     const size = (to - edges[i]) / count;
     return Array.from({ length: count }, (_, k) => {
       const { value, slope } = rowAt(surface, edges[i] + (k + 0.5) * size);
-      const turning = Math.abs(slope.twist) + Math.abs(slope.aspect) + Math.abs(slope.lobeDepth);
+      const turning = Math.abs(slope.aspect) + Math.abs(slope.squareness);
       const change =
         Math.abs(slope.radius) +
         Math.hypot(slope.x, slope.y) +
-        value.radius * (turning + Math.abs(slope.squareness) + Math.abs(slope.fullness));
+        value.radius * (turning + Math.abs(slope.fullness));
       const tolerance = Math.min(1, GENTLE_SLOPE / change);
       // Shorter fabric is steeper, and flat fabric cannot get any steeper.
       const steepest = (1 - Math.abs(slope.radius)) / MOST_STRETCH;
@@ -275,8 +267,7 @@ const SURELY_OFF = 2;
 /**
  * Whether a pattern should be planned again after its first `operations` because of what was learned
  * about the gauge of the piece. That takes a size that is off by more than a stitch or a row, and by
- * more than the measurements leave open: otherwise the new pattern would follow their errors. A
- * number of live stitches that is not that of the pattern always takes a new one.
+ * more than the measurements leave open: otherwise the new pattern would follow their errors.
  */
 export function reviewPlan(
   { gauge }: Design,

@@ -18,18 +18,15 @@ export interface Replay {
   readonly above: readonly number[];
 }
 
-/** An instruction, or what it does to the live edge where that is not fixed. */
-export type Step = string | readonly [consumed: number, produced: number];
-
 /** Works a pattern stitch by stitch with a queue of live stitches. */
-export function replay(ringStitches: number, codes: readonly Step[]): Replay {
+export function replay(ringStitches: number, codes: readonly string[]): Replay {
   const parents: number[][] = Array.from({ length: ringStitches }, () => []);
   const consumed: number[] = [];
   const live: number[] = [];
   const above = [ringStitches];
   let head = 0;
   codes.forEach((code, step) => {
-    const [consumes, produces] = typeof code === 'string' ? EFFECT[code] : code;
+    const [consumes, produces] = EFFECT[code];
     if (head + consumes > parents.length) throw new Error(`no stitch left to work into at ${step}`);
     const into = Array.from({ length: consumes }, (_, i) => head + i);
     for (let i = 1; i <= consumes; i++) above.push(parents.length + (produces * i) / consumes);

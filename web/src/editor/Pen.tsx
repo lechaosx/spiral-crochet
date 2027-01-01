@@ -139,13 +139,13 @@ export function Pen({ storage, onDone }: PenProps) {
     if (document.activeElement === aroundField.current) root.current?.focus();
   };
   const isFinishing = useRef(false);
-  const finish = async (end: 'open' | 'closed', all: readonly PenPoint[] = points) => {
+  const finish = async (all: readonly PenPoint[] = points) => {
     if (all.length < 2 || isFinishing.current) return;
     isFinishing.current = true;
-    const { shape, startsAt } = drawnObject(all, end);
+    const { shape, startsAt } = drawnObject(all);
     // They only say what yarn was used last.
-    const others = await storage.list().catch(() => []);
-    const recent = others
+    const others = await storage.list().catch(() => null);
+    const recent = (others?.projects ?? [])
       .filter(({ deletedAt }) => deletedAt === null)
       .sort((a, b) => b.editedAt - a.editedAt);
     const project = newProject(drawnFromScratch(shape, startsAt, recent[0]));
@@ -162,15 +162,15 @@ export function Pen({ storage, onDone }: PenProps) {
     const isSame = (a: PenPoint) =>
       Math.hypot(a.r - point.r, a.down - point.down) < Math.max(LEAST_STEP, 6 / view.scale);
     // The second click of a double click comes down on the point that the first one made.
-    if (last !== undefined && !isTyped && isSame(last)) return void finish('open');
+    if (last !== undefined && !isTyped && isSame(last)) return void finish();
     if (last !== undefined && point.r === 0) {
-      if (points.some(({ r }) => r > 0)) return void finish('closed', [...points, point]);
+      if (points.some(({ r }) => r > 0)) return void finish([...points, point]);
       return setProblem('Go away from the centre line first, or there is nothing to crochet');
     }
     add(point);
   };
   const enter = () => {
-    if (!isTyped) return void finish(last?.r === 0 && points.length > 1 ? 'closed' : 'open');
+    if (!isTyped) return void finish();
     const refused = refusal();
     if (refused !== null || next === null) return setProblem(refused);
     add(next);
@@ -265,7 +265,7 @@ export function Pen({ storage, onDone }: PenProps) {
             className="way"
             disabled={!isReady}
             title={isReady ? undefined : 'It takes at least two points'}
-            onClick={() => finish(last?.r === 0 ? 'closed' : 'open')}
+            onClick={() => finish()}
           >
             <Check aria-hidden="true" />
             Done

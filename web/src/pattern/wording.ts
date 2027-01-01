@@ -1,5 +1,4 @@
-import { type Design, type Diagnostic, partNames } from '@spiral-crochet/core';
-import { USUAL_RIDGE_AVOIDANCE } from '../projects/starting-shapes.ts';
+import { type Design, type Diagnostic, isClosed, partNames } from '@spiral-crochet/core';
 import { isSmooth, spaceNodes } from '../shape/edits.ts';
 import { nodesOf, type Shape, sketchOf } from '../shape/nodes.ts';
 import { isRoundOutline } from '../shape/view.ts';
@@ -130,17 +129,10 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
     }
     case 'count-given-up': {
       const { live, fitting, radiusMm } = diagnostic;
-      // No lower value than the usual one can be chosen, so up to there only the shape can change.
-      // The first stitches have none before them to be kept apart from.
-      const isSpread =
-        !isInRounds &&
-        generation.ridgeAvoidance > USUAL_RIDGE_AVOIDANCE &&
-        diagnostic.operations.from > 0;
       const { isRound, isShifted, withExtraFabric } = lookAt(stretch, shape, nearby);
       const hasExtraFabric = withExtraFabric.length > 0;
       // Even rounds only miss the count where there is no room for enough increases or decreases.
-      const isSudden = isInRounds || (isRound && !isShifted && (hasExtraFabric || !isSpread));
-      const onlySpread = isRound && !isShifted && !isSudden;
+      const isSudden = isInRounds || (isRound && !isShifted);
       return {
         weight: 'change',
         title: live < fitting ? 'A little narrower than drawn' : 'A little wider than drawn',
@@ -148,8 +140,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
           !isRound && 'make the outline rounder',
           isShifted && 'let it shift sideways over a longer distance',
           isSudden && hasExtraFabric && `reduce the extra fabric at ${nameNodes(withExtraFabric)}`,
-          isSpread && (onlySpread || !isRound) && `choose “Place them as usual” ${INCREASES}`,
-          (isSudden || onlySpread) && 'let the size change over a longer distance',
+          isSudden && 'let the size change over a longer distance',
         ])}`,
       };
     }
@@ -173,7 +164,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
       const isAtEnd = stretch?.to.segment === shape.segments.length - 1 && stretch.to.at === 1;
       // Closing saves the last row.
       const isShort = diagnostic.region.to - diagnostic.region.from < gauge.rowHeight;
-      const canClose = isAtEnd && isShort && shape.end === 'open';
+      const canClose = isAtEnd && isShort && !isClosed(shape);
       return {
         weight: 'change',
         title: 'Too narrow to work in a spiral',

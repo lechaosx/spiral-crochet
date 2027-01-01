@@ -71,12 +71,6 @@ h2 {
   stroke-linejoin: round;
 }
 
-.part-picture .ring {
-  fill: none;
-  stroke: var(--ink-soft);
-  stroke-width: 3;
-}
-
 .add {
   width: 100%;
   justify-content: flex-start;
@@ -184,6 +178,13 @@ h2 {
 
 .opening:focus-visible {
   outline-offset: -3px;
+}
+
+/* In line with the rows of sizes around it. */
+.to-start .opening {
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding-inline: 10px;
 }
 
 .add span {
@@ -386,7 +387,7 @@ h2 {
   display: none;
 }
 
-.sheet > .back {
+.panel > .back {
   justify-content: flex-start;
   gap: 4px;
   margin-left: -10px;

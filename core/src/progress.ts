@@ -4,13 +4,11 @@ import { interpolate } from './numerics.ts';
 import type { Pattern, Start, WorkedOperation } from './pattern.ts';
 import type { Path } from './spiral.ts';
 
-/** Code of the entry that corrects the number of live stitches to what was counted. */
-export const RECOUNT = 'RECOUNT';
-
-export type WorkedStep =
-  | { readonly code: string; readonly times: number }
-  /** The live stitches were counted, and there were this many. */
-  | { readonly liveStitches: number };
+/** The same operation several times. */
+export interface WorkedStep {
+  readonly code: string;
+  readonly times: number;
+}
 
 /** A pattern, or what has been worked of it. Plain data, to be saved with the design it is for. */
 export interface Worked {
@@ -43,17 +41,11 @@ export function edgeAfter({ operations, ringStitches }: Pattern, count: number) 
 
 function stepsOf(operations: readonly WorkedOperation[]): WorkedStep[] {
   const steps: WorkedStep[] = [];
-  let run = { code: '', times: 0 };
-  const endRun = () => {
-    if (run.times > 0) steps.push(run);
-    run = { code: '', times: 0 };
-  };
-  for (const { code, live } of operations) {
-    if (code !== run.code) endRun();
-    if (code === RECOUNT) steps.push({ liveStitches: live });
-    else run = { code, times: run.times + 1 };
+  for (const { code } of operations) {
+    const run = steps.at(-1);
+    if (run?.code === code) steps[steps.length - 1] = { code, times: run.times + 1 };
+    else steps.push({ code, times: 1 });
   }
-  endRun();
   return steps;
 }
 
@@ -65,19 +57,10 @@ export const recorded = ({ pattern, path }: Generated): Worked => ({
   path,
 });
 
-/**
- * Records that the first `operations` of a pattern are worked, and how many live stitches there are
- * if they were counted.
- */
-export function workedSoFar(
-  { pattern, path }: Generated,
-  operations: number,
-  counted: number | null = null,
-): Worked {
+/** Records that the first `operations` of a pattern are worked. */
+export function workedSoFar({ pattern, path }: Generated, operations: number): Worked {
   const steps = stepsOf(pattern.operations.slice(0, operations));
-  const { consumed, produced } = edgeAfter(pattern, operations);
-  if (counted !== null && counted !== produced - consumed) steps.push({ liveStitches: counted });
-
+  const { produced } = edgeAfter(pattern, operations);
   const reached = boundaryTurn(pattern, produced);
   const turns = [...path.turns.filter((turn) => turn < reached - 1e-9), reached];
   const distances = turns.map((turn) => interpolate(path.turns, path.distances, turn));

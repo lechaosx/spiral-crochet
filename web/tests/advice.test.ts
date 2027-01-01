@@ -14,7 +14,6 @@ import {
   setJoin,
   setOffset,
   setSection,
-  sizeOf,
   spaceNodes,
 } from '../src/shape/edits.ts';
 import type { Shape } from '../src/shape/nodes.ts';
@@ -54,7 +53,10 @@ describe('a named length', () => {
   const variants: [string, Design][] = [
     ...STARTING_SHAPES.map(({ id, content }): [string, Design] => [id, content.design]),
     ['hat with a shift', edited(hat, (shape) => setOffset(shape, 3, { x: 50 }))],
-    ['hat with lobes', edited(hat, (shape) => setSection(shape, 3, { lobeDepth: 0.4 }))],
+    [
+      'hat with a square outline',
+      edited(hat, (shape) => setSection(shape, 3, { squareness: 0.9 })),
+    ],
     ['hat with a flat outline', edited(hat, (shape) => setSection(shape, 4, { aspect: 3 }))],
   ];
 
@@ -111,56 +113,20 @@ it('names the part whose extra fabric makes the hat wave', () => {
   expect(findings(hat)).toEqual([]);
 });
 
-it.each([
-  [
-    'lobes',
-    'basket',
-    'outline',
-    (shape: Shape, lobeDepth: number) => setSection(shape, 1, { lobeDepth }),
-    0.6,
-  ],
-  [
-    'a shift',
-    'vase',
-    'shift sideways',
-    (shape: Shape, x: number) => setOffset(shape, 0, { x }),
-    30,
-  ],
-])('says that %s and not the spread put the size off', (_, id, cause, edit, amount) => {
-  const design = designOf(id);
-  const unspread = { ...design, generation: { ...design.generation, ridgeAvoidance: 0 } };
-  const { help } = find(
-    edited(unspread, (shape) => edit(shape, amount)),
-    'count-given-up',
-  );
-  expect(help).toContain(cause);
-  expect(help).not.toContain('as usual');
-});
+describe('a size that comes out a little off', () => {
+  const helpFor = (id: string, edit: (shape: Shape) => Shape) =>
+    find(edited(designOf(id), edit), 'count-given-up').help;
 
-describe('placing increases as usual', () => {
-  const placed = (design: Design, ridgeAvoidance: number): Design => ({
-    ...design,
-    generation: { ...design.generation, ridgeAvoidance },
-  });
-  const helpFor = (id: string, edit: (shape: Shape) => Shape, ridgeAvoidance = 4) =>
-    find(edited(placed(designOf(id), ridgeAvoidance), edit), 'count-given-up').help;
-
-  it('is a second thing to try where the outline is the cause', () => {
-    const help = helpFor('round-hat', (shape) => setSection(shape, 1, { lobeDepth: 0.4 }));
-    expect(help).toMatch(
-      /across\. Make the outline rounder, or choose “Place them as usual” .*\.$/,
+  it('is put down to an outline that is not round', () => {
+    const help = helpFor('basket', (shape) =>
+      setSection(shape, 1, { aspect: 4, squareness: 0.99 }),
     );
+    expect(help).toMatch(/across\. Make the outline rounder\.$/);
   });
 
-  it.each([0.5, 1])('is not suggested at %d, where that is so or would not help', (value) => {
-    const lobed = helpFor('basket', (shape) => setSection(shape, 1, { lobeDepth: 0.6 }), value);
-    expect(lobed).toMatch(/across\. Make the outline rounder\.$/);
-  });
-
-  it('is not suggested where the shape only shifts sideways', () => {
+  it('is put down to a shift sideways', () => {
     const help = helpFor('vase', (shape) => setOffset(shape, 0, { x: 30 }));
-    expect(help).toContain('shift sideways');
-    expect(help).not.toContain('as usual');
+    expect(help).toMatch(/across\. Let it shift sideways over a longer distance\.$/);
   });
 
   /** A round shape by the circumference and the extra fabric of its points, and their distances. */
@@ -170,7 +136,7 @@ describe('placing increases as usual', () => {
       return index === 0 ? sized : spaceNodes(sized, index - 1, rises[index - 1]);
     }, designOf('vase').shape);
 
-  it('is not suggested where extra fabric is the cause', () => {
+  it('is put down to extra fabric', () => {
     const points = [
       [48, 0.3],
       [72, 1.8],
@@ -180,32 +146,17 @@ describe('placing increases as usual', () => {
     ] as const;
     const help = helpFor('vase', () => turned(points, [9, 37, 30, 5]));
     expect(help).toContain('extra fabric');
-    expect(help).not.toContain('as usual');
   });
 
-  it('is suggested where nothing else is to blame, and helps there', () => {
-    const points = [153, 14, 227, 279, 357].map((mm) => [mm, 0] as const);
-    const edit = () => turned(points, [5, 23, 38, 14]);
-    expect(helpFor('vase', edit)).toMatch(
-      /across\. Choose “Place them as usual” under “Increases” in “Whole object”, or /,
-    );
-    const usual = findings(edited(designOf('vase'), edit));
-    expect(usual.map(({ diagnostic }) => diagnostic.kind)).not.toContain('count-given-up');
-  });
-
-  it('is not blamed on a shape that changes too fast for it at the usual distance', () => {
+  it('is put down to a change of size that is too sudden', () => {
     const design = designOf('vase');
     const gauge = { ...design.gauge, stitchWidth: 4.4, rowHeight: 10.3 };
     const points = [128, 12, 235, 274, 176].map((mm) => [mm, 0] as const);
-    for (const ridgeAvoidance of [0, 1]) {
-      const { help } = find(
-        edited(placed({ ...design, gauge }, ridgeAvoidance), () =>
-          turned(points, [10.9, 16.7, 11.5, 14.9]),
-        ),
-        'count-given-up',
-      );
-      expect(help).toMatch(/across\. Let the size change over a longer distance\.$/);
-    }
+    const { help } = find(
+      edited({ ...design, gauge }, () => turned(points, [10.9, 16.7, 11.5, 14.9])),
+      'count-given-up',
+    );
+    expect(help).toMatch(/across\. Let the size change over a longer distance\.$/);
   });
 });
 
@@ -214,12 +165,11 @@ describe('a round shape that changes within a row or two', () => {
   const [segment] = cone.shape.segments;
   type Curve = typeof segment.curve;
   const shaped = (
-    ridgeAvoidance: number,
     { curve, fullness }: { curve: Curve; fullness: number },
     [tip, ...points]: readonly number[],
     rises: readonly number[],
   ): Design => {
-    const node = (mm: number) => ({ ...segment.to, size: { kind: 'radius' as const, mm } });
+    const node = (mm: number) => ({ ...segment.to, circumferenceMm: 2 * Math.PI * mm });
     const segments = points.map((mm, index) => ({
       ...segment,
       placement: { kind: 'rise' as const, mm: rises[index] },
@@ -227,26 +177,22 @@ describe('a round shape that changes within a row or two', () => {
       to: node(mm),
     }));
     const shape: Shape = { ...cone.shape, tip: { ...node(tip), fullness }, segments };
-    return { ...cone, shape, generation: { ...cone.generation, ridgeAvoidance } };
+    return { ...cone, shape };
   };
 
   it('is told that the change is to blame', () => {
     const curve: Curve = { kind: 'free', out: { angle: -59.2, reach: 0.46 }, in: null };
-    const design = shaped(0, { curve, fullness: 0 }, [6.43, 22.9, 28.8], [3.8, 5.4]);
+    const design = shaped({ curve, fullness: 0 }, [6.43, 22.9, 28.8], [3.8, 5.4]);
     const { help } = find(design, 'count-given-up');
     expect(help).toMatch(/across\. Let the size change over a longer distance\.$/);
   });
 
   it.each([
-    ['chain', [69.6, 66, 35], [-1.3, -8.1], 2.64],
-    ['magic ring', [5.3, 9, 61], [-4.8, 11.7], 2.27],
-  ])('is told of the extra fabric at a %s', (_, sizes, rises, fullness) => {
-    for (const ridgeAvoidance of [0, 1]) {
-      const design = shaped(ridgeAvoidance, { curve: segment.curve, fullness }, sizes, rises);
-      const { help } = find(design, 'count-given-up');
-      expect(help).toContain('extra fabric at the start');
-      expect(help).not.toContain('as usual');
-    }
+    ['opening', [69.6, 66, 35], [-1.3, -8.1], 2.64],
+    ['closed tip', [5.3, 9, 61], [-4.8, 11.7], 2.27],
+  ])('is told of the extra fabric at its %s', (_, sizes, rises, fullness) => {
+    const design = shaped({ curve: segment.curve, fullness }, sizes, rises);
+    expect(find(design, 'count-given-up').help).toContain('extra fabric at the start');
   });
 });
 
@@ -262,18 +208,6 @@ describe('even rounds', () => {
   ])('are told of %s that they cannot follow, and of what can', (_, id, edit) => {
     const { help } = find(inRounds(edited(designOf(id), edit)), 'misplaced-shaping');
     expect(help).toContain('Even rounds cannot follow it: choose “Stitch by stitch”');
-  });
-
-  it('are never told to keep increases apart as usual, which they do not', () => {
-    const designs = STARTING_SHAPES.flatMap(({ content: { design } }) => [
-      design,
-      edited(design, (shape) => setSection(shape, 1, { lobeDepth: 0.6 })),
-      edited(design, (shape) => resizeNode(shape, 1, 2.5 * sizeOf(shape, 1))),
-      edited(design, (shape) => setFullness(shape, 1, 1.5)),
-    ]);
-    const found = designs.flatMap((design) => findings(inRounds(design)));
-    expect(found.some(({ diagnostic }) => diagnostic.kind === 'shaping-too-fast')).toBe(true);
-    for (const { help } of found) expect(help).not.toContain('as usual');
   });
 
   it('do not trouble a starting shape', () => {
@@ -301,7 +235,7 @@ describe('layers in each other’s way', () => {
       const radius = 85 + gap;
       const at = (mm: number, x: number) => ({
         ...wall.to,
-        size: { kind: 'radius' as const, mm },
+        circumferenceMm: 2 * Math.PI * mm,
         offset: { x, y: 0 },
       });
       const segments = [

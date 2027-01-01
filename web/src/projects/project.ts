@@ -2,6 +2,12 @@ import type { Design } from '@spiral-crochet/core';
 import type { Material, SetGauge } from './material.ts';
 import type { Work } from './work.ts';
 
+/**
+ * Of what is saved, in files as in the browser. Goes up with every change that another version of the
+ * app would drop or misread. What an earlier one has saved is not opened.
+ */
+export const VERSION = 7;
+
 /** What the user designs. It is undone as one. */
 export interface ProjectContent {
   /**

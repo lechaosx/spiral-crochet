@@ -14,7 +14,6 @@ import {
   sampleCurve,
 } from '@spiral-crochet/core';
 import {
-  circumferenceOf,
   nodesOf,
   normalAngle,
   type Placement,
@@ -22,7 +21,6 @@ import {
   type Shape,
   type Side,
   sketchOf,
-  withCircumference,
   withNode,
   withSegment,
 } from './nodes.ts';
@@ -58,13 +56,13 @@ export function measurePlacement(shape: Shape, segment: number, kind: Placement[
 
 /** Whether a part is as wide at its end as where it begins, apart from what cannot be measured. */
 const isEven = (shape: Shape, segment: number): boolean =>
-  shape.segments[segment].keepsWidth !== false &&
   sizeOf(shape, segment) > 0 &&
   Math.abs(sizeOf(shape, segment) - sizeOf(shape, segment + 1)) < 0.05;
 
-/** A node, and the ends of the even parts that follow it. */
-function evenFrom(shape: Shape, index: number): number[] {
+/** A node that is to get a size, and the ends of the even parts that follow it. None of them closes along. */
+function evenFrom(shape: Shape, index: number, circumferenceMm: number): number[] {
   const nodes = [index];
+  if (circumferenceMm === 0) return nodes;
   for (let node = index; node < lastNode(shape) && isEven(shape, node); node++)
     nodes.push(node + 1);
   return nodes;
@@ -82,7 +80,7 @@ function moveNodes(shape: Shape, first: number, last: number, by: MeridianPoint)
   let next = shape;
   for (let index = first; index <= last; index++) {
     const mm = TURN * Math.max(0, positions[index].r + by.r);
-    const along = index === last ? evenFrom(shape, index) : [index];
+    const along = index === last ? evenFrom(shape, index, mm) : [index];
     next = along.reduce((moved, node) => resizeNode(moved, node, mm), next);
   }
   if (first === 0 && last === lastNode(shape)) return next;
@@ -115,20 +113,14 @@ export const moveSection = (shape: Shape, segment: number, by: MeridianPoint): S
 
 /** Changes a size in place. Nodes behind a section with a fixed fabric length move along. */
 export const resizeNode = (shape: Shape, index: number, circumferenceMm: number): Shape =>
-  withNode(shape, index, (node) => withCircumference(node, circumferenceMm));
+  withNode(shape, index, (node) => ({ ...node, circumferenceMm }));
 
 /** Changes a size, and with it that of the even parts that begin there. */
 export const resizeEven = (shape: Shape, index: number, circumferenceMm: number): Shape =>
-  evenFrom(shape, index).reduce((next, node) => resizeNode(next, node, circumferenceMm), shape);
-
-/**
- * Pulls the end of the work closed once an edit has brought it to the centre line, and leaves it open
- * once it has gone from there. Otherwise it stays as it was, as closed ends can be wide in older files.
- */
-export function endedAsDrawn(before: Shape, after: Shape): Shape {
-  const [wasClosing, isClosing] = [before, after].map((one) => sizeOf(one, lastNode(one)) === 0);
-  return isClosing === wasClosing ? after : { ...after, end: isClosing ? 'closed' : 'open' };
-}
+  evenFrom(shape, index, circumferenceMm).reduce(
+    (next, node) => resizeNode(next, node, circumferenceMm),
+    shape,
+  );
 
 /** Changes the distance between two nodes and moves everything behind them along. */
 export const spaceNodes = (shape: Shape, segment: number, mm: number): Shape => {
@@ -614,8 +606,8 @@ function isDrawnAlike(a: Shape, b: Shape, count: number): boolean {
     return [0, 0.25, 0.5, 0.75, 1].every((share) => {
       const [one, other] = [rows, others].map((all) => all[Math.round(share * (all.length - 1))]);
       const isNear = (key: keyof RowProfile, by: number) => Math.abs(one[key] - other[key]) <= by;
-      const isShaped = (['aspect', 'squareness', 'lobeDepth', 'twist', 'fullness'] as const).every(
-        (key) => isNear(key, 0.02),
+      const isShaped = (['aspect', 'squareness', 'fullness'] as const).every((key) =>
+        isNear(key, 0.02),
       );
       const isAtEnd = share % 1 === 0;
       const isPlaced = (['radius', 'z'] as const).every((key) => !isAtEnd || isNear(key, UNMOVED));
@@ -630,14 +622,13 @@ function isDrawnAlike(a: Shape, b: Shape, count: number): boolean {
  * at a corner. Null if they cannot stay, as extra fabric or an outline eases over the point behind them.
  */
 export function withPartsOf(from: Shape, shape: Shape, count: number): Shape | null {
-  const isKept = (one: Shape) => one.lobes === from.lobes && isDrawnAlike(from, one, count);
+  const isKept = (one: Shape) => isDrawnAlike(from, one, count);
   if (count === 0 || isKept(shape)) return shape;
   const keep = keeperOf(from, [...from.segments.keys()].slice(0, count));
   const drawn = asDrawn(shape, count);
   const parted: Shape = {
     ...drawn,
     tip: from.tip,
-    lobes: from.lobes,
     segments: drawn.segments.map((segment, i) =>
       i < count ? { ...from.segments[i], name: segment.name } : segment,
     ),
@@ -799,14 +790,9 @@ export function addNode(before: Shape, segment: number, at: number): Shape {
 
   const added: DesignNode = {
     // A curve can cross the centre line, but no row can.
-    size: { kind: 'circumference', mm: TURN * Math.max(0, split.at.r) },
+    circumferenceMm: TURN * Math.max(0, split.at.r),
     join: split.join,
-    section: {
-      aspect: row.aspect,
-      squareness: row.squareness,
-      lobeDepth: row.lobeDepth,
-      twist: (row.twist * 360) / TURN,
-    },
+    section: { aspect: row.aspect, squareness: row.squareness },
     offset: { x: row.x, y: row.y },
     fullness: row.fullness,
   };
@@ -895,14 +881,13 @@ export function addPart(shape: Shape): Shape {
   const cornered = withNode(shape, last, (node) => ({ ...node, join: 'corner' }));
   return {
     ...cornered,
-    end: 'open',
     segments: [
       ...cornered.segments,
       {
         name: null,
         placement: { kind: 'rise', mm: NEW_PART * Math.cos(direction) },
         curve: { kind: 'straight' },
-        to: { ...withCircumference(from, TURN * end), join: 'corner', fullness: 0 },
+        to: { ...from, circumferenceMm: TURN * end, join: 'corner', fullness: 0 },
       },
     ],
   };
@@ -974,4 +959,4 @@ export const setFullness = (shape: Shape, index: number, fullness: number): Shap
   withNode(shape, index, (node) => ({ ...node, fullness }));
 
 export const sizeOf = (shape: Shape, index: number): number =>
-  circumferenceOf(nodesOf(shape)[index]);
+  nodesOf(shape)[index].circumferenceMm;

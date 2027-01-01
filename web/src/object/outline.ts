@@ -15,7 +15,7 @@ export const ringsOf = (shape: Shape, startsAt: StartsAt): Rings =>
     .map((row) =>
       Float32Array.from({ length: AROUND }, (_, i) => (2 * Math.PI * i) / AROUND).reduce(
         (places, angle, i) => {
-          const { x, y, z } = rowPoint(row, shape.lobes, angle);
+          const { x, y, z } = rowPoint(row, angle);
           places.set([x, startsAt === 'top' ? -z : z, -y], 3 * i);
           return places;
         },

@@ -19,8 +19,8 @@ export interface Net {
    */
   readonly stitches: Uint32Array<ArrayBuffer>;
   /**
-   * How many corners there are: the stitches, then what the first round is worked into, which is the
-   * middle of a magic ring or the chains, and at last the point that a closed end is drawn into.
+   * How many corners there are: the stitches, then what the first round stands on, which is the
+   * tip or places along the edge of an opening, and at last the point that a closed end runs into.
    */
   readonly places: number;
 }
@@ -36,10 +36,10 @@ export function layNet({ start, end, ringStitches, operations, stitches }: Patte
     made.push(stitch);
   };
 
-  const isChain = start === 'chain';
+  const isOpening = start === 'opening';
   for (let i = 0; i < ringStitches; i++) {
     const before = i === 0 ? ringStitches - 1 : i - 1;
-    if (isChain) lay(TILES.plain, i, count + before, before, i, count + i);
+    if (isOpening) lay(TILES.plain, i, count + before, before, i, count + i);
     else lay(TILES.plain, i, count, before, i);
   }
 
@@ -47,23 +47,20 @@ export function layNet({ start, end, ringStitches, operations, stitches }: Patte
   // both are the same, and its first square is only a triangle.
   let [below, last] = [ringStitches - 1, ringStitches - 1];
   for (const { consumes, produces, firstParent, firstChild } of operations) {
-    let [used, added] = [0, 0];
-    if (consumes > 0 && produces > 0) {
-      if (below === last) lay(TILES.plain, firstChild, last, firstChild, firstParent);
-      else lay(TILES.plain, firstChild, below, last, firstChild, firstParent);
-      [below, last, used, added] = [firstParent, firstChild, 1, 1];
-    }
-    for (; added < produces; added++) {
+    if (below === last) lay(TILES.plain, firstChild, last, firstChild, firstParent);
+    else lay(TILES.plain, firstChild, below, last, firstChild, firstParent);
+    [below, last] = [firstParent, firstChild];
+    for (let added = 1; added < produces; added++) {
       lay(TILES.increase, firstChild + added, below, last, firstChild + added);
       last = firstChild + added;
     }
-    for (; used < consumes; used++) {
+    for (let used = 1; used < consumes; used++) {
       lay(TILES.decrease, last, below, last, firstParent + used);
       below = firstParent + used;
     }
   }
 
-  const places = count + (isChain ? ringStitches : 1);
+  const places = count + (isOpening ? ringStitches : 1);
   if (end === 'open') return netOf(corners, kinds, made, places);
   const edge = operations.length === 0 ? 0 : below;
   for (let i = edge; i < count; i++) {
@@ -90,11 +87,11 @@ export function placeNet(
     const { x, y, z } = rowAt(surface, distance).value;
     return { x, y, z };
   };
-  if (start === 'chain') {
+  if (start === 'opening') {
     // It lies along the edge of the shape.
     const row = rowAt(surface, 0).value;
     for (const { turn } of stitches.slice(0, ringStitches)) {
-      corners.push(rowPoint(row, surface.lobes, 2 * Math.PI * turn));
+      corners.push(rowPoint(row, 2 * Math.PI * turn));
     }
   } else corners.push(centreAt(0));
   if (corners.length < places) corners.push(centreAt(surface.length));

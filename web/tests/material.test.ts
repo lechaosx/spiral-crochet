@@ -72,6 +72,13 @@ it('keeps the sizes for a stitch that nothing is known about, until they are set
   expect(withMaterial(again, { stitch: PS }).design.gauge).toEqual(again.design.gauge);
 });
 
+it('keeps the sizes that were set before the yarn had a name', () => {
+  const unnamed = withSetGauge(withMaterial(cone, { yarn: '' }), { stitchWidth: 5, rowHeight: 7 });
+  const named = withMaterial(unnamed, { yarn: 'Merino' });
+  expect(named.design.gauge).toEqual(unnamed.design.gauge);
+  expect(knownGauge(named).rowHeight.origin).toBe('set');
+});
+
 it('only names the stitch anew when its short name changes', () => {
   const { stitch } = cone.design.generation;
   const renamed = withMaterial(cone, { stitch: { ...stitch, abbreviation: 'H' } });

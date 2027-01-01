@@ -77,12 +77,12 @@ describe('what a new plan changes', () => {
   const names = hat.segments.map(({ name }) => name);
   const brim = names.indexOf('Brim');
 
-  it('tells a part that is pulled closed or left open by its stitches', () => {
-    expect(between(hat, { ...hat, end: 'closed' })).toEqual([
+  it('tells a part that closes or opens by its stitches', () => {
+    expect(between(hat, resizeNode(hat, brim + 1, 0))).toContainEqual(
       expect.objectContaining({ part: 'Brim', counts: 'stitches', before: expect.any(Number) }),
-    ]);
+    );
     const ball = shapeOf('ball');
-    const open = between(ball, { ...resizeNode(ball, 2, 60), end: 'open' })!;
+    const open = between(ball, resizeNode(ball, 2, 60))!;
     expect(open).toEqual([expect.objectContaining({ part: 'Upper half', counts: 'stitches' })]);
     for (const { before: then, after } of open) expect(Math.min(then!, after!)).toBeGreaterThan(0);
   });

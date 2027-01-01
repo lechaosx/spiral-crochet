@@ -13,6 +13,7 @@ import {
   openRest,
   openSetting,
   openSettings,
+  openStart,
   placeBy,
   pointAt,
   settled,
@@ -142,7 +143,7 @@ test('a second click on a button never meets another one', async ({ page }) => {
     await startWith(page, 'Vase');
     await page.getByRole('button', { name: 'Add a part at the end' }).dblclick();
     await expect(field(page, 'Name of the part')).toHaveValue('Part 5');
-    await expect(parts).toHaveCount(6);
+    await expect(parts).toHaveCount(5);
     await expect(page.getByRole('button', { name: 'Edit drawing' })).toBeVisible();
     await page.keyboard.press('Control+z');
 
@@ -152,16 +153,16 @@ test('a second click on a button never meets another one', async ({ page }) => {
       .click();
     await openRest(page);
     await page.getByRole('button', { name: 'Split in two' }).dblclick();
-    await expect(parts).toHaveCount(6);
-    await settled(page);
-    expect(await parts.count()).toBe(6);
-    await page.keyboard.press('Control+z');
     await expect(parts).toHaveCount(5);
-    await page.getByRole('button', { name: 'Remove' }).dblclick();
+    await settled(page);
+    expect(await parts.count()).toBe(5);
+    await page.keyboard.press('Control+z');
     await expect(parts).toHaveCount(4);
+    await page.getByRole('button', { name: 'Remove' }).dblclick();
+    await expect(parts).toHaveCount(3);
     await settled(page);
     await page.keyboard.press('Control+z');
-    await expect(parts).toHaveCount(5);
+    await expect(parts).toHaveCount(4);
     await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
   }
 });
@@ -175,7 +176,7 @@ test('no control moves while the pattern is looked through', async ({ page }) =>
   const steps: Record<string, () => Promise<void>> = {
     'the next stitch': () => page.keyboard.press('ArrowRight'),
     'a stitch once around': () => page.keyboard.press('ArrowUp'),
-    'the magic ring': () => lines.first().click(),
+    'the first stitches': () => lines.first().click(),
     'the last line': () => lines.last().click(),
   };
   for (const [what, step] of Object.entries(steps)) {
@@ -419,7 +420,7 @@ test('what is beside the object changes with what is chosen, and nothing else mo
   const row = (name: string) => page.locator('.parts').getByRole('button', { name });
   const ways: Record<string, () => Promise<unknown>> = {
     'a part': () => row('Crown').click(),
-    'its start': () => row('Start').click(),
+    'the start': () => openStart(page, 'Antenna'),
     yarn: () => openSetting(page, 'Yarn and stitch'),
     increases: () => openSetting(page, 'Increases'),
   };

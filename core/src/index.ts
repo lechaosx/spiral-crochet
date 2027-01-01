@@ -3,6 +3,7 @@ export {
   type DesignIssue,
   type DesignNode,
   type Gauge,
+  isClosed,
   type Join,
   LARGEST_BEND,
   type Method,
@@ -63,7 +64,6 @@ export { type Place, placeIn, type RoundCount } from './measuring.ts';
 export { layNet, type Net, placeNet, TILES } from './net.ts';
 export type { Pattern, Start, Stitch, WorkedOperation } from './pattern.ts';
 export {
-  RECOUNT,
   recorded,
   roundCounts,
   type Worked,
@@ -91,7 +91,6 @@ export {
   OPERATIONS,
   type Operation,
   PLAIN,
-  readStitch,
   type StitchLabel,
 } from './stitches.ts';
 export {

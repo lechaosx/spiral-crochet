@@ -24,14 +24,13 @@ export interface Vec3 {
   readonly z: number;
 }
 
-/** What varies along the meridian. `scale` multiplies the outline and `twist` is in radians. */
+/** What varies along the meridian. `scale` multiplies the outline. */
 interface Profile extends Outline {
   radius: number;
   scale: number;
   x: number;
   y: number;
   z: number;
-  twist: number;
   fullness: number;
 }
 
@@ -68,7 +67,6 @@ export interface Surface {
   /** Fabric distance of every node, starting with 0 for the tip. */
   readonly nodeDistances: readonly number[];
   readonly length: number;
-  readonly lobes: number;
   /** Whether the shape is a surface of revolution, so that every row is the same all the way round. */
   readonly isRevolution: boolean;
   /** Points around a row that resolve every outline of the shape. */
@@ -106,30 +104,18 @@ type Attributes = Omit<Profile, 'radius' | 'scale' | 'z'>;
 const attributesOf = ({ section, offset, fullness }: DesignNode): Attributes => ({
   aspect: section.aspect,
   squareness: section.squareness,
-  lobeDepth: section.lobeDepth,
-  twist: (section.twist * Math.PI) / 180,
   x: offset.x,
   y: offset.y,
   fullness,
 });
 
-const EASED = [
-  'aspect',
-  'squareness',
-  'lobeDepth',
-  'twist',
-  'fullness',
-] as const satisfies readonly (keyof Attributes)[];
+const EASED = ['aspect', 'squareness', 'fullness'] as const satisfies readonly (keyof Attributes)[];
 
 const SHIFTS = ['x', 'y'] as const satisfies readonly (keyof Attributes)[];
 
-function perimeterWithRate(outline: Outline, rates: Outline, lobes: number, samples: number) {
-  const perimeter = outlinePerimeter(outline, lobes, samples);
-  const fastest = Math.max(
-    Math.abs(rates.aspect),
-    Math.abs(rates.squareness),
-    Math.abs(rates.lobeDepth),
-  );
+function perimeterWithRate(outline: Outline, rates: Outline, samples: number) {
+  const perimeter = outlinePerimeter(outline, samples);
+  const fastest = Math.max(Math.abs(rates.aspect), Math.abs(rates.squareness));
   // The outline is numerically constant, and the step to compare it over would overflow.
   if (fastest < 1e-12) return { perimeter, rate: 0 };
   const step = 1e-5 / fastest;
@@ -138,16 +124,14 @@ function perimeterWithRate(outline: Outline, rates: Outline, lobes: number, samp
       {
         aspect: outline.aspect + by * rates.aspect,
         squareness: outline.squareness + by * rates.squareness,
-        lobeDepth: outline.lobeDepth + by * rates.lobeDepth,
       },
-      lobes,
       samples,
     );
   return { perimeter, rate: (shifted(step) - shifted(-step)) / (2 * step) };
 }
 
 /** Average, smallest and largest spacing of neighbouring rows per unit of the profile's parameter. */
-function rowSpacing(value: Profile, rate: Profile, lobes: number, samples: number) {
+function rowSpacing(value: Profile, rate: Profile, samples: number) {
   const outline: OutlineSample = { radius: 0, slope: 0, rate: 0 };
   let total = 0;
   let weight = 0;
@@ -155,15 +139,11 @@ function rowSpacing(value: Profile, rate: Profile, lobes: number, samples: numbe
   let widest = 0;
   for (let i = 0; i < samples; i++) {
     const angle = (2 * Math.PI * i) / samples;
-    sampleOutline(value, rate, lobes, angle - value.twist, outline);
+    sampleOutline(value, rate, angle, outline);
     const { radius, slope } = outline;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
-    const outward =
-      rate.scale * radius +
-      value.scale * (outline.rate - rate.twist * slope) +
-      rate.x * cos +
-      rate.y * sin;
+    const outward = rate.scale * radius + value.scale * outline.rate + rate.x * cos + rate.y * sin;
     const around = rate.y * cos - rate.x * sin;
     const width = Math.hypot(radius, slope);
     const spacing = Math.hypot((radius * outward - slope * around) / width, rate.z);
@@ -183,8 +163,6 @@ const NO_CHANGE: Readonly<Profile> = {
   z: 0,
   aspect: 0,
   squareness: 0,
-  lobeDepth: 0,
-  twist: 0,
   fullness: 0,
 };
 
@@ -209,7 +187,6 @@ function buildSegment(
   attributes: readonly KnotAttribute[],
   shifts: readonly Shift[],
   start: number,
-  lobes: number,
   intervals: number,
   rowSamples: number,
 ): SurfaceSegment {
@@ -224,12 +201,9 @@ function buildSegment(
   const varying = attributes.filter(
     ({ from, to, fromSlope, toSlope }) => from !== to || fromSlope !== 0 || toSlope !== 0,
   );
-  const outlineVaries = varying.some(
-    ({ key }) => key === 'aspect' || key === 'squareness' || key === 'lobeDepth',
-  );
-  // Turning a circle about its centre changes nothing.
+  const outlineVaries = varying.some(({ key }) => key === 'aspect' || key === 'squareness');
   const isRoundThroughout = isRound(constant) && !outlineVaries;
-  const constantPerimeter = outlineVaries ? null : outlinePerimeter(constant, lobes, rowSamples);
+  const constantPerimeter = outlineVaries ? null : outlinePerimeter(constant, rowSamples);
   for (const { key, controls } of shifts) constant[key] = controls[0];
   const shifting = shifts.filter(({ controls: [from, ...rest] }) => rest.some((at) => at !== from));
 
@@ -258,7 +232,7 @@ function buildSegment(
     } else {
       const outline =
         constantPerimeter === null
-          ? perimeterWithRate(value, rate, lobes, rowSamples)
+          ? perimeterWithRate(value, rate, rowSamples)
           : { perimeter: constantPerimeter, rate: 0 };
       value.scale = (2 * Math.PI * r) / outline.perimeter;
       rate.scale = (2 * Math.PI * dr - value.scale * outline.rate) / outline.perimeter;
@@ -266,7 +240,7 @@ function buildSegment(
     const { mean, closest, widest } =
       isRoundThroughout && shifting.length === 0
         ? { mean: speed[i], closest: speed[i], widest: speed[i] }
-        : rowSpacing(value, rate, lobes, rowSamples);
+        : rowSpacing(value, rate, rowSamples);
     spacing[i] = mean;
     return {
       value,
@@ -278,8 +252,6 @@ function buildSegment(
         z: rate.z / mean,
         aspect: rate.aspect / mean,
         squareness: rate.squareness / mean,
-        lobeDepth: rate.lobeDepth / mean,
-        twist: rate.twist / mean,
         fullness: rate.fullness / mean,
       },
       closestSpacing: closest / mean,
@@ -415,9 +387,7 @@ function evaluateShape(
       }));
       const start = i === 0 ? 0 : ends(segments[i - 1]).to;
       const shifted = SHIFTS.map((key, k) => ({ key, controls: shifts[k][i] }));
-      segments.push(
-        buildSegment(side, attributes, shifted, start, shape.lobes, intervals[i], rowSamples),
-      );
+      segments.push(buildSegment(side, attributes, shifted, start, intervals[i], rowSamples));
     });
     return { segments, laid };
   };
@@ -503,8 +473,7 @@ function leastLength(
  */
 export function buildSurface({ shape, gauge }: Design, resolution = 1): SurfaceResult {
   const nodes = [shape.tip, ...shape.segments.map(({ to }) => to)];
-  const rowSamples =
-    resolution * Math.max(...nodes.map(({ section }) => samplesFor(section, shape.lobes)));
+  const rowSamples = resolution * Math.max(...nodes.map(({ section }) => samplesFor(section)));
   const sampling: Sampling = {
     rowSamples,
     lengthTolerance: 1e-7,
@@ -548,7 +517,6 @@ export function buildSurface({ shape, gauge }: Design, resolution = 1): SurfaceR
       segments,
       nodeDistances,
       length: nodeDistances[nodeDistances.length - 1],
-      lobes: shape.lobes,
       rowSamples,
       isRevolution: nodes.every(
         ({ section, offset }) =>
@@ -583,7 +551,7 @@ export function sketchShape({ shape }: Pick<Design, 'shape'>): readonly Sketched
   });
   const evaluated = evaluateShape(
     { ...shape, segments },
-    { intervals: () => 32, rowSamples: Math.max(64, 6 * shape.lobes), lengthTolerance: 1e-5 },
+    { intervals: () => 32, rowSamples: 64, lengthTolerance: 1e-5 },
   );
   return evaluated.segments.map((segment) => ({
     curve: segment.curve,
@@ -624,9 +592,6 @@ function blend(
     aspect: from * a.aspect + to * b.aspect + fromSlope * da.aspect + toSlope * db.aspect,
     squareness:
       from * a.squareness + to * b.squareness + fromSlope * da.squareness + toSlope * db.squareness,
-    lobeDepth:
-      from * a.lobeDepth + to * b.lobeDepth + fromSlope * da.lobeDepth + toSlope * db.lobeDepth,
-    twist: from * a.twist + to * b.twist + fromSlope * da.twist + toSlope * db.twist,
     fullness: from * a.fullness + to * b.fullness + fromSlope * da.fullness + toSlope * db.fullness,
   };
 }
@@ -655,13 +620,13 @@ export const rowAt = (surface: Surface, distance: number): Row =>
 
 /** Point on the surface. `scale` resizes the row about its centre. */
 export function pointAt(surface: Surface, distance: number, angle: number, scale = 1): Vec3 {
-  return rowPoint(profileAt(rowsAround(surface, distance)), surface.lobes, angle, scale);
+  return rowPoint(profileAt(rowsAround(surface, distance)), angle, scale);
 }
 
 /** Point on a row. `scale` resizes it about its centre. */
-export function rowPoint(row: RowProfile, lobes: number, angle: number, scale = 1): Vec3 {
+export function rowPoint(row: RowProfile, angle: number, scale = 1): Vec3 {
   const outline: OutlineSample = { radius: 0, slope: 0, rate: 0 };
-  sampleOutline(row, row, lobes, angle - row.twist, outline);
+  sampleOutline(row, row, angle, outline);
   const radius = scale * row.scale * outline.radius;
   return {
     x: row.x + radius * Math.cos(angle),
@@ -681,13 +646,12 @@ export interface Tangents {
 export function tangentsAt(surface: Surface, distance: number, angle: number): Tangents {
   const { value, slope } = rowAt(surface, distance);
   const outline: OutlineSample = { radius: 0, slope: 0, rate: 0 };
-  sampleOutline(value, slope, surface.lobes, angle - value.twist, outline);
+  sampleOutline(value, slope, angle, outline);
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   const radius = value.scale * outline.radius;
   const turning = value.scale * outline.slope;
-  const outward =
-    slope.scale * outline.radius + value.scale * (outline.rate - slope.twist * outline.slope);
+  const outward = slope.scale * outline.radius + value.scale * outline.rate;
   return {
     along: { x: turning * cos - radius * sin, y: turning * sin + radius * cos, z: 0 },
     across: { x: slope.x + outward * cos, y: slope.y + outward * sin, z: slope.z },
@@ -700,7 +664,7 @@ export function fabricPerRadian(surface: Surface, distance: number, angle: numbe
   const fullness = 1 + value.fullness;
   if (surface.isRevolution) return value.radius * fullness;
   const outline: OutlineSample = { radius: 0, slope: 0, rate: 0 };
-  sampleOutline(value, value, surface.lobes, angle - value.twist, outline);
+  sampleOutline(value, value, angle, outline);
   return value.scale * Math.hypot(outline.radius, outline.slope) * fullness;
 }
 
@@ -718,11 +682,10 @@ export function followColumn(
   if (surface.isRevolution || from === to) return angle;
   const outline: OutlineSample = { radius: 0, slope: 0, rate: 0 };
   const drift = ({ value, slope }: Row, at: number) => {
-    sampleOutline(value, slope, surface.lobes, at - value.twist, outline);
+    sampleOutline(value, slope, at, outline);
     const radius = value.scale * outline.radius;
     const turning = value.scale * outline.slope;
-    const outward =
-      slope.scale * outline.radius + value.scale * (outline.rate - slope.twist * outline.slope);
+    const outward = slope.scale * outline.radius + value.scale * outline.rate;
     const cos = Math.cos(at);
     const sin = Math.sin(at);
     const alongAcross =

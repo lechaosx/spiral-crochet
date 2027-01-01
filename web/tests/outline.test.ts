@@ -11,8 +11,8 @@ it.each([
   ['depth', 70],
   ['depth', 45],
 ] as const)('takes the %s of an outline as far as it is dragged, %i mm', (axis, mm) => {
-  const turned = setSection(setOffset(vase, 2, { x: 12, y: 5 }), 2, { squareness: 0.4, twist: 30 });
-  const stretched = stretchOutline(turned, 2, axis, mm);
+  const shifted = setSection(setOffset(vase, 2, { x: 12, y: 5 }), 2, { squareness: 0.4 });
+  const stretched = stretchOutline(shifted, 2, axis, mm);
   const { x, y } = axisEnd(stretched, 2, axis);
   expect(Math.hypot(x - 12, y - 5)).toBeCloseTo(mm, 1);
   expect(sizeOf(stretched, 2)).toBe(sizeOf(vase, 2));

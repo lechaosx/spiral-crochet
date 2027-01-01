@@ -137,6 +137,12 @@
   white-space: normal;
 }
 
+/* The one row of its step, which goes on in a second line. */
+.to-do.begin {
+  height: auto;
+  white-space: normal;
+}
+
 /* Which piece of a long run it is. */
 .to-do .run {
   position: relative;
@@ -171,7 +177,7 @@
   fill: var(--dec);
 }
 
-/* Empty on the last step, and the buttons below stay where they are. */
+/* Empty once all is done, and the buttons below stay where they are. */
 .then {
   min-height: 1lh;
   color: var(--ink-soft);

@@ -26,7 +26,7 @@ export function FromAbove(props: Omit<DrawingProps, 'startsAt'>) {
       nodesOf(shape).map((_, index) => {
         const row = rowAt(shape, index);
         return Array.from({ length: CORNERS }, (_, i) =>
-          rowPoint(row, shape.lobes, (2 * Math.PI * i) / CORNERS),
+          rowPoint(row, (2 * Math.PI * i) / CORNERS),
         );
       }),
     [shape],

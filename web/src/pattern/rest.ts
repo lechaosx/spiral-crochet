@@ -10,13 +10,7 @@ import {
 import { asWorked, placesOf } from '../object/model.ts';
 import { stitchesOfParts } from '../object/parts.ts';
 import type { ProjectContent } from '../projects/project.ts';
-import {
-  isSameObject,
-  movesToStart,
-  operationsIn,
-  type Plan,
-  type Work,
-} from '../projects/work.ts';
+import { isSameObject, operationsIn, type Plan, type Work } from '../projects/work.ts';
 
 /** An object to find the pattern of, and what is crocheted of it. */
 export interface Asked extends Pick<ProjectContent, 'design' | 'startsAt'> {
@@ -33,11 +27,7 @@ export interface Offer extends Pick<Plan, 'record' | 'kept'> {
 
 /** What was worked first, one by one. */
 const firstOf = ({ steps }: Worked, count: number): string[] =>
-  steps
-    .flatMap((step) =>
-      'times' in step ? Array<string>(step.times).fill(step.code) : `${step.liveStitches}`,
-    )
-    .slice(0, count);
+  steps.flatMap(({ code, times }) => Array<string>(times).fill(code)).slice(0, count);
 
 const isSameWork = (a: Worked, b: Worked, count = Number.POSITIVE_INFINITY): boolean =>
   a.start === b.start &&
@@ -83,8 +73,7 @@ export function patternOf({ design: drawn, startsAt, work }: Asked): {
 
   const { made } = work;
   const { record } = current;
-  const all = operationsIn(record);
-  const done = Math.min(all, Math.max(0, made - movesToStart(record)));
+  const done = Math.max(0, made - 1);
   const before = restored(current);
   if (!before.ok) return { generation: before, offer: null };
 
@@ -93,7 +82,7 @@ export function patternOf({ design: drawn, startsAt, work }: Asked): {
       isSameObject(plan.content, { design: drawn, startsAt }) &&
       isSameWork(plan.record, record, done),
   );
-  const kept = fitting ?? (done === all ? current : undefined);
+  const kept = fitting ?? (done === operationsIn(record) ? current : undefined);
   if (kept !== undefined) {
     const generation = kept === current ? before : restored(kept);
     const isOther = !isSameWork(kept.record, record);
@@ -101,5 +90,5 @@ export function patternOf({ design: drawn, startsAt, work }: Asked): {
     return { generation, offer: generation.ok ? offer : null };
   }
   if (made === 0) return offered(generate(design), null, 0);
-  return offered(replan(design, workedSoFar(before, done)), done, movesToStart(record) + done);
+  return offered(replan(design, workedSoFar(before, done)), done, 1 + done);
 }

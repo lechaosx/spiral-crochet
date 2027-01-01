@@ -1,26 +1,11 @@
-import { type Instruction, placeOf } from '@spiral-crochet/core';
+import { placeOf } from '@spiral-crochet/core';
 import type { ObjectModel, StitchTable } from '../object/model.ts';
 import type { StartsAt } from '../shape/view.ts';
 import type { Line } from './summary.ts';
 
-/** A stitch, and the kind of instruction it was chosen by if that is not the one that makes it. */
-export interface Chosen {
-  readonly stitch: number;
-  readonly by?: Instruction['kind'];
-}
-
-const makes = ({ kind }: Instruction) => kind === 'ring' || kind === 'work';
-
-/** Index of the line that a chosen stitch belongs to, in either form of the pattern. */
-export const lineOf = (lines: readonly Line[], { stitch, by }: Chosen): number =>
-  lines.findLastIndex(({ instruction, stitches: { first } }) =>
-    by === undefined
-      ? makes(instruction) && first <= stitch
-      : instruction.kind === by && first === stitch,
-  );
-
-export const choose = ({ instruction, stitches: { first } }: Line): Chosen =>
-  makes(instruction) ? { stitch: first } : { stitch: first, by: instruction.kind };
+/** Index of the line that makes a stitch, in either form of the pattern. */
+export const lineOf = (lines: readonly Line[], stitch: number): number =>
+  lines.findLastIndex(({ stitches: { first } }) => first <= stitch);
 
 /** The step of a line that makes a stitch, as `wordsOf` numbers them; null where that has none. */
 export function stepOf(
@@ -29,31 +14,17 @@ export function stepOf(
   { operation }: StitchTable,
 ): number | null {
   if (instruction.kind !== 'work') return null;
-  const index = operation[stitch] - instruction.firstOperation;
-  // Stitches that only a count found are behind the last step of the line.
-  return index < instruction.operations ? placeOf(instruction.phrases, index).stepAt : null;
+  return placeOf(instruction.phrases, operation[stitch] - instruction.firstOperation).stepAt;
 }
 
-/** A step of a line, the first time that it is worked. */
-export function chooseStep(line: Line, step: number, { operation }: StitchTable): Chosen {
-  const { instruction, stitches } = line;
-  if (instruction.kind !== 'work') return choose(line);
-  return { stitch: operation.indexOf(instruction.firstOperation + step, stitches.first) };
-}
-
-/**
- * What is chosen once the pattern has changed: the stitch with the same number, or the instruction
- * of the same kind. Null if there is none.
- */
-export function chosenIn(lines: readonly Line[], chosen: Chosen): Chosen | null {
-  const { stitch, by } = chosen;
-  if (by === undefined) {
-    const { first, count } = lines[lineOf(lines, chosen)].stitches;
-    return stitch < first + count ? chosen : null;
-  }
-  if (lineOf(lines, chosen) >= 0) return chosen;
-  const line = lines.findLast(({ instruction }) => instruction.kind === by);
-  return line === undefined ? null : choose(line);
+/** The first stitch of a step of a line, the first time that it is worked. */
+export function stitchOfStep(
+  { instruction, stitches }: Line,
+  step: number,
+  { operation }: StitchTable,
+): number {
+  if (instruction.kind !== 'work') return stitches.first;
+  return operation.indexOf(instruction.firstOperation + step, stitches.first);
 }
 
 /** The stitch of another pattern of the same shape that is as far around in the same round. */

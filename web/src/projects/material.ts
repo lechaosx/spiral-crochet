@@ -6,8 +6,7 @@ import type { ProjectContent } from './project.ts';
 export interface Material {
   /** Empty if it was not noted. */
   readonly yarn: string;
-  /** Null if it was not noted. */
-  readonly hookMm: number | null;
+  readonly hookMm: number;
 }
 
 /** Sizes that were set in a project, and the yarn, hook and stitch that they hold for. */
@@ -54,11 +53,9 @@ export function knownGauge(content: ProjectContent): Record<keyof Gauge, KnownSi
   const set = content.setGauges.find((one) => isSame(one, combination))?.gauge;
   const { material, stitch } = EARLIER_HAT;
   const isEarlierHat = isSame({ ...material, stitch: stitch.name }, combination);
-  // Stitches of all kinds are about as wide, so without a hook their width stays.
   const { start } = startingProfile({
     ...content.material,
     name: '',
-    hookMm: content.material.hookMm ?? hookFor(content.design.gauge),
     stitch: content.design.generation.stitch,
     tension: '',
   });
@@ -76,12 +73,6 @@ export function knownGauge(content: ProjectContent): Record<keyof Gauge, KnownSi
   >;
 }
 
-/** The hook for which the starting gauge has stitches as wide as these. */
-const hookFor = ({ stitchWidth }: Gauge): number => {
-  const labels = { name: '', yarn: '', tension: '', stitch: EARLIER_HAT.stitch };
-  return stitchWidth / startingProfile({ ...labels, hookMm: 1 }).start.stitchWidth;
-};
-
 function withKnownGauge<T extends ProjectContent>(content: T): T {
   const { stitchWidth, rowHeight, thickness } = knownGauge(content);
   const gauge = {
@@ -93,9 +84,9 @@ function withKnownGauge<T extends ProjectContent>(content: T): T {
 }
 
 /**
- * Changes the yarn, the hook or the stitch, and takes the gauge that is known for them. To note a
- * yarn or a hook for the first time only says what the sizes were set for, so those stay. They also
- * stay for a stitch that nothing is known about.
+ * Changes the yarn, the hook or the stitch, and takes the gauge that is known for them. To note the
+ * yarn for the first time only says what the sizes were set for, so those stay. They also stay for a
+ * stitch that nothing is known about.
  */
 export function withMaterial(
   content: ProjectContent,
@@ -104,12 +95,11 @@ export function withMaterial(
   const { stitch, ...changed } = change;
   const { material, design } = content;
   const { yarn, hookMm } = material;
-  const noted: Partial<Material> = {
-    ...(yarn === '' && changed.yarn !== undefined && { yarn: changed.yarn }),
-    ...(hookMm === null && changed.hookMm !== undefined && { hookMm: changed.hookMm }),
-  };
+  const noted = yarn === '' ? changed.yarn : undefined;
   const setGauges = content.setGauges.map((one) =>
-    one.yarn === yarn && one.hookMm === hookMm ? { ...one, ...noted } : one,
+    noted !== undefined && one.yarn === yarn && one.hookMm === hookMm
+      ? { ...one, yarn: noted }
+      : one,
   );
   const next = {
     ...content,
@@ -138,28 +128,10 @@ export function withSetGauge<T extends ProjectContent>(content: T, gauge: Partia
   return withKnownGauge({ ...content, setGauges });
 }
 
-/**
- * The material of a project from before it was noted. The gauge that all starting shapes had is
- * that of the earlier hat, and any other one counts as set.
- */
-export function withUnknownMaterial(
-  content: Pick<ProjectContent, 'design' | 'startsAt'>,
-): ProjectContent {
-  const { gauge } = content.design;
-  const asOfHat = { ...content, material: EARLIER_HAT.material, setGauges: [] };
-  const known = knownGauge(asOfHat);
-  const isOfHat = SIZES.every(
-    (size) => known[size].origin === 'earlier-hat' && known[size].mm === gauge[size],
-  );
-  if (isOfHat) return asOfHat;
-  const material = { yarn: '', hookMm: null };
-  return withSetGauge({ ...content, material, setGauges: [] }, gauge);
-}
-
 const isPositive = (value: unknown): boolean => typeof value === 'number' && value > 0;
 
 const isMaterial = ({ yarn, hookMm }: Record<string, unknown>): boolean =>
-  typeof yarn === 'string' && (hookMm === null || isPositive(hookMm));
+  typeof yarn === 'string' && isPositive(hookMm);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

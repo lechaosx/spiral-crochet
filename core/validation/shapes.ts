@@ -1,6 +1,5 @@
 import type { Design, DesignNode, Gauge, Section, SideCurve } from '../src/design.ts';
 
-type Size = DesignNode['size'];
 type Handle = Extract<SideCurve, { kind: 'free' }>['out'];
 
 /** How a node is drawn: the handles on both sides and how they meet. */
@@ -16,8 +15,8 @@ interface DrawnNode extends Omit<DesignNode, 'join'> {
 
 type Placement = Design['shape']['segments'][number]['placement'];
 
-export const radius = (mm: number): Size => ({ kind: 'radius', mm });
-const around = (mm: number): Size => ({ kind: 'circumference', mm });
+/** The circumference of a row of the given radius. */
+export const radius = (mm: number): number => 2 * Math.PI * mm;
 export const rise = (mm: number): Placement => ({ kind: 'rise', mm });
 export const fabric = (mm: number): Placement => ({
   kind: 'fabricLength',
@@ -31,27 +30,35 @@ export const smooth = (angle: number, inReach = 1 / 3, outReach = inReach): Tang
   out: { angle, reach: outReach },
 });
 
-const PLAIN: Section = { aspect: 1, squareness: 0, lobeDepth: 0, twist: 0 };
+const PLAIN: Section = { aspect: 1, squareness: 0 };
 
 interface NodeOptions extends Partial<Section> {
   readonly x?: number;
   readonly fullness?: number;
 }
 
-export function node(size: Size, tangent: Tangent = corner, options: NodeOptions = {}): DrawnNode {
+export function node(
+  circumferenceMm: number,
+  tangent: Tangent = corner,
+  options: NodeOptions = {},
+): DrawnNode {
   const { x = 0, fullness = 0, ...section } = options;
-  return { size, tangent, section: { ...PLAIN, ...section }, offset: { x, y: 0 }, fullness };
+  return {
+    circumferenceMm,
+    tangent,
+    section: { ...PLAIN, ...section },
+    offset: { x, y: 0 },
+    fullness,
+  };
 }
 
 export const GAUGE: Gauge = { stitchWidth: 5.2, rowHeight: 6, thickness: 4 };
 
 /** The size of a row that the given number of stitches fits at `GAUGE`. */
-export const stitches = (count: number): Size => around(count * GAUGE.stitchWidth);
+export const stitches = (count: number): number => count * GAUGE.stitchWidth;
 
 export interface DesignOptions {
-  readonly end?: Design['shape']['end'];
   readonly gauge?: Gauge;
-  readonly ridgeAvoidance?: number;
   readonly method?: Design['generation']['method'];
 }
 
@@ -65,11 +72,10 @@ export function design(
   name: string,
   tip: DrawnNode,
   segments: readonly (readonly [Placement, DrawnNode])[],
-  { end = 'open', gauge = GAUGE, ridgeAvoidance = 0, method = 'spiral' }: DesignOptions = {},
+  { gauge = GAUGE, method = 'spiral' }: DesignOptions = {},
 ): Design {
   const nodes = [tip, ...segments.map(([, to]) => to)];
   return {
-    version: 2,
     name,
     shape: {
       tip: joined(tip),
@@ -83,11 +89,9 @@ export function design(
           to: joined(to),
         };
       }),
-      lobes: 6,
-      end,
     },
     gauge,
-    generation: { method, stitch: { name: 'any stitch', abbreviation: 'ST' }, ridgeAvoidance },
+    generation: { method, stitch: { name: 'any stitch', abbreviation: 'ST' } },
   };
 }
 
@@ -116,7 +120,8 @@ export function ellipsoid(r: number, z: number, options: DesignOptions = {}): De
   if (r === z) {
     const at = (degrees: number) => {
       const angle = (degrees * Math.PI) / 180;
-      return node(radius(Math.max(0, r * Math.sin(angle))), smooth(90 - degrees, ARC_REACH));
+      const size = degrees === 180 ? 0 : radius(r * Math.sin(angle));
+      return node(size, smooth(90 - degrees, ARC_REACH));
     };
     const height = (degrees: number) => -r * Math.cos((degrees * Math.PI) / 180);
     const steps = [45, 90, 135, 180];
@@ -124,7 +129,7 @@ export function ellipsoid(r: number, z: number, options: DesignOptions = {}): De
       `sphere of radius ${r}`,
       node(radius(0), smooth(90, ARC_REACH)),
       steps.map((degrees) => [rise(height(degrees) - height(degrees - 45)), at(degrees)] as const),
-      { end: 'closed', ...options },
+      options,
     );
   }
   const handle = (4 / 3) * Math.tan(Math.PI / 8);
@@ -137,7 +142,7 @@ export function ellipsoid(r: number, z: number, options: DesignOptions = {}): De
       [rise(z), node(radius(r), smooth(0, (handle * z) / chord))],
       [rise(z), pole(-90)],
     ],
-    { end: 'closed', ...options },
+    options,
   );
 }
 
@@ -177,16 +182,16 @@ export const crown = (count: number, options: DesignOptions = {}): Design =>
 /** A hat whose opening stays as wide for two rows, with a brim that has extra fabric at its edge. */
 export const WALLED_HAT: Design = design(
   'hat with a wall',
-  node(around(25.8), smooth(0.6, 0.4)),
+  node(25.8, smooth(0.6, 0.4)),
   [
-    [fabric(300), node(around(62), smooth(3, 0.35))],
-    [rise(34), node(around(227), smooth(62, 0.35))],
-    [rise(62), node(around(516), smooth(0, 0.5, 1 / 3))],
-    [fabric(12), node(around(516), smooth(0))],
-    [fabric(36), node(around(650), smooth(55))],
-    [fabric(24), node(around(789), smooth(76), { fullness: 0.06 })],
+    [fabric(300), node(62, smooth(3, 0.35))],
+    [rise(34), node(227, smooth(62, 0.35))],
+    [rise(62), node(516, smooth(0, 0.5, 1 / 3))],
+    [fabric(12), node(516, smooth(0))],
+    [fabric(36), node(650, smooth(55))],
+    [fabric(24), node(789, smooth(76), { fullness: 0.06 })],
   ],
-  { gauge: { stitchWidth: 5.16, rowHeight: 6.01, thickness: 3.9 }, ridgeAvoidance: 1 },
+  { gauge: { stitchWidth: 5.16, rowHeight: 6.01, thickness: 3.9 } },
 );
 
 /** A tube that swells and narrows again every `period` mm. */
@@ -237,16 +242,11 @@ export const SHAPES: readonly Design[] = [
     [rise(70), node(radius(22), smooth(0, 0.4))],
     [rise(40), node(radius(45), smooth(40))],
   ]),
-  design(
-    'capsule with tangent joins',
-    node(radius(0), smooth(90, 0.39)),
-    [
-      [rise(40), node(radius(40), smooth(0, 0.39, 1 / 3))],
-      [rise(80), node(radius(40), smooth(0, 1 / 3, 0.39))],
-      [rise(40), node(radius(0), smooth(-90, 0.39))],
-    ],
-    { end: 'closed' },
-  ),
+  design('capsule with tangent joins', node(radius(0), smooth(90, 0.39)), [
+    [rise(40), node(radius(40), smooth(0, 0.39, 1 / 3))],
+    [rise(80), node(radius(40), smooth(0, 1 / 3, 0.39))],
+    [rise(40), node(radius(0), smooth(-90, 0.39))],
+  ]),
   design('tube into a flat flange', node(stitches(30)), [
     [rise(80), node(stitches(30))],
     [rise(0), node(radius(mm(30) + 50))],

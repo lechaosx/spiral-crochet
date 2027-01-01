@@ -243,6 +243,10 @@
   color: var(--ink);
 }
 
+.bin > p {
+  padding-top: 12px;
+}
+
 .bin li {
   display: flex;
   flex-wrap: wrap;

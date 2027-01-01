@@ -95,7 +95,7 @@ describe('fabric distance', () => {
 
 describe('rows', () => {
   it('have the circumference of their size whatever their outline', () => {
-    const outline = { aspect: 2.2, squareness: 0.9, lobeDepth: 0.2, twist: 30 };
+    const outline = { aspect: 2.2, squareness: 0.9 };
     const shape = design('odd tube', node(stitches(30), corner, outline), [
       [rise(100), node(stitches(30), corner, outline)],
     ]);
@@ -104,9 +104,7 @@ describe('rows', () => {
 });
 
 describe('what nodes add', () => {
-  const change = { x: 30, aspect: 1.8, squareness: 0.5, lobeDepth: 0.3, twist: 50, fullness: 0.4 };
-  const { x, twist, ...others } = change;
-  const changed = { ...others, x, twist: (twist * Math.PI) / 180 };
+  const change = { x: 30, aspect: 1.8, squareness: 0.5, fullness: 0.4 };
   const wall = (joint: typeof corner | ReturnType<typeof smooth>) =>
     surfaceOf(
       design('wall', node(radius(40)), [
@@ -119,10 +117,10 @@ describe('what nodes add', () => {
   it('changes evenly from one corner to the next', () => {
     const { rows } = wall(corner).segments[1];
     for (const { value } of rows) {
-      for (const [key, to] of Object.entries(changed)) {
+      for (const [key, to] of Object.entries(change)) {
         const from = key === 'aspect' ? 1 : 0;
         const expected = from + ((to - from) * (value.z - 60)) / 60;
-        expect(value[key as keyof typeof changed]).toBeCloseTo(expected, 9);
+        expect(value[key as keyof typeof change]).toBeCloseTo(expected, 9);
       }
     }
   });
@@ -130,8 +128,8 @@ describe('what nodes add', () => {
   it('eases in and out at smooth nodes', () => {
     const { rows } = wall(smooth(0)).segments[1];
     for (const { slope } of [rows[0], rows[rows.length - 1]]) {
-      for (const key of Object.keys(changed)) {
-        expect(slope[key as keyof typeof changed]).toBeCloseTo(0, 9);
+      for (const key of Object.keys(change)) {
+        expect(slope[key as keyof typeof change]).toBeCloseTo(0, 9);
       }
     }
   });
@@ -177,7 +175,7 @@ describe('fabric columns', () => {
     const surface = surfaceOf(
       design('bent square', node(radius(40), corner, { squareness: 0.6 }), [
         [rise(60), node(radius(40), corner, { squareness: 0.6 })],
-        [rise(30), node(radius(50), corner, { x: 30, squareness: 0.9, twist: 30 })],
+        [rise(30), node(radius(50), corner, { x: 30, squareness: 0.9 })],
       ]),
     );
     for (const [from, to] of [
@@ -191,8 +189,8 @@ describe('fabric columns', () => {
 
   it('cross every row at a right angle', () => {
     const surface = surfaceOf(
-      design('twisting cone', node(radius(20), corner, { aspect: 1.5, squareness: 0.6 }), [
-        [rise(90), node(radius(70), corner, { aspect: 1.2, squareness: 0.9, twist: 40, x: 30 })],
+      design('leaning cone', node(radius(20), corner, { aspect: 1.5, squareness: 0.6 }), [
+        [rise(90), node(radius(70), corner, { aspect: 1.2, squareness: 0.9, x: 30 })],
       ]),
     );
     const step = 1e-3;
@@ -263,7 +261,6 @@ describe('locked fabric length', () => {
 
   it.each([
     ['a sideways shift', { x: 40 }],
-    ['lobes', { lobeDepth: 0.4 }],
     ['another outline', { aspect: 3 }],
   ])('counts what %s needs, also where nothing else changes', (_, options) => {
     const [problem, ...others] = problemsOf(wall(12, options));
@@ -322,7 +319,7 @@ describe('invalid geometry', () => {
 describe('sketch', () => {
   const oblong = design('oblong', node(stitches(20), corner, { aspect: 3, squareness: 0.7 }), [
     [rise(80), node(stitches(60), smooth(20), { aspect: 1.5, squareness: 0.9, x: 50 })],
-    [fabric(70), node(stitches(50), corner, { lobeDepth: 0.4 })],
+    [fabric(70), node(stitches(50), corner, { squareness: 0.4 })],
   ]);
 
   it('is the shape that patterns are made for', () => {
@@ -335,7 +332,7 @@ describe('sketch', () => {
         [rows[0], from],
         [rows[rows.length - 1], to],
       ] as const) {
-        const drawn = rowPoint(row, oblong.shape.lobes, 0.7);
+        const drawn = rowPoint(row, 0.7);
         const made = pointAt(surface, distance, 0.7);
         expect(Math.hypot(drawn.x - made.x, drawn.y - made.y, drawn.z - made.z)).toBeLessThan(0.05);
       }

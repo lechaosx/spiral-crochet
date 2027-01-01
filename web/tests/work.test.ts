@@ -13,14 +13,12 @@ import {
   isSameObject,
   jumpTo,
   movesIn,
-  operationsMade,
   take,
   takeBack,
   type Work,
   withNamesOf,
 } from '../src/projects/work.ts';
 import { resizeNode, setOffset, spaceNodes } from '../src/shape/edits.ts';
-import { withCount } from './counted.ts';
 
 const contentOf = (id: string): ProjectContent =>
   STARTING_SHAPES.find((shape) => shape.id === id)!.content;
@@ -37,9 +35,7 @@ const LINEN = { name: 'Linen stitch', abbreviation: 'LS' };
 const cone = scaled(contentOf('cone'), 0.3);
 
 const codes = ({ steps }: Worked) =>
-  steps.flatMap((step) =>
-    'times' in step ? Array<string>(step.times).fill(step.code) : [`${step.liveStitches}`],
-  );
+  steps.flatMap(({ code, times }) => Array<string>(times).fill(code));
 const offerFor = (content: ProjectContent, work: Work | null) =>
   patternOf({ ...content, work }).offer;
 const taken = (content: ProjectContent, work: Work | null) => {
@@ -77,7 +73,6 @@ describe('an accepted pattern', () => {
     const steps = [
       { code: 'PLAIN', times: 11 },
       { code: 'INC', times: 1 },
-      { liveStitches: 8 },
       { code: 'PLAIN', times: 170 },
     ];
     const record = { ...offer.record, ringStitches: 5, steps };
@@ -90,7 +85,7 @@ describe('an accepted pattern', () => {
     expect(read).toEqual({ ok: true, content: cone, work });
     const { offer: kept, pattern } = workOut({ ...read.content, work: work });
     expect(kept).toEqual({ record, kept: null, made: 9, isOther: false });
-    expect(pattern?.stitches).toBe(5 + 11 + 2 + 2 + 170);
+    expect(pattern?.stitches).toBe(5 + 11 + 2 + 170);
   });
 
   it.each([
@@ -128,7 +123,10 @@ describe('a change ahead', () => {
     for (const other of [
       wider(cone, 400),
       { ...cone, design: { ...design, gauge: { ...gauge, stitchWidth: gauge.stitchWidth + 1 } } },
-      { ...cone, design: { ...design, generation: { ...generation, ridgeAvoidance: 0.123 } } },
+      {
+        ...cone,
+        design: { ...design, generation: { ...generation, method: 'even-rounds' as const } },
+      },
       { ...cone, startsAt: cone.startsAt === 'top' ? ('bottom' as const) : ('top' as const) },
     ]) {
       expect(isSameObject(cone, other)).toBe(false);
@@ -137,10 +135,9 @@ describe('a change ahead', () => {
 
   it('is none once every stitch is made', () => {
     const { record } = followed(begun);
-    for (const made of [movesIn(record) - 1, movesIn(record)]) {
-      const offer = offerFor(wider(cone, 400), goOn(begun, made));
-      expect(offer).toEqual({ record, kept: null, made, isOther: false });
-    }
+    const made = movesIn(record);
+    const offer = offerFor(wider(cone, 400), goOn(begun, made));
+    expect(offer).toEqual({ record, kept: null, made, isOther: false });
   });
 
   it('is another plan for the rest', () => {
@@ -155,7 +152,7 @@ describe('a change ahead', () => {
 
   it('that is undone leads back to the very plan before', () => {
     const strange = { ...followed(begun).record };
-    // As if an earlier version of the app had made it.
+    // As no version of the app would make it now.
     const steps = [
       { code: 'PLAIN', times: 70 },
       { code: 'INC', times: 3 },
@@ -221,27 +218,6 @@ describe('a change ahead', () => {
   });
 });
 
-describe('a count of the live stitches that an earlier version took', () => {
-  const begun = goOn(taken(cone, null), 80);
-  const counted = withCount(cone, begun, 20);
-
-  it('is followed as it was planned, and can be taken back', () => {
-    expect(codes(followed(counted).record)[79]).toBe('20');
-    const read = reopened({ ...cone, work: counted });
-    expect(read).toEqual({ ok: true, content: cone, work: counted });
-    expect(offerFor(cone, counted)).toMatchObject({ isOther: false, made: 81 });
-    expect(takeBack(counted, 5)).toEqual(begun);
-  });
-
-  it('stays when the rest is planned again', () => {
-    const further = goOn(counted, 100);
-    const again = taken(wider(cone, 330), further);
-    expect(codes(followed(again).record).slice(0, 99)).toEqual(
-      codes(followed(counted).record).slice(0, 99),
-    );
-  });
-});
-
 it('takes back a place that was set by hand, and then step by step', () => {
   const begun = goOn(taken(cone, null), 80);
   const away = jumpTo(begun, 20);
@@ -267,16 +243,9 @@ it('never changes a stitch that is worked, whatever is done in whatever order', 
     { weight: 1, arbitrary: fc.constant({ kind: 'rounds' } as const) },
     { weight: 1, arbitrary: fc.constant({ kind: 'undo' } as const) },
     { weight: 2, arbitrary: fc.constant({ kind: 'take' } as const) },
-    {
-      weight: 1,
-      arbitrary: fc.record({
-        kind: fc.constant('count' as const),
-        off: fc.integer({ min: -3, max: 4 }),
-      }),
-    },
     { weight: 1, arbitrary: fc.constant({ kind: 'reopen' } as const) },
   );
-  const worked = (work: Work) => codes(followed(work).record).slice(0, operationsMade(work));
+  const worked = (work: Work) => codes(followed(work).record).slice(0, Math.max(0, work.made - 1));
   await fc.assert(
     fc.property(fc.array(action, { minLength: 5, maxLength: 30 }), (actions) => {
       const drawn = [cone];
@@ -285,7 +254,7 @@ it('never changes a stitch that is worked, whatever is done in whatever order', 
         const content = drawn[drawn.length - 1];
         const before = work;
         const { record } = followed(work);
-        const steps = stepsOf(record, { piece: 7, hasRounds: false, starts: [], end: 'open' });
+        const steps = stepsOf(record, { piece: 7, hasRounds: false, starts: [] });
         const { index, within } = placeAfter(steps, work.made);
         if (one.kind === 'done' && index < steps.length) {
           work = goOn(work, steps[index].first + steps[index].moves);
@@ -312,22 +281,12 @@ it('never changes a stitch that is worked, whatever is done in whatever order', 
           if (offerFor(content, work) === null) continue;
           work = taken(content, work);
           expect(worked(work)).toEqual(worked(before));
-        } else if (one.kind === 'count' && operationsMade(work) > 0) {
-          const { around } = placeAfter(steps, work.made);
-          const count = Math.max(3, around + one.off);
-          if (count === around || /^\d/.test(worked(work).at(-1) ?? '')) continue;
-          work = withCount(content, work, count);
-          expect(worked(work)).toEqual([...worked(before), `${count}`]);
         }
-        if (one.kind !== 'take' && one.kind !== 'count' && one.kind !== 'back') {
-          expect(work.plans).toBe(before.plans);
-        }
+        if (one.kind !== 'take') expect(work.plans).toBe(before.plans);
         // Each plan has the stitches that were made by the one before.
         work.plans.slice(1).forEach((plan, i) => {
-          const isCount = /^\d/.test(codes(plan.record)[plan.kept! - 1] ?? '');
-          const shared = plan.kept! - +isCount;
           const [own, earlier] = [codes(plan.record), codes(work.plans[i].record)];
-          expect(own.slice(0, shared)).toEqual(earlier.slice(0, shared));
+          expect(own.slice(0, plan.kept!)).toEqual(earlier.slice(0, plan.kept!));
         });
       }
     }),

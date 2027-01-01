@@ -13,6 +13,7 @@ import {
   openSetting,
   openSettings,
   openShare,
+  openStart,
   patternLines,
   pointAt,
   settled,
@@ -396,10 +397,10 @@ test('a part is renamed, split and removed', async ({ page }) => {
   await expect(partRow(page, 'Long and very')).toBeVisible();
   await openRest(page);
   await page.getByRole('button', { name: 'Split in two' }).click();
-  await expect(page.locator('.parts li')).toHaveCount(6);
+  await expect(page.locator('.parts li')).toHaveCount(5);
   await openRest(page);
   await page.getByRole('button', { name: 'Remove' }).click();
-  await expect(page.locator('.parts li')).toHaveCount(5);
+  await expect(page.locator('.parts li')).toHaveCount(4);
   await partRow(page, 'Long and very').click();
   await type(page, 'Name of the part', '');
   await expect(partRow(page, 'Part 3')).toBeVisible();
@@ -470,7 +471,7 @@ test('a short name of its own keeps the sizes that are set, and the plan', async
   await expect(field(page, 'Height of 10 rows')).toHaveValue('5.5');
   await expect(page.locator('.plan-notice')).toHaveCount(0);
   await goTo(page, 'Crochet');
-  await expect(page.locator('.step')).toContainText('PS');
+  await expect(page.locator('.then')).toContainText('PS');
 });
 
 test('a side keeps its line, and only joins that it can make are offered', async ({ page }) => {
@@ -495,17 +496,46 @@ test('a side keeps its line, and only joins that it can make are offered', async
   await expect(page.getByTestId('point-2')).toHaveAccessibleName(/does not hold now/);
 });
 
-test('a tube starts with a chain', async ({ page }) => {
+test('the first part leads to the size that it begins with, and back', async ({ page }) => {
   await startWith(page, 'Cone');
-  await partRow(page, 'Start').click();
+  await openStart(page, 'Side');
   await type(page, 'Across', '10');
-  await expect(partRow(page, 'Start')).toContainText('Chain');
-  const lines = await patternLines(page);
-  expect(lines).toContain('Chain 60 and join them into a ring');
-  expect(lines).toContain('60 HDC, one in each chain');
+  await page.locator('.part-panel').getByRole('button', { name: 'Side' }).click();
+  const start = page.locator('.part-panel').getByRole('button', { name: /^Start/ });
+  await expect(start).toHaveText('Start31.4 cm around');
+  await expect(partRow(page, 'Side')).toHaveAttribute('aria-pressed', 'true');
+  expect(await patternLines(page)).toContain('Begin with 60 stitches');
   await goTo(page, 'Crochet');
   await chooseStitch(page, 1);
-  await expect(details(page).locator('.facts')).toContainText('Worked intochain 1');
+  // They are worked into nothing that the pattern knows of.
+  await expect(details(page).locator('.facts')).not.toContainText('Worked into');
+});
+
+test('the keys go along to the start of the first part, and back', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await partRow(page, 'Bottom').focus();
+  await page.keyboard.press('Enter');
+  const panel = page.locator('.part-panel');
+  const start = panel.getByRole('button', { name: /^Start/ });
+  const back = panel.getByRole('button', { name: 'Bottom' });
+  const leave = {
+    Escape: () => page.keyboard.press('Escape'),
+    'the way back': async () => {
+      await back.focus();
+      await page.keyboard.press('Enter');
+    },
+  };
+  for (const [way, go] of Object.entries(leave)) {
+    await start.focus();
+    await page.keyboard.press('Enter');
+    await expect(panel.getByRole('heading', { name: 'Start' }), way).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(back, way).toBeFocused();
+    await go();
+    await expect(start, way).toBeFocused();
+  }
+  await page.keyboard.press('Escape');
+  await expect(partRow(page, 'Bottom')).toBeFocused();
 });
 
 test('undo and redo take back whole drags', async ({ page }) => {

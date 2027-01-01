@@ -1,9 +1,8 @@
-import type { Join, SideCurve, Worked } from '@spiral-crochet/core';
+import { isClosed, type Join, type SideCurve, type Worked } from '@spiral-crochet/core';
 import { describe, expect, it } from 'vitest';
 import { stitchesOfParts } from '../src/object/parts.ts';
 import { workOut } from '../src/pattern/summary.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
-import { movesToStart } from '../src/projects/work.ts';
 import {
   addNode,
   addPart,
@@ -68,7 +67,7 @@ function changeOf(before: Shape, after: Shape, begun: number) {
     for (const at of [0, 0.5, 1]) {
       const [one, other] = [rows, others].map((all) => all[Math.round(at * (all.length - 1))]);
       mm = Math.max(mm, Math.abs(one.x - other.x), Math.abs(one.y - other.y));
-      for (const key of ['aspect', 'squareness', 'lobeDepth', 'twist', 'fullness'] as const) {
+      for (const key of ['aspect', 'squareness', 'fullness'] as const) {
         spread = Math.max(spread, Math.abs(one[key] - other[key]));
       }
     }
@@ -172,8 +171,7 @@ describe('parts that are begun', () => {
       const kept = first.pattern!.object.stitches.operation[at];
       const work = {
         plans: [{ content, record, kept: null }],
-        made: movesToStart(record) + kept,
-        counted: null,
+        made: 1 + kept,
       };
       for (let run = 0; run < 3; run++) {
         let shape = accepted;
@@ -186,11 +184,9 @@ describe('parts that are begun', () => {
         if (workOut(asked).pattern === null) continue;
         const { pattern, offer } = workOut({ ...asked, work });
         const codes = ({ steps }: Worked) =>
-          steps.flatMap((step) =>
-            'times' in step ? Array<string>(step.times).fill(step.code) : [],
-          );
+          steps.flatMap(({ code, times }) => Array<string>(times).fill(code));
         expect(codes(offer!.record).slice(0, kept)).toEqual(codes(record).slice(0, kept));
-        if (shape.end === 'closed') continue;
+        if (isClosed(shape)) continue;
         const last = shape.segments.length;
         const drawn = sizeOf(shape, last) * (1 + shape.segments[last - 1].to.fullness);
         const stitches = drawn / content.design.gauge.stitchWidth;

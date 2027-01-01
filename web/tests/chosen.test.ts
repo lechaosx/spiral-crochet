@@ -1,19 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { middleOf } from '../src/object/model.ts';
-import {
-  choose,
-  chooseStep,
-  chosenIn,
-  lineOf,
-  samePlace,
-  stepOf,
-  walk,
-} from '../src/pattern/chosen.ts';
+import { lineOf, samePlace, stepOf, stitchOfStep, walk } from '../src/pattern/chosen.ts';
 import { type Section, workOut } from '../src/pattern/summary.ts';
 import type { ProjectContent } from '../src/projects/project.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
-import { resizeNode, sizeOf } from '../src/shape/edits.ts';
-import { withCount } from './counted.ts';
 
 function patternOf(content: ProjectContent) {
   const { pattern } = workOut(content);
@@ -22,52 +12,6 @@ function patternOf(content: ProjectContent) {
 }
 
 const linesOf = (sections: readonly Section[]) => sections.flatMap(({ lines }) => lines);
-
-describe.each(['vase', 'ball', 'cone'])('a choice in the pattern of the %s', (id) => {
-  const { content } = STARTING_SHAPES.find((shape) => shape.id === id)!;
-  const { design } = content;
-  const small = patternOf(content);
-  const { shape } = design;
-  const widened = (factor: number) =>
-    patternOf({
-      ...content,
-      design: { ...design, shape: resizeNode(shape, 1, factor * sizeOf(shape, 1)) },
-    });
-  const others = {
-    larger: widened(1.5),
-    smaller: widened(0.7),
-    'started from the other side': patternOf({
-      ...content,
-      startsAt: content.startsAt === 'top' ? 'bottom' : 'top',
-    }),
-  };
-
-  it.each(Object.entries(others))('has a line of its kind in one that is %s', (_, other) => {
-    for (const line of linesOf(small.sections)) {
-      const chosen = choose(line);
-      const moved = chosenIn(linesOf(other.sections), chosen);
-      if (moved === null) {
-        expect(chosen.by).toBeUndefined();
-        expect(chosen.stitch).toBeGreaterThanOrEqual(other.stitches);
-        continue;
-      }
-      for (const lines of [other.sections, other.byRound].map(linesOf)) {
-        const { instruction, stitches } = lines[lineOf(lines, moved)];
-        if (chosen.by !== undefined) expect(instruction.kind).toBe(chosen.by);
-        expect(moved.stitch).toBeGreaterThanOrEqual(stitches.first);
-        expect(moved.stitch).toBeLessThan(stitches.first + stitches.count);
-      }
-    }
-  });
-});
-
-it('drops the choice of an instruction that the pattern no longer has', () => {
-  const { content } = STARTING_SHAPES.find(({ id }) => id === 'ball')!;
-  const last = choose(linesOf(patternOf(content).sections).at(-1)!);
-  const { design } = content;
-  const open = { ...design, shape: { ...design.shape, end: 'open' as const } };
-  expect(chosenIn(linesOf(patternOf({ ...content, design: open }).sections), last)).toBeNull();
-});
 
 describe.each(['vase', 'ball'])('from a stitch of the %s', (id) => {
   const { content } = STARTING_SHAPES.find((shape) => shape.id === id)!;
@@ -93,12 +37,12 @@ describe.each(['vase', 'ball'])('from a stitch of the %s', (id) => {
     const { sections, byRound } = patternOf(content);
     for (const lines of [sections, byRound].map(linesOf)) {
       for (let i = 0; i < table.count; i++) {
-        const line = lines[lineOf(lines, { stitch: i })];
+        const line = lines[lineOf(lines, i)];
         const step = stepOf(line, i, table);
-        // The ring is one step.
-        if (step === null) expect(line.instruction.kind).toBe('ring');
+        // The first stitches are one step.
+        if (step === null) expect(line.instruction.kind).toBe('begin');
         else {
-          const { stitch } = chooseStep(line, step, table);
+          const stitch = stitchOfStep(line, step, table);
           expect(stitch).toBeLessThanOrEqual(i);
           expect(stepOf(line, stitch, table)).toBe(step);
           expect(stitch === line.stitches.first || stepOf(line, stitch - 1, table) !== step).toBe(
@@ -108,20 +52,6 @@ describe.each(['vase', 'ball'])('from a stitch of the %s', (id) => {
       }
     }
   });
-});
-
-it('stitches that were only found by counting belong to no step', () => {
-  const { content } = STARTING_SHAPES.find((shape) => shape.id === 'ball')!;
-  const { record } = workOut(content).offer!;
-  const begun = { plans: [{ content, record, kept: null }], made: 30, jump: null };
-  const { pattern } = workOut({ ...content, work: withCount(content, begun, 30) });
-  const lines = linesOf(pattern!.sections);
-  const { stitches } = pattern!.object;
-  const steps = Array.from({ length: stitches.count }, (_, stitch) =>
-    stepOf(lines[lineOf(lines, { stitch })], stitch, stitches),
-  );
-  expect(steps.slice(stitches.count - 60)).not.toContain(null);
-  expect(steps.slice(20).filter((step) => step === null).length).toBeGreaterThan(0);
 });
 
 describe('a stitch chosen in one way', () => {

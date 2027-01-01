@@ -9,6 +9,7 @@ import {
   openSetting,
   openSettings,
   openShare,
+  openStart,
   settled,
   splitByRound,
   startCrocheting,
@@ -73,7 +74,7 @@ test('nothing scrolls sideways, whatever is opened', async ({ page }) => {
     for (const isDrawing of [false, true]) {
       if (isDrawing) await draw(page);
       for (const name of ['Start', 'Neck']) {
-        await choosePart(page, name);
+        await (name === 'Start' ? openStart(page, 'Bottom') : choosePart(page, name));
         for (const title of ['Extra fabric', 'Outline', 'Sideways shift'] as const) {
           await openRest(page, title);
         }

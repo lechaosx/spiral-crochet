@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
 import {
   choosePart,
@@ -10,11 +9,9 @@ import {
   madeBy,
   nameField,
   objectShown,
-  openFile,
   openSetting,
   openSettings,
   openShare,
-  patternLines,
   placeBy,
   seen,
   settled,
@@ -290,7 +287,7 @@ test('the number at the end of a round says what it counts, from the first one o
   await expect(lines.nth(1)).toHaveText('61\u00a0HDC,\u00a0INC');
   await expect(word).toHaveCount(0);
   await splitByRound(page);
-  await expect(lines.first()).toHaveText('Round 1: 1Magic ring: 5\u00a0HDC5 around');
+  await expect(lines.first()).toHaveText('Round 1: 1Begin with 5 stitches5 around');
   await expect(word.first()).toBeInViewport({ ratio: 1 });
   await lines.nth(12).evaluate((line) => line.scrollIntoView({ block: 'end' }));
   await expect(word.first()).toBeInViewport({ ratio: 1 });
@@ -401,37 +398,6 @@ test('the view stays when increases are placed the other way', async ({ page }) 
   await placeBy(page, 'Stitch by stitch');
   await page.mouse.move(0, 0);
   expect(await look(page)).toBe(turned);
-});
-
-test('an object whose increases keep another distance stays as it is until that is changed', async ({
-  page,
-}) => {
-  await startWith(page, 'Vase');
-  const usual = await patternLines(page);
-  await openSetting(page, 'Increases');
-  const asUsual = page.getByRole('button', { name: 'Place them as usual' });
-  await expect(asUsual).toHaveCount(0);
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    openShare(page).then((share) => share.getByRole('button', { name: 'Save a copy' }).click()),
-  ]);
-  const file = JSON.parse(await readFile(await download.path(), 'utf8'));
-  file.design.generation.ridgeAvoidance = 0;
-  await openFile(page, file);
-  await settled(page);
-  const own = await patternLines(page);
-  expect(own).not.toBe(usual);
-  await openSetting(page, 'Increases');
-  await expect(page.getByText('more of them than usual lie right above')).toBeVisible();
-  await asUsual.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('radio', { name: 'Stitch by stitch' })).toBeFocused();
-  await settled(page);
-  await expect(asUsual).toHaveCount(0);
-  expect(await patternLines(page)).toBe(usual);
-  await page.getByRole('button', { name: 'Undo' }).click();
-  await settled(page);
-  expect(await patternLines(page)).toBe(own);
 });
 
 test('the object turns and goes back to the front', async ({ page }) => {
@@ -545,22 +511,22 @@ test('zooming with the keys keeps the chosen stitch where it is', async ({ page 
   await lookAt(page, 'Vase');
   await chooseStitch(page, 1500);
   await look(page);
-  const ring = async () => {
+  const mark = async () => {
     const box = await picture(page).locator('.stitch-flag').boundingBox();
     if (box === null) throw new Error('No stitch is marked');
     return box;
   };
-  const before = await ring();
+  const before = await mark();
   for (let i = 0; i < 8; i++) {
     await picture(page).press('+');
   }
   await look(page);
-  const after = await ring();
+  const after = await mark();
   expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(3);
 });
 
 for (const [name, which] of [
-  ['magic ring', /^Magic ring/],
+  ['beginning', /^Begin with/],
   ['line inside a run', /^\d\d+\sHDC/],
 ] as const) {
   test(`a chosen ${name} stays chosen while the shape changes`, async ({ page }) => {

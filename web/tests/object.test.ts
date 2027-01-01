@@ -41,10 +41,10 @@ const runsOf = (phrases: readonly Phrase[]): Run[] =>
     'code' in phrase ? [phrase] : Array(phrase.times).fill(runsOf(phrase.body)).flat(),
   );
 
-const twisted = (design: Design): Design => ({
+const squared = (design: Design): Design => ({
   ...design,
   shape: nodesOf(design.shape).reduce(
-    (shape, _, i) => setSection(shape, i, { squareness: 0.8, twist: 40 * i }),
+    (shape, _, i) => setSection(shape, i, { squareness: 0.8, aspect: 1 + 0.2 * i }),
     design.shape,
   ),
 });
@@ -57,7 +57,7 @@ const tube = ((design: Design): Design => ({
 
 describe.each([
   ...STARTING_SHAPES.map(({ id, content }) => [id, content.design] as const),
-  ['twisted square vase', twisted(contentOf('vase').design)] as const,
+  ['square vase', squared(contentOf('vase').design)] as const,
   ['tube', tube] as const,
 ])('the %s that is shown', (_, design) => {
   const { object, sections, byRound, stitches } = patternOf(design, 'top');
@@ -81,8 +81,10 @@ describe.each([
     // Works the lines one after another, knowing nothing else.
     let [used, made] = [0, 0];
     for (const { instruction } of sections.flatMap(({ lines }) => lines)) {
-      if (instruction.kind === 'ring') made += instruction.count;
-      if (instruction.kind !== 'work') continue;
+      if (instruction.kind === 'begin') {
+        made += instruction.count;
+        continue;
+      }
       for (const { code, count } of runsOf(instruction.phrases)) {
         const { consumes, produces } = OPERATIONS.find((one) => one.code === code)!;
         for (let n = 0; n < count; n++) {
@@ -121,8 +123,7 @@ describe.each([
   it('has every stitch in one line of the pattern and in one round', () => {
     for (const shown of [sections, byRound]) {
       let next = 0;
-      for (const { instruction, stitches: own } of shown.flatMap(({ lines }) => lines)) {
-        if (instruction.kind !== 'ring' && instruction.kind !== 'work') continue;
+      for (const { stitches: own } of shown.flatMap(({ lines }) => lines)) {
         expect(own.first).toBe(next);
         next += own.count;
       }
@@ -163,20 +164,19 @@ describe('a shape drawn with its start %s', () => {
 });
 
 it('stands the first round of a tube on the edge that is drawn', () => {
-  const { object, start, around } = patternOf(tube, 'top');
-  expect(start).toBe('chain');
+  const { object, around } = patternOf(tube, 'top');
   const [edge] = object.drawn.points;
   const drawn = Array.from({ length: edge.length / 3 }, (_, i): Place => {
     const [x, y, z] = edge.subarray(3 * i);
     return [x, y, z];
   });
-  const chain = Array.from({ length: around[0]! }, (_, i) =>
+  const foot = Array.from({ length: around[0]! }, (_, i) =>
     placeOf(object.places, object.stitches.count + i),
   );
   let length = 0;
-  chain.forEach((place, i) => {
+  foot.forEach((place, i) => {
     expect(Math.min(...drawn.map((one) => apart(one, place)))).toBeLessThan(3);
-    length += apart(place, chain[(i + 1) % chain.length]);
+    length += apart(place, foot[(i + 1) % foot.length]);
     expect(apart(place, placeOf(object.places, i))).toBeLessThan(2 * tube.gauge.rowHeight);
   });
   expect(length).toBeCloseTo(400, -1);

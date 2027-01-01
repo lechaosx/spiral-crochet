@@ -4,11 +4,11 @@
 
 ## Problem
 
-Given an intended surface, a stitch width *w* and a row height *h*, find a sequence of operations, worked without a break from a ring, whose fabric has the size of the surface everywhere. An operation works into the next one or two stitches of the live edge and adds one or two: a plain stitch 1→1, INC 1→2, DEC 2→1. Which stitch that is does not matter. It has a name and an abbreviation for the instructions, and its size is all that is calculated with.
+Given an intended surface, a stitch width *w* and a row height *h*, find a sequence of operations, worked without a break from a first round of stitches, whose fabric has the size of the surface everywhere. An operation works into the next one or two stitches of the live edge and adds one or two: a plain stitch 1→1, INC 1→2, DEC 2→1. Which stitch that is does not matter. It has a name and an abbreviation for the instructions, and its size is all that is calculated with.
 
 ## Surface
 
-The shape is a tube around an axis. Its **meridian** gives the size of each row, as its circumference over 2π, and its height. Nodes divide it into sides and add an outline (aspect, squareness, lobes, twist), a sideways shift, and **fullness**, the fraction of extra stitches in a row. Outlines are scaled to the row's circumference, so the size of a row means the same for every outline.
+The shape is a tube around an axis. Its **meridian** gives the size of each row, as its circumference over 2π, and its height. Nodes divide it into sides and add an outline (aspect, squareness), a sideways shift, and **fullness**, the fraction of extra stitches in a row. Outlines are scaled to the row's circumference, so the size of a row means the same for every outline.
 
 **Sides and joins.** A design says what each side is, and how two of them meet: at a corner, smoothly (in one direction) or extra smoothly (also with one curvature). The curves are worked out from that, so an arc is still an arc after its nodes have moved. What a side leaves open gives way to a smooth join:
 
@@ -42,22 +42,22 @@ An oval straightens within the last few degrees before its nodes are level or of
 
 ## The start
 
-An opening of up to one row in radius starts with a **magic ring**, and a wider one with a **chain** joined into a ring, with one stitch in each chain. The limit is how far the stitches of a magic ring reach when it is pulled closed and they lie flat: they cover a smaller opening, and would close a wider one. The shape decides alone.
+A pattern begins with the stitches of its first round. How they are begun is up to the crocheter; the shape decides how many there are. An opening of up to one row in radius is a **closed tip**, and a wider one stays an **opening**. The limit is how far stitches reach that lie flat around a point: they cover a smaller opening, and would close a wider one.
 
-- A magic ring has as many stitches as fit on the row at *h*, the top of the first round.
-- A chain has as many as fit halfway up, at *h*/2. One stitch goes into each chain, so the first round cannot shape, and this is as far off its lower edge as off its upper one. On an upright tube both are the same. On a flat ring each is π *h* / *w* stitches off, which the second round makes up for.
+- A closed tip has as many stitches as fit on the row at *h*, the top of the first round.
+- An opening has as many as fit halfway up, at *h*/2. The first round has nothing below it to shape on, and this is as far off its lower edge as off its upper one. On an upright tube both are the same. On a flat ring each is π *h* / *w* stitches off, which the second round makes up for.
 
-The chain is taken to have no height of its own and to lie along the edge that is drawn. How tightly it is worked is not modelled: if it is tighter than the fabric, the opening comes out narrower than drawn.
+What the first round of an opening is worked on is taken to have no height of its own and to lie along the edge that is drawn. If it is tighter than the fabric, the opening comes out narrower than drawn.
 
 ## Where a stitch sits
 
 A stitch stands one row above the stitches it is worked into. Its place follows from the operations alone:
 
-- Follow the fabric column through the start of the ring upwards, as a stitch marker that is moved up does. The live edge passes it once per turn, at a boundary that the operations determine.
+- Follow the fabric column through the first stitch upwards, as a stitch marker that is moved up does. The live edge passes it once per turn, at a boundary that the operations determine.
 - The stitches between two passes are one **lap**. They share it evenly, because neighbouring stitches pull each other even.
-- Every stitch is worked at full height, so the ring would stand level with a step of one row at its start. The fabric evens that step out over the turn: at turn *t* the working edge is at *S* = *h* (*t* + ½), which puts the ring at *h* on average and each lap one row above the last.
+- Every stitch is worked at full height, so the first round would stand level with a step of one row at its start. The fabric evens that step out over the turn: at turn *t* the working edge is at *S* = *h* (*t* + ½), which puts the first round at *h* on average and each lap one row above the last.
 
-At the end the edge stays level for one turn at the end of the shape. Its stitches shrink from full height to nothing in the model, while the pattern has them worked like all others. A closed shape ends one row before its tip, and the remaining stitches are drawn together.
+At the end the edge stays level for one turn at the end of the shape. Its stitches shrink from full height to nothing in the model, while the pattern has them worked like all others. A shape that closes, with a last size of 0, ends one row before its tip. The pattern says how many stitches are left there, and closing them is up to the crocheter.
 
 Rows cannot drift, however long the piece is: they are counted in the fabric and not along an assumed path. The marker is an origin for positions and no more. Stitch counts are compared at every stitch, and nothing has to add up at the marker.
 
@@ -89,9 +89,9 @@ Operations are planned over the whole live edge, by dynamic programming over the
 
 - the squared difference between *P* and its aim,
 - a cost for each increase or decrease that the shape does not ask for. Increasing where the rows of the shape grow is free, as is decreasing where they shrink. The opposite costs a mean square of ¼ over the live edge, and either costs half of that where the size of the rows does not change. Between an increase and a decrease that cancel there is one stitch more than in the rest of the row, which pushes stitches up to half a stitch off an even row, so a pair has to put more than that right. Without this cost, a tube that fits half a stitch more than a whole count would keep switching between its two neighbours, which fit equally well,
-- a cost for shaping close to shaping of the last three turns, if ridge avoidance is on.
+- a cost for shaping close to shaping of the last three turns, which [keeps ridges apart](#avoiding-ridges).
 
-On a surface of revolution the live count to aim for only rises where rows grow and only falls where they shrink, so without ridge avoidance only the first term is left, and it is smallest at the nearest whole number. The rest of this section says when that is possible.
+On a surface of revolution the live count to aim for only rises where rows grow and only falls where they shrink, so without the last of these only the first term is left, and it is smallest at the nearest whole number. The rest of this section says when that is possible.
 
 **When is ½ possible?** Let *R(c)* be the integer nearest to *G(c)*, ties aside, and *d(c)* = *R(c+1)* − *R(c)* ≥ 0. A sequence with |*e*| ≤ ½ after every operation exists exactly when
 
@@ -106,13 +106,13 @@ On a surface of revolution the live count to aim for only rises where rows grow 
 - If all *g* are in [½, 1], two steps add at least 1, so there are never two 0s in a row and each can take the 1 after it. ½ is always possible as long as the piece does not end on a 0.
 - If *g* moves freely within [½, 2], a 0 can meet a 2 where shrinking turns into growing, and ½ can be impossible.
 
-The planner keeps ½ wherever the edge grows, as long as the shape is a surface of revolution and ridges are not avoided. Where the edge shrinks it can go a few hundredths beyond, because it also weighs the misfit between two stitches worked together.
+The planner keeps ½ wherever the edge grows, as long as the shape is a surface of revolution and keeping ridges apart does not cost more. Where the edge shrinks it can go a few hundredths beyond, because it also weighs the misfit between two stitches worked together.
 
 **What this means for shapes.** On a surface of revolution without fullness a row can gain or lose at most 2π*h*/*w* stitches per turn, as in a flat disc. Growth therefore stays within 2 wherever a lap has at least that many stitches, and shrinking within ½ wherever it has twice as many. A disc started from its centre is at that limit: its second turn is all increases. Only very narrow parts, or abrupt changes of fullness, ask for more than the operations can do.
 
 ## Avoiding ridges
 
-Shaping that lands above shaping of the previous turns forms visible lines. **Ridge avoidance** is the cost, in squared stitches of misfit, of shaping right above shaping of the turn before. Two and three turns before count for a half and a third of it, or the lines would only move there. An operation moves aside as long as the misfit this adds is cheaper, so shaping stays at corners, where moving it is expensive.
+Shaping that lands above shaping of the previous turns forms visible lines. Shaping right above shaping of the turn before therefore costs as much as one squared stitch of misfit. Two and three turns before count for a half and a third of that, or the lines would only move there. An operation moves aside as long as the misfit this adds is cheaper, so shaping stays at corners, where moving it is expensive.
 
 ## Even rounds
 
@@ -128,9 +128,9 @@ Lean plays no part. Shaping that is spread evenly pushes no row sideways, so a s
 
 ## Going on from a partly worked piece
 
-A piece can be planned again from its live edge, for the gauge that it turned out to have and from the number of stitches that were counted.
+A piece can be planned again from its live edge, for the gauge that it turned out to have.
 
-**When it is worth it.** A learned gauge is never exactly that of the design, and a new pattern follows the errors of the measurements too. The plan is therefore kept unless the learned gauge puts the largest round ahead or the whole length off by more than two standard deviations, and by more than a stitch or a row. A wrong number of live stitches always takes a new plan. The rule takes the stitches to be of one size in the whole piece. Where all measured edges widen fast, it is safer to measure again where the piece widens less, because stitches that are narrower only there look like a wrong gauge.
+**When it is worth it.** A learned gauge is never exactly that of the design, and a new pattern follows the errors of the measurements too. The plan is therefore kept unless the learned gauge puts the largest round ahead or the whole length off by more than two standard deviations, and by more than a stitch or a row. The rule takes the stitches to be of one size in the whole piece. Where all measured edges widen fast, it is safer to measure again where the piece widens less, because stitches that are narrower only there look like a wrong gauge.
 
 **What stays fixed.** The worked stitches, and the place on the shape that the edge had reached when they were worked: after the row that finishes the crown, the brim comes next, however high the rows have turned out. Measuring the finished part again and looking up its length on the shape would instead skip parts that are not made yet, or make parts twice. What lies ahead keeps its dimensions in millimetres, so a new gauge changes the number of stitches and rows still to come.
 
@@ -139,8 +139,6 @@ A piece can be planned again from its live edge, for the gauge that it turned ou
 **Stitch count.** A difference between the live stitches and those that fit is worked out evenly over the smallest number of turns that adds a slope of no more than one in five. If the shape grows or shrinks to the live count by itself within ten turns, the difference is left to that. A piece that ends sooner does not shorten this. Sizes that come up in the meantime are off by what is left of it, and each node that the edge passes more than one and a half stitches off is reported, with the difference in millimetres.
 
 What is left of either at the end is reported.
-
-**A corrected count** becomes an entry between the operations. Which stitch was missed or added is not known, so missing ones are taken off the front of the live edge and extra ones are added at its end. This puts the marker off by that many stitches at most.
 
 The rest is planned in the way that the design says. In even rounds the round under way is finished first: the part of it that is left brings the edge to the whole number that fits at its end, with the shaping spread evenly over that part. Whole rounds follow. A difference in the stitch count is worked out in both ways alike.
 
@@ -160,24 +158,24 @@ The piece keeps the start that it has, also where the new gauge would choose the
 - **Rows lie in parallel planes.** A bend is a sideways shift, and uneven row spacing is reported beyond 15 %, which is an assumption and not a measurement. A tube cannot turn past the horizontal.
 - **Approximated, not physical.** The approximated positions come from the operations: the size of a row from its live count, its centre from the lean. Rows worked before the gauge was corrected are shown at their place on the shape, not at the height they turned out to have. They do not show outlines that shaping has rounded off, and stretch, drape and stuffing are not modelled.
 - **Fullness** makes an edge wave only where the fabric then grows faster than a flat disc or the surface itself. With less, the fabric can lie smoothly and will flare more than drawn.
-- **Starts.** Between a magic ring and a chain the number of stitches of a flat start jumps, because the magic ring still counts at the top of its round. From the second round on they agree.
+- **Starts.** Between a closed tip and an opening the number of stitches of a flat start jumps, because the tip still counts at the top of its round. From the second round on they agree.
 - **Shift against growth.** A smooth join shares one rate of shift outward. Where a flat brim shifts one way by nearly as much as it grows and then as far back, no such rate keeps all rows apart, and it is drawn folded by a few millimetres. A corner there does not fold. Changes of the outline on a flat brim can fold it as well, at corners and at smooth nodes alike.
 - **Narrow tips.** Fabric is never narrower than three live stitches. Where the shape is, it is worked as if three fitted, and reported.
 - **Misplaced shaping.** A tube of a few stitches cannot spare any to shift sideways. Lean above five stitches, or a centre off by more than two stitch widths by the generator's own estimate, is reported. On tubes under eight stitches the estimate can miss an excess. Both limits are assumptions, set above what whole stitches leave on shapes that can be made.
-- **Count given up.** On shapes that are not round the count gives way to lean, and with ridge avoidance also to the shaping below. Where it is more than one and a half stitches off although operations could have met it, this is reported. Even rounds are judged at their ends. In between they are off by design, by more the more stitches a round adds, which is up to 2π*h*/*w* on a round shape. A first round on a chain may also be off by what a flat ring leaves.
+- **Count given up.** On shapes that are not round the count gives way to lean, and everywhere to the shaping below. Where it is more than one and a half stitches off although operations could have met it, this is reported. Even rounds are judged at their ends. In between they are off by design, by more the more stitches a round adds, which is up to 2π*h*/*w* on a round shape. The first round of an opening may also be off by what a flat ring leaves.
 - **Layers.** Two places closer than the fabric is thick are reported as layers that touch, and as a crossing where nothing is left between them. The room they need is counted across the fabric, so edges that only meet end to end are none. Places joined by a short way through the fabric belong to one bend and are left out: up to four thicknesses along a column, or six along a row, whose two sides are joined at both ends. A tight bend or a corner of the meridian is reported as such instead. A corner that only the offset or the outline makes is not. Both numbers are assumptions. A fold is therefore reported from a little below its edge on, with the smallest gap found there. Places are looked at one thickness apart. Only on fabric of more than about 50,000 such patches are they further apart, and thin gaps can then be missed. The check is of the drawn surface, not of how the fabric gives way.
 
 ## Findings
 
 **How accuracy is measured.** From the instructions and the shape alone: the stitches are linked up again, rows are located by the marker rule above, and the live count is compared with the circumference around the working edge. The marker rule is the primary one because crocheters count rows that way and because fabric evens out along a row. Both ways are measured alike.
 
-- **Round shapes: a small gain.** Counting rows by the marker and without ridge avoidance, the spiral stays within half a stitch on all round shapes tried. Even rounds are off by 1.1 to 1.5 with rows of 6 mm and stitches of 5.2 mm, because their count is right only at the end of each round, and because their shaping is moved to keep clear of that below. Taller stitches make it more: up to 4.3 on the same shapes with rows of 20 mm. On cylinders and very slender horns there is no difference. The typical (root mean square) error is 0.3 stitches against 0.4 to 0.5. For a stitch 5 mm wide the worst cases are mostly 0.4 and 1.1 mm of radius. The same round of 105 stitches of a real hat measured 55 cm around once and 57 cm another time, which is 3 mm of radius, so accuracy is not a strong argument for the spiral.
-- **The gain depends on how rows are located.** With the marker started at whichever stitch of the ring is worst for the method, the same patterns are off by 0.5 to 3.1 stitches. The spiral is ahead on nearly all round shapes, by 0.8 stitches at most, and behind where growth accelerates. With every stitch exactly one row above its own parents and nothing evened out, the spiral is off by 0.5 to 2.8 and even rounds by 0.5 to 2.6, with the same exception.
+- **Round shapes: a small gain.** Counting rows by the marker, the spiral stays within 0.8 of a stitch on all round shapes tried. Even rounds are off by 1.1 to 1.5 with rows of 6 mm and stitches of 5.2 mm, because their count is right only at the end of each round, and because their shaping is moved to keep clear of that below. Taller stitches make it more: up to 4.3 on the same shapes with rows of 20 mm. On cylinders and very slender horns there is no difference. The typical (root mean square) error is 0.3 stitches against 0.4 to 0.5. For a stitch 5 mm wide the worst cases are mostly 0.6 and 1.1 mm of radius. The same round of 105 stitches of a real hat measured 55 cm around once and 57 cm another time, which is 3 mm of radius, so accuracy is not a strong argument for the spiral.
+- **The gain depends on how rows are located.** With the marker started at whichever stitch of the first round is worst for the method, the same patterns are off by up to 2.6 stitches. The spiral is ahead on nearly all round shapes, by 0.8 stitches at most. With every stitch exactly one row above its own parents and nothing evened out, it is off by up to 1.8 and even rounds by up to 2.4. The exception is a tube that waves between 5 and 12 stitches, where the spiral is off by 4.3 and even rounds by 1.5.
 - **Shapes that are not round: placement matters, not the count.** Even rounds keep the count about as well or better, by up to one stitch, but work a straight tube where the shape shifts sideways, and let stitches drift by 8 to 9 places around the row on angular shapes. The spiral follows the shape. Someone who writes rounds for a pyramid would put the shaping at the corners by hand, so evenly spread rounds are a weak opponent there.
 - **Shifting sideways** costs about the least possible number of increases and decreases on tubes of 12 stitches and above, up to about 60 % more in the cases tried. It is highest where the size is about half a stitch from a whole count. Narrower tubes need more. A tube that does not shift needs none, whatever its size and outline.
 - The count error in stitches does not depend on stitch size, so the error in millimetres shrinks with it.
-- A ridge avoidance of 1 removes about two thirds of the shaping that sits above shaping of the turn before, for a worst count error of about 0.8 stitches on round shapes. On angular shapes much of it stays, at the corners.
-- **Even rounds stack hardly more than the spiral does** with a ridge avoidance of 1: between none and three tenths of the shaping sits above shaping of the round before, most where a tip has a decrease in every second or third stitch. For two rounds before it is up to half on either.
+- **Little shaping sits above shaping of the turn before** in the spiral: between none and a fifth on round shapes, and about a quarter on a square pyramid, where it stays at the corners.
+- **Even rounds stack hardly more than the spiral does:** between none and three tenths of the shaping sits above shaping of the round before, most where a tip has a decrease in every second or third stitch. For two rounds before it is up to half on either.
 - **Even rounds are quicker to read**, once the pattern is split by round. On the starting shapes of the app they take up to a third fewer steps, with repeats counted once, and hardly fewer on the cone and the basket. Without the split the cone and the basket take more, because a repeat of the spiral can go on over many rounds.
 - **Planning again half way** was tried on made-up spheres, baskets and hats, measured at three rounds and varying the way the material model assumes. Pieces 6 % off the gauge gain: errors in length fall by a fifth to a half, and errors in radius from 2 to 4 mm to about 2 mm or less. Pieces that are as designed lose if they are planned again anyway, by 5 to 8 mm in length. The rule above leaves nearly all of those alone and changes nearly all of the others.
-- **Stitches that are narrower only where the piece widens** make planning again harmful, because the gauge measured there is not that of the rest. With stitches 8 % narrower there, the rule leaves most pieces alone half way. On a sphere stopped after 30 % of its stitches, where all measured edges widen fast, it plans about half of them again. A new plan is typically 10 mm off in length there, where the old one would have been right, and its error in radius is nearly twice as large, about 2 mm.
+- **Stitches that are narrower only where the piece widens** make planning again harmful, because the gauge measured there is not that of the rest. With stitches 8 % narrower there, the rule leaves most pieces alone half way. On a sphere stopped after 30 % of its stitches, where all measured edges widen fast, it plans about half of them again. A new plan is typically 10 mm off in length there, where the old one would have been right, and its error in radius is a third larger, about 2 mm.

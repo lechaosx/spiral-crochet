@@ -7,11 +7,6 @@ import { print, show } from './print.ts';
 import { reportReplanning } from './replan-report.ts';
 import { ellipsoid, SHAPES } from './shapes.ts';
 
-const withAvoidance = (design: Design, ridgeAvoidance: number): Design => ({
-  ...design,
-  generation: { ...design.generation, ridgeAvoidance },
-});
-
 const inEvenRounds = (design: Design): Design => ({
   ...design,
   generation: { ...design.generation, method: 'even-rounds' },
@@ -39,7 +34,7 @@ function medianTime(design: Design): number {
 
 const countOf = (codes: readonly string[], code: string) => codes.filter((c) => c === code).length;
 
-const runs = [...SHAPES, withAvoidance(MUSHROOM_HAT, 0)].map(run);
+const runs = [...SHAPES, MUSHROOM_HAT].map(run);
 const nameOf = ({ design }: Run) => design.name;
 const accuracyOf = ({ design, surface, ringStitches, codes }: Run) =>
   measureCount(surface, design, ringStitches, codes);
@@ -58,8 +53,7 @@ const columns = ({ design }: Run, read: (accuracy: CountAccuracy) => number) => 
 
 console.log(`
 The spiral that places every stitch by itself is compared with the one in even rounds. Both are
-measured from their instructions alone, with rows counted by a stitch marker unless stated. Ridge
-avoidance is 0 unless stated, and even rounds have none.`);
+measured from their instructions alone, with rows counted by a stitch marker unless stated.`);
 
 print('Largest error of the live stitch count, in stitches', runs, nameOf, (item) =>
   columns(item, ({ largest }) => largest),
@@ -118,17 +112,12 @@ print(
   'Percentage of shaping within a stitch of shaping one, two and three turns before',
   runs.filter(({ codes }) => codes.some((code) => code !== 'PLAIN')),
   nameOf,
-  ({ design }) => {
-    const describe = (made: Run) => {
-      const shares = [1, 2, 3].map((turns) => ridgeShare(made.ringStitches, made.codes, turns));
-      const text = shares.map((share) => (100 * share).toFixed(0)).join(' / ');
-      return `${text}, error ${accuracyOf(made).largest.toFixed(2)}`;
-    };
-    const spirals = [0, 0.25, 1].map(
-      (avoidance) =>
-        [`avoidance ${avoidance}`, describe(run(withAvoidance(design, avoidance)))] as const,
-    );
-    return { ...Object.fromEntries(spirals), rounds: describe(compared.get(design)!.rounds) };
+  (spiral) => {
+    const describe = ({ ringStitches, codes }: Run) =>
+      [1, 2, 3]
+        .map((turns) => (100 * ridgeShare(ringStitches, codes, turns)).toFixed(0))
+        .join(' / ');
+    return { spiral: describe(spiral), rounds: describe(compared.get(spiral.design)!.rounds) };
   },
 );
 

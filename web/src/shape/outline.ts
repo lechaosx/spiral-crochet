@@ -15,8 +15,7 @@ export type OutlineAxis = 'width' | 'depth';
 
 /** Where an axis of the outline at a node ends, seen from above. */
 export function axisEnd(shape: Shape, index: number, axis: OutlineAxis) {
-  const row = rowAt(shape, index);
-  return rowPoint(row, shape.lobes, row.twist + (axis === 'width' ? 0 : Math.PI / 2));
+  return rowPoint(rowAt(shape, index), axis === 'width' ? 0 : Math.PI / 2);
 }
 
 const ASPECTS = { least: 0.1, most: 10 };

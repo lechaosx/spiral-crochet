@@ -10,7 +10,7 @@ import {
   sampleCurve,
   sketchShape,
 } from '../src/index.ts';
-import { cylinder } from '../validation/shapes.ts';
+import { cylinder, radius as toCircumference } from '../validation/shapes.ts';
 
 interface Side {
   readonly curve: SideCurve;
@@ -29,17 +29,15 @@ const round = (bend: number): SideCurve => ({ kind: 'round', bend });
 function shapeOf(start: number, sides: readonly Side[]): Design['shape'] {
   const [tip] = [cylinder(12, 100).shape.tip];
   return {
-    tip: { ...tip, size: { kind: 'radius', mm: start } },
+    tip: { ...tip, circumferenceMm: toCircumference(start) },
     segments: sides.map(({ curve, rise, radius, join = 'corner', isLocked }) => ({
       name: null,
       placement: isLocked
         ? { kind: 'fabricLength', mm: Math.abs(rise) + 100, direction: 'forward' }
         : { kind: 'rise', mm: rise },
       curve,
-      to: { ...tip, size: { kind: 'radius', mm: radius }, join },
+      to: { ...tip, circumferenceMm: toCircumference(radius), join },
     })),
-    lobes: 6,
-    end: 'open',
   };
 }
 
@@ -205,7 +203,7 @@ describe('moving a node', () => {
       direction: between(0, 2 * Math.PI),
     })
     .map(({ start, sides, shifts, place, direction }) => {
-      const { tip, segments, ...rest } = shapeOf(start, sides);
+      const { tip, segments } = shapeOf(start, sides);
       const withShift = (node: typeof tip, i: number) => {
         const { x, fullness } = shifts[i];
         return { ...node, offset: { x, y: 0 }, fullness };
@@ -215,11 +213,11 @@ describe('moving a node', () => {
       return (mm: number): Shape => {
         const [outward, along] = [mm * Math.sin(direction), mm * Math.cos(direction)];
         const moved = (node: typeof tip, i: number) => {
-          const size = { ...node.size, mm: Math.max(0, node.size.mm + (i === at ? outward : 0)) };
-          return { ...withShift(node, i), size };
+          const wider = i === at ? toCircumference(outward) : 0;
+          const circumferenceMm = Math.max(0, node.circumferenceMm + wider);
+          return { ...withShift(node, i), circumferenceMm };
         };
         return {
-          ...rest,
           tip: moved(tip, 0),
           segments: segments.map((segment, i) => {
             const by = i === at - 1 ? along : i === at ? -along : 0;

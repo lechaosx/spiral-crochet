@@ -21,10 +21,10 @@ export const LEAST_STEP = 1;
 const distance = (a: Spot, b: Spot) => Math.hypot(a.r - b.r, a.down - b.down);
 
 /** The object that has been drawn, from the second point on. Its work goes the way it was drawn. */
-export function drawnObject(
-  points: readonly PenPoint[],
-  end: Shape['end'] = 'open',
-): { readonly shape: Shape; readonly startsAt: StartsAt } {
+export function drawnObject(points: readonly PenPoint[]): {
+  readonly shape: Shape;
+  readonly startsAt: StartsAt;
+} {
   const [first, ...rest] = points;
   const isDownward = points[points.length - 1].down >= first.down;
   const curveOf = (kind: SideCurve['kind'], rise: number): SideCurve => {
@@ -54,8 +54,6 @@ export function drawnObject(
           to: nodeOfSize(r, isFree && i < rest.length - 1 ? 'smooth' : 'corner'),
         };
       }),
-      lobes: 6,
-      end,
     },
   };
 }

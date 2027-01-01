@@ -13,8 +13,8 @@ import {
   turn,
 } from './sides.ts';
 
-export const nodeRadius = ({ size }: DesignNode): number =>
-  size.kind === 'radius' ? size.mm : size.mm / (2 * Math.PI);
+export const nodeRadius = ({ circumferenceMm }: DesignNode): number =>
+  circumferenceMm / (2 * Math.PI);
 
 /** Integral of a density, by the curve's parameter, over its length. */
 function integrateCurve(curve: Curve, density: (u: number) => number): number {

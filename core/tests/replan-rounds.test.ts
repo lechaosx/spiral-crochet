@@ -6,7 +6,6 @@ import {
   generate,
   type Method,
   type Pattern,
-  RECOUNT,
   replan,
   roundsOf,
   type WorkedOperation,
@@ -78,9 +77,7 @@ function expectEvenRest(pattern: Pattern, done: number) {
 function expectWorkable({ ringStitches, operations }: Pattern) {
   const worked = replay(
     ringStitches,
-    operations.map(({ code, consumes, produces }) =>
-      code === RECOUNT ? ([consumes, produces] as const) : code,
-    ),
+    operations.map(({ code }) => code),
   );
   expect(operations.map(({ live }) => live)).toEqual(worked.live);
   expect(Math.min(ringStitches, ...worked.live)).toBeGreaterThanOrEqual(3);
@@ -130,19 +127,15 @@ describe('a rest in even rounds', () => {
   it('ends the round under way with the whole count that fits, and all others too', async () => {
     const anyPlace = fc.record({
       done: fc.integer({ min: 200, max: made.pattern.operations.length - 200 }),
-      miscounted: fc.integer({ min: -6, max: 6 }),
-      width: fc.double({ min: 0.93, max: 1.07, noNaN: true }),
+      width: fc.double({ min: 0.9, max: 1.1, noNaN: true }),
     });
     await fc.assert(
-      fc.property(anyPlace, ({ done, miscounted, width }) => {
-        const counted = Math.max(3, made.pattern.operations[done - 1].live + miscounted);
-        const { pattern } = possible(
-          replan(withGauge(hat, width, 1), workedSoFar(made, done, counted)),
-        );
+      fc.property(anyPlace, ({ done, width }) => {
+        const { pattern } = possible(replan(withGauge(hat, width, 1), workedSoFar(made, done)));
         const rounds = byRound(pattern);
         const next = rounds.findIndex(({ from }) => from >= done);
         expectWorkable(pattern);
-        expectEvenRest(pattern, done + 1);
+        expectEvenRest(pattern, done);
         // What is off is gone after ten rounds at most, unless the shape comes to it earlier. A
         // known weakness: with more runs, places are found where it is still off, by several stitches
         // at worst.
@@ -158,7 +151,7 @@ describe('a rest in even rounds', () => {
           return Math.abs(count - target);
         };
         const off = pattern.operations[done - 1];
-        const atStart = Math.abs(counted - off.target);
+        const atStart = Math.abs(off.live - off.target);
         expect(change(next)).toBeLessThan(atStart + 1);
       }),
       { numRuns: 60, seed: 4 },
@@ -170,8 +163,8 @@ describe('a rest in even rounds', () => {
     const disc = possible(generate(flat));
     const [round] = byRound(disc.pattern).filter(({ operations }) => operations.length > 60);
     const done = round.from + Math.round(round.operations.length / 2);
-    const live = disc.pattern.operations[done - 1].live;
-    const { pattern } = possible(replan(flat, workedSoFar(disc, done, live - 3)));
+    const narrower = withGauge(flat, 0.94, 1);
+    const { pattern } = possible(replan(narrower, workedSoFar(disc, done)));
     const rest = byRound(pattern).find(({ from }) => from === round.from)!;
     const at = rest.operations.flatMap((one, i) => (isShaping(one) ? [i] : []));
     const after = at.filter((i) => round.from + i >= done);
@@ -210,10 +203,10 @@ describe('a rest in even rounds', () => {
   });
 
   it('is judged where its rounds end, and the rest stitch by stitch everywhere', () => {
-    const kinds = (design: Design, done: number, from = made) =>
-      possible(
-        replan(design, workedSoFar(from, done, 1 + from.pattern.operations[done - 1].live)),
-      ).diagnostics.map(({ kind }) => kind);
+    const kinds = (design: Design, done: number) =>
+      possible(replan(withGauge(design, 1.02, 1), workedSoFar(made, done))).diagnostics.map(
+        ({ kind }) => kind,
+      );
     const expected = (design: Design) =>
       new Set<string>([
         ...possible(generate(design)).diagnostics.map(({ kind }) => kind),

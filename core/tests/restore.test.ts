@@ -43,15 +43,9 @@ describe.each(METHODS)('a recorded pattern, %s', (method) => {
     const made = possible(generate(workedBy(HAT, method)));
     const wider = { ...HAT.gauge, stitchWidth: 1.06 * HAT.gauge.stitchWidth };
     const design = { ...workedBy(HAT, method), gauge: wider };
-    for (const [operations, counted] of [
-      [1000, null],
-      [1600, 80],
-      [2900, 150],
-    ] as const) {
-      const worked = workedSoFar(made, operations, counted);
-      const resumed = possible(replan(design, worked));
-      const from = operations + (counted === null ? 0 : 1);
-      expect(restore(design, saved(recorded(resumed)), from)).toEqual(resumed);
+    for (const operations of [1000, 1600, 2900]) {
+      const resumed = possible(replan(design, workedSoFar(made, operations)));
+      expect(restore(design, saved(recorded(resumed)), operations)).toEqual(resumed);
     }
   });
 });
@@ -61,7 +55,6 @@ it('keeps operations that no pattern of the shape would have', () => {
   const steps = [
     { code: 'PLAIN', times: 7 },
     { code: 'INC', times: 2 },
-    { liveStitches: 11 },
     { code: 'PLAIN', times: 31 },
     { code: 'DEC', times: 1 },
     { code: 'PLAIN', times: 400 },
@@ -71,7 +64,7 @@ it('keeps operations that no pattern of the shape would have', () => {
   expect(pattern.ringStitches).toBe(5);
   expect(pattern.operations.map(({ code }) => code)).toEqual([
     ...Array(7).fill('PLAIN'),
-    ...['INC', 'INC', 'RECOUNT'],
+    ...['INC', 'INC'],
     ...Array(31).fill('PLAIN'),
     'DEC',
     ...Array(400).fill('PLAIN'),

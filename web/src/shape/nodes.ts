@@ -31,9 +31,9 @@ export const nodesOf = ({ tip, segments }: Shape): readonly DesignNode[] => [
 
 /** A round row without anything special, by its radius. */
 export const nodeOfSize = (mm: number, join: DesignNode['join'] = 'corner'): DesignNode => ({
-  size: { kind: 'circumference', mm: mm * 2 * Math.PI },
+  circumferenceMm: mm * 2 * Math.PI,
   join,
-  section: { aspect: 1, squareness: 0, lobeDepth: 0, twist: 0 },
+  section: { aspect: 1, squareness: 0 },
   offset: { x: 0, y: 0 },
   fullness: 0,
 });
@@ -61,14 +61,6 @@ export function withNode(
 export const withSegment = (shape: Shape, index: number, change: Partial<Segment>): Shape => ({
   ...shape,
   segments: shape.segments.map((segment, i) => (i === index ? { ...segment, ...change } : segment)),
-});
-
-export const circumferenceOf = ({ size }: DesignNode): number =>
-  size.kind === 'circumference' ? size.mm : size.mm * 2 * Math.PI;
-
-export const withCircumference = (node: DesignNode, mm: number): DesignNode => ({
-  ...node,
-  size: { kind: 'circumference', mm },
 });
 
 /** An angle in degrees, brought into (-180, 180]. */

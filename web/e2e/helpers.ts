@@ -78,6 +78,7 @@ export async function toWhole(page: Page): Promise<void> {
   const back = page
     .locator('.left, .right')
     .getByRole('button', { name: /^(Close|Whole object)$/ })
+    .or(page.locator('.part-panel > .back'))
     .filter({ visible: true });
   while (!(await whole.isVisible())) await back.click();
 }
@@ -90,6 +91,16 @@ export async function choosePart(page: Page, name: string): Promise<void> {
     await page.locator('.to-parts button').click();
   }
   if ((await part.getAttribute('aria-pressed')) !== 'true') await part.click();
+}
+
+/** Opens the point where the first part begins. */
+export async function openStart(page: Page, first: string): Promise<void> {
+  await choosePart(page, first);
+  await openFull(page);
+  await page
+    .locator('.part-panel')
+    .getByRole('button', { name: /^Start/ })
+    .click();
 }
 
 /** Shows all about a part, of which a phone has the sizes alone at first. */
@@ -162,7 +173,7 @@ const options = (page: Page) =>
 
 /** How many stitches a text of the pattern makes, worked out from what it says. */
 export function madeBy(text: string): number {
-  let rest = text.replaceAll('\u00a0', ' ');
+  let rest = text.replaceAll('\u00a0', ' ').replace(/^(Begin with \d+) stitches/, '$1 HDC');
   for (;;) {
     const [whole, body, times] = /\[([^[\]]*)\] × (\d+)/.exec(rest) ?? [];
     if (whole === undefined) break;
@@ -234,6 +245,13 @@ export const toDo = async (page: Page) => {
 export async function goOnAt(page: Page, text: string): Promise<void> {
   await page.locator('.lines').getByRole('option').filter({ hasText: text }).first().click();
   await page.getByRole('button', { name: 'I am here' }).click();
+}
+
+/** Goes to the last line of the pattern, and makes all but the last step of it. */
+export async function goToLastStep(page: Page): Promise<void> {
+  await page.locator('.lines').getByRole('option').last().click();
+  await page.getByRole('button', { name: 'I am here' }).click();
+  while (!(await page.locator('.then').getByText('are left').isVisible())) await done(page).click();
 }
 
 /** Chooses how increases and decreases are placed, and waits for the pattern. */

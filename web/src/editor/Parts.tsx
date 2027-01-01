@@ -1,7 +1,6 @@
 import { partNames } from '@spiral-crochet/core';
 import { CornerDownRight, Lock } from 'lucide-react';
-import { type ReactNode, useEffect, useRef } from 'react';
-import type { PatternSummary } from '../pattern/summary.ts';
+import { useEffect, useRef } from 'react';
 import type { ProjectContent } from '../projects/project.ts';
 import { addPart, canAddPart, fabricOf } from '../shape/edits.ts';
 import { nodesOf, type Shape, sketchOf } from '../shape/nodes.ts';
@@ -22,7 +21,6 @@ interface PartsProps {
   readonly onCommit: (shape: Shape) => void;
   /** Stitches at the start and at the end of every part, where they are known. */
   readonly around: readonly (number | null)[] | null;
-  readonly start: PatternSummary['start'] | null;
   readonly findings: readonly FindingEntry[];
   readonly isBusy: boolean;
   /** Parts that are crocheted, or begun. */
@@ -33,7 +31,7 @@ interface PartsProps {
 
 /** The object in the order in which it is worked. */
 export function Parts(props: PartsProps) {
-  const { content, topic, onTopic, onEdit, onCommit, around, start, findings, isBusy } = props;
+  const { content, topic, onTopic, onEdit, onCommit, around, findings, isBusy } = props;
   const { begun, onClose } = props;
   const [{ unit }] = usePreferences();
   const { shape } = content.design;
@@ -48,39 +46,6 @@ export function Parts(props: PartsProps) {
     row?.scrollIntoView({ block: 'nearest' });
     if (topic?.kind === 'parts') list.current?.querySelector<HTMLElement>('.row')?.focus();
   }, [topic]);
-  const row = (part: number, picture: ReactNode, name: string, about: ReactNode) => {
-    const finding = findings.find(({ finding: one }) => partIn(topicOf(one)) === part);
-    const count = around?.[part + 1];
-    return (
-      <button
-        type="button"
-        className="row"
-        aria-pressed={chosen === part}
-        onClick={({ detail }) => {
-          if (chosen !== part) {
-            onTopic(part < 0 ? { kind: 'point', index: 0 } : { kind: 'section', index: part });
-          } else if (detail < 2) {
-            onTopic(null);
-          }
-        }}
-        onDoubleClick={(event) => {
-          if (event.currentTarget === firstPressed.current) onEdit();
-        }}
-      >
-        {picture}
-        <span className="row-text">
-          <span className="row-name">{name}</span>
-          <small>{about}</small>
-        </span>
-        {finding && <WeightIcon weight={finding.weight} />}
-        {begun > 0 && part < begun && <Lock className="locked" aria-label="Crocheted" />}
-        <span className={`count ${isBusy ? 'busy' : ''}`}>
-          {count?.toLocaleString('en') ?? '–'}
-          <span className="visually-hidden"> stitches around</span>
-        </span>
-      </button>
-    );
-  };
   return (
     <nav
       ref={list}
@@ -96,32 +61,49 @@ export function Parts(props: PartsProps) {
         <CloseButton onClose={onClose} />
       </div>
       <ol>
-        <li>
-          {row(
-            -1,
-            <StartPicture />,
-            'Start',
-            start === null ? 'The first stitches' : start === 'chain' ? 'Chain' : 'Magic ring',
-          )}
-        </li>
         {names.map((name, part) => {
           const extra = Math.round(100 * nodes[part + 1].fullness);
           const length = formatLength(fabricOf(shape, part), unit);
+          // The first part has what is found where it begins.
+          const finding = findings.find(({ finding: one }) => {
+            const about = partIn(topicOf(one));
+            return about !== null && Math.max(0, about) === part;
+          });
           return (
             <li key={part}>
-              {row(
-                part,
-                <PartPicture shape={shape} part={part} isUpright={content.startsAt === 'top'} />,
-                name,
-                extra > 0 ? (
-                  <>
-                    {length}, <span title="Extra fabric">+{extra} %</span>
-                    <span className="visually-hidden"> extra fabric</span>
-                  </>
-                ) : (
-                  `${length} long`
-                ),
-              )}
+              <button
+                type="button"
+                className="row"
+                aria-pressed={chosen === part}
+                onClick={({ detail }) => {
+                  if (chosen !== part) onTopic({ kind: 'section', index: part });
+                  else if (detail < 2) onTopic(null);
+                }}
+                onDoubleClick={(event) => {
+                  if (event.currentTarget === firstPressed.current) onEdit();
+                }}
+              >
+                <PartPicture shape={shape} part={part} isUpright={content.startsAt === 'top'} />
+                <span className="row-text">
+                  <span className="row-name">{name}</span>
+                  <small>
+                    {extra > 0 ? (
+                      <>
+                        {length}, <span title="Extra fabric">+{extra} %</span>
+                        <span className="visually-hidden"> extra fabric</span>
+                      </>
+                    ) : (
+                      `${length} long`
+                    )}
+                  </small>
+                </span>
+                {finding && <WeightIcon weight={finding.weight} />}
+                {part < begun && <Lock className="locked" aria-label="Crocheted" />}
+                <span className={`count ${isBusy ? 'busy' : ''}`}>
+                  {around?.[part + 1]?.toLocaleString('en') ?? '–'}
+                  <span className="visually-hidden"> stitches around</span>
+                </span>
+              </button>
             </li>
           );
         })}
@@ -141,12 +123,6 @@ export function Parts(props: PartsProps) {
     </nav>
   );
 }
-
-const StartPicture = () => (
-  <svg className="part-picture" viewBox="0 0 30 30" aria-hidden="true">
-    <circle className="ring" cx="15" cy="15" r="7" />
-  </svg>
-);
 
 interface PartPictureProps {
   readonly shape: Shape;

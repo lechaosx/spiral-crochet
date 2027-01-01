@@ -1,19 +1,11 @@
 {
-  "version": 2,
   "name": "Mushroom hat",
   "shape": {
-    "lobes": 6,
-    "end": "open",
     "tip": {
-      "size": {
-        "kind": "circumference",
-        "mm": 25.8
-      },
+      "circumferenceMm": 25.8,
       "section": {
         "aspect": 1,
-        "squareness": 0,
-        "lobeDepth": 0,
-        "twist": 0
+        "squareness": 0
       },
       "offset": {
         "x": 0,
@@ -34,15 +26,10 @@
           "bend": -1.1
         },
         "to": {
-          "size": {
-            "kind": "circumference",
-            "mm": 62
-          },
+          "circumferenceMm": 62,
           "section": {
             "aspect": 1,
-            "squareness": 0,
-            "lobeDepth": 0,
-            "twist": 0
+            "squareness": 0
           },
           "offset": {
             "x": 0,
@@ -63,15 +50,10 @@
           "bend": -33.1
         },
         "to": {
-          "size": {
-            "kind": "circumference",
-            "mm": 190
-          },
+          "circumferenceMm": 190,
           "section": {
             "aspect": 1,
-            "squareness": 0,
-            "lobeDepth": 0,
-            "twist": 0
+            "squareness": 0
           },
           "offset": {
             "x": 0,
@@ -92,15 +74,10 @@
           "bulges": "outward"
         },
         "to": {
-          "size": {
-            "kind": "circumference",
-            "mm": 516
-          },
+          "circumferenceMm": 516,
           "section": {
             "aspect": 1,
-            "squareness": 0,
-            "lobeDepth": 0,
-            "twist": 0
+            "squareness": 0
           },
           "offset": {
             "x": 0,
@@ -121,15 +98,10 @@
           "bend": -38
         },
         "to": {
-          "size": {
-            "kind": "circumference",
-            "mm": 789
-          },
+          "circumferenceMm": 789,
           "section": {
             "aspect": 1,
-            "squareness": 0,
-            "lobeDepth": 0,
-            "twist": 0
+            "squareness": 0
           },
           "offset": {
             "x": 0,
@@ -147,10 +119,10 @@
     "thickness": 3.9
   },
   "generation": {
+    "method": "spiral",
     "stitch": {
       "name": "half double crochet (US)",
       "abbreviation": "HDC"
-    },
-    "ridgeAvoidance": 1
+    }
   }
 }

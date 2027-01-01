@@ -1,4 +1,4 @@
-import type { Design } from './design.ts';
+import { type Design, isClosed } from './design.ts';
 import { hermite, interpolate, lastIndexAtOrBelow } from './numerics.ts';
 import { MINIMUM_LIVE } from './pattern.ts';
 import { fabricPerRadian, followColumn, rowAt, type Surface } from './surface.ts';
@@ -44,9 +44,9 @@ const OVERRUN = 3;
 export const distanceAt = ({ path }: Spiral, turn: number): number =>
   interpolate(path.turns, path.distances, turn);
 
-/** Fabric distance of the last row. A closed end leaves one row to be drawn together. */
+/** Fabric distance of the last row. The stitches left at a closed end cover the row that is missing. */
 export const lastRowDistance = (surface: Surface, { shape, gauge }: Design): number =>
-  surface.length - (shape.end === 'closed' ? gauge.rowHeight : 0);
+  surface.length - (isClosed(shape) ? gauge.rowHeight : 0);
 
 /** Stitches that fit into the row at a fabric distance. */
 export function rowStitches(surface: Surface, distance: number, stitchWidth: number): number {

@@ -94,7 +94,7 @@ function OutlineFields({ shape, index, onPreview, onCommit, isBegun }: PointDeta
   return (
     <>
       <div className="outline">
-        <OutlinePicture row={rowAt(shape, index)} lobes={shape.lobes} />
+        <OutlinePicture row={rowAt(shape, index)} />
         <p>{extentText(shape, index, unit)}</p>
       </div>
       {range('Width to depth', 'aspect', 1, {
@@ -114,8 +114,7 @@ function OutlineFields({ shape, index, onPreview, onCommit, isBegun }: PointDeta
         type="button"
         disabled={isBegun}
         onClick={() => {
-          const { aspect, squareness, lobeDepth } = section;
-          onCommit(setSectionEverywhere(shape, { aspect, squareness, lobeDepth }));
+          onCommit(setSectionEverywhere(shape, section));
         }}
       >
         Use this outline everywhere
@@ -133,12 +132,10 @@ function extentText(shape: Shape, index: number, unit: Unit): string {
     .join(' × ');
 }
 
-function OutlinePicture({ row, lobes }: { readonly row: RowProfile; readonly lobes: number }) {
+function OutlinePicture({ row }: { readonly row: RowProfile }) {
   // A row at the centre line has a shape too, though no size.
   const drawn = { ...row, x: 0, y: 0, scale: row.radius > 0 ? row.scale : 1 };
-  const points = Array.from({ length: 240 }, (_, i) =>
-    rowPoint(drawn, lobes, (2 * Math.PI * i) / 240),
-  );
+  const points = Array.from({ length: 240 }, (_, i) => rowPoint(drawn, (2 * Math.PI * i) / 240));
   const reach = Math.max(1e-6, ...points.map(({ x, y }) => Math.max(Math.abs(x), Math.abs(y))));
   const path = points.map(
     ({ x, y }) => `${((x / reach) * 44).toFixed(1)},${((-y / reach) * 44).toFixed(1)}`,

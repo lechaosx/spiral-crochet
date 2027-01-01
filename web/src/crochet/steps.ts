@@ -1,13 +1,12 @@
 import { formatCount, OPERATIONS, PLAIN, type Worked } from '@spiral-crochet/core';
 import { followed, type Work } from '../projects/work.ts';
-import type { Shape } from '../shape/nodes.ts';
 
 /**
- * What is worked with one tap: a run of plain stitches and the increases or decreases after it, or
- * pulling the end closed.
+ * What is worked with one tap: the first stitches, or a run of plain ones and the increases or
+ * decreases after it.
  */
 export interface Step {
-  readonly kind: 'chain' | 'ring' | 'work' | 'end';
+  readonly kind: 'begin' | 'work';
   /** Moves before it, and moves that it takes. */
   readonly first: number;
   readonly moves: number;
@@ -31,7 +30,6 @@ interface Options {
   readonly hasRounds: boolean;
   /** Operations that the parts begin with. A step ends there as well, unless it does with rounds. */
   readonly starts: readonly number[];
-  readonly end: Shape['end'];
 }
 
 /** Steps that end only where the instruction changes. */
@@ -41,34 +39,28 @@ type Draft = { -readonly [Key in keyof Step]: Step[Key] };
 
 /** A whole pattern as the steps that it is worked in. */
 export function stepsOf(record: Worked, options: Options): readonly Step[] {
-  const { piece, hasRounds, starts, end } = options;
-  const { start, ringStitches, steps: runs } = record;
-  const operations = runs.map((run) => {
-    if (!('times' in run)) return { code: null, consumes: 0, produces: 0, times: 1, ...run };
-    const { consumes, produces } = OPERATIONS.find(({ code }) => code === run.code) ?? PLAIN;
-    return { ...run, consumes, produces, liveStitches: null };
+  const { piece, hasRounds, starts } = options;
+  const { ringStitches } = record;
+  const operations = record.steps.map(({ code, times }) => {
+    const { consumes, produces } = OPERATIONS.find((one) => one.code === code) ?? PLAIN;
+    return { code, times, consumes, produces };
   });
-  let [live, total] = [ringStitches, ringStitches];
-  for (const { consumes, produces, times, liveStitches } of operations) {
-    total += liveStitches === null ? times * produces : Math.max(0, liveStitches - live);
-    live = liveStitches ?? live + times * (produces - consumes);
-  }
+  const total = operations.reduce(
+    (sum, { times, produces }) => sum + times * produces,
+    ringStitches,
+  );
 
-  const steps: Draft[] = [];
-  const noRun = { before: 0, of: 0 };
-  const nothing = {
-    ...{ plain: 0, shaping: null, run: noRun },
-    ...{ stitch: 0, stitches: 0 },
-  } as const;
   const round = { number: 1, stitches: ringStitches, isEnd: false };
-  if (start === 'chain') {
-    steps.push({ ...nothing, kind: 'chain', first: 0, moves: 1, around: ringStitches, round });
-  }
-  const ring = { ...nothing, kind: 'ring', moves: 1, stitches: ringStitches } as const;
-  steps.push({ ...ring, first: steps.length, around: ringStitches, round });
+  const steps: Draft[] = [
+    {
+      ...{ kind: 'begin', first: 0, moves: 1, plain: 0, shaping: null },
+      run: { before: 0, of: 0 },
+      ...{ stitch: 0, stitches: ringStitches, around: ringStitches, round },
+    },
+  ];
 
-  let [consumed, produced, around] = [0, ringStitches, ringStitches];
-  let made = steps.length;
+  let [consumed, produced] = [0, ringStitches];
+  let made = 1;
   const breaks = new Set(hasRounds ? [] : starts.map((operation) => operation + made));
   let current: Draft | null = null;
   /** The round under way: its number, its first stitch and the first of its steps. */
@@ -79,21 +71,7 @@ export function stepsOf(record: Worked, options: Options): readonly Step[] {
       step.round = { number: own.number, stitches: produced - own.stitch, isEnd };
     }
   };
-  for (const { code, consumes, produces, times, liveStitches } of operations) {
-    if (liveStitches !== null) {
-      // A count belongs to the step that it was made after.
-      const step = steps[steps.length - 1];
-      const change = liveStitches - around;
-      step.moves++;
-      step.stitches += Math.max(0, change);
-      consumed += Math.max(0, -change);
-      produced += Math.max(0, change);
-      step.around = liveStitches;
-      around = liveStitches;
-      made++;
-      current = null;
-      continue;
-    }
+  for (const { code, consumes, produces, times } of operations) {
     for (let i = 0; i < times; i++) {
       const isPlain = code === PLAIN.code;
       const startsRound = consumed >= own.stitch && produced > own.stitch && produced < total;
@@ -115,7 +93,7 @@ export function stepsOf(record: Worked, options: Options): readonly Step[] {
         current = {
           ...{ kind: 'work', first: made, moves: 0, plain: 0, shaping: null },
           run: { before, of: 0 },
-          ...{ stitch: produced, stitches: 0, around, round },
+          ...{ stitch: produced, stitches: 0, around: 0, round },
         };
         steps.push(current);
       }
@@ -125,8 +103,7 @@ export function stepsOf(record: Worked, options: Options): readonly Step[] {
       current.stitches += produces;
       consumed += consumes;
       produced += produces;
-      around += produces - consumes;
-      current.around = around;
+      current.around = produced - consumed;
       made++;
     }
   }
@@ -136,12 +113,6 @@ export function stepsOf(record: Worked, options: Options): readonly Step[] {
     step.run = { before, of: next?.run.before ? next.run.of : before + step.plain };
     return step;
   }, null);
-  if (end === 'closed') {
-    steps.push({
-      ...{ ...nothing, kind: 'end', first: made, moves: 1, stitch: produced },
-      ...{ around, round: steps[steps.length - 1].round },
-    });
-  }
   return steps;
 }
 
@@ -167,32 +138,28 @@ export function placeAfter(steps: readonly Step[], made: number): Place {
   const shaped = Math.max(0, within - step.plain) * (step.shaping?.code === 'INC' ? 1 : -1);
   return {
     ...{ index: next, within, stitches: step.stitch + stitchesIn(step, within) },
-    around: next === 0 ? 0 : steps[next - 1].around + (step.kind === 'work' ? shaped : 0),
+    around: next === 0 ? 0 : steps[next - 1].around + shaped,
   };
 }
 
 /** The part of all stitches that is made, and whether nothing is left to do. */
 export function howFar(work: Work): { readonly share: number; readonly isDone: boolean } {
-  const { record, content } = followed(work);
-  const steps = stepsOf(record, { ...UNSPLIT, end: content.design.shape.end });
+  const steps = stepsOf(followed(work).record, UNSPLIT);
   const { index, stitches } = placeAfter(steps, work.made);
   const all = placeAfter(steps, Number.POSITIVE_INFINITY).stitches;
   return { share: stitches / all, isDone: index === steps.length };
 }
 
 /** Stitches that the first moves of a step make. */
-function stitchesIn({ kind, plain, shaping }: Step, moves: number): number {
-  if (kind !== 'work') return 0;
+function stitchesIn({ plain, shaping }: Step, moves: number): number {
   const shaped = Math.max(0, moves - plain);
   return Math.min(moves, plain) + shaped * (shaping?.code === 'INC' ? 2 : 1);
 }
 
 /** A step as the pattern writes it. */
 export function textOf(step: Step, abbreviation: string): string {
-  const { kind, plain, shaping, stitches, around } = step;
-  if (kind === 'chain') return `Chain ${formatCount(around)}`;
-  if (kind === 'ring') return `${formatCount(stitches)}\u00a0${abbreviation}`;
-  if (kind === 'end') return 'Pull closed';
+  const { kind, plain, shaping, stitches } = step;
+  if (kind === 'begin') return `Begin with ${formatCount(stitches)}\u00a0stitches`;
   return [
     plain > 0 && `${formatCount(plain)}\u00a0${abbreviation}`,
     shaping && shapingText(shaping),
@@ -213,9 +180,9 @@ const shapingText = ({ code, count }: NonNullable<Step['shaping']>): string =>
 
 /** Moves that are made when a stitch is the next one to make. */
 export function movesBefore(steps: readonly Step[], stitch: number): number {
-  const step = steps.findLast(({ kind, stitch: first }) => kind !== 'end' && first <= stitch);
+  const step = steps.findLast(({ stitch: first }) => first <= stitch);
   if (step === undefined) return 0;
   let within = 0;
   while (within < step.moves - 1 && step.stitch + stitchesIn(step, within + 1) <= stitch) within++;
-  return step.first + (step.kind === 'work' ? within : 0);
+  return step.first + within;
 }

@@ -1,6 +1,11 @@
-import { formatCount, formatPhrases, PLAIN, placeOf } from '@spiral-crochet/core';
+import {
+  formatCount,
+  formatInstruction,
+  formatPhrases,
+  PLAIN,
+  placeOf,
+} from '@spiral-crochet/core';
 import { type ReactNode, useId } from 'react';
-import type { Chosen } from '../pattern/chosen.ts';
 import type { Line, PatternSummary } from '../pattern/summary.ts';
 import { CloseButton, useOpened } from '../ui/Sheet.tsx';
 import { formatLength, type Unit } from '../units.ts';
@@ -12,7 +17,7 @@ interface StitchPanelProps {
   readonly stitch: number;
   /** The line of the pattern that makes it. */
   readonly line: Line;
-  readonly onChoose: (chosen: Chosen) => void;
+  readonly onChoose: (stitch: number) => void;
   readonly unit: Unit;
   /** Goes on with the work from there. Null where that is the place already, or asked elsewhere. */
   readonly onHere: (() => void) | null;
@@ -22,8 +27,7 @@ interface StitchPanelProps {
 /** What is known about one stitch. */
 export function StitchPanel(props: StitchPanelProps) {
   const { place, pattern, stitch, line, onChoose, unit, onHere, onClose } = props;
-  const { start, object } = pattern;
-  const { stitches, rounds } = object;
+  const { stitches, rounds } = pattern.object;
   const id = useId();
   const press = useOpened(onClose);
   const { step, position } = placeIn(pattern, line, stitch);
@@ -33,6 +37,19 @@ export function StitchPanel(props: StitchPanelProps) {
   );
   const round = rounds.findLastIndex((first) => first <= stitch);
   const inRound = (rounds[round + 1] ?? stitches.count) - rounds[round];
+  const stitchBelow = (parent: number, i: number) => (
+    <span key={parent}>
+      {i > 0 && ' and '}
+      <button
+        type="button"
+        className="link"
+        aria-label={`Stitch ${formatCount(parent + 1)}`}
+        onClick={() => onChoose(parent)}
+      >
+        {formatCount(parent + 1)}
+      </button>
+    </span>
+  );
   return (
     <section className="panel stitch" aria-labelledby={id} onKeyDown={press}>
       <div className="heading">
@@ -47,26 +64,7 @@ export function StitchPanel(props: StitchPanelProps) {
         rows={[
           ['Stitch', `${formatCount(stitch + 1)} of ${formatCount(pattern.stitches)}`],
           ['In the round', `${formatCount(stitch - rounds[round] + 1)} of ${formatCount(inRound)}`],
-          [
-            'Worked into',
-            below.length === 0
-              ? start === 'chain'
-                ? `chain ${stitch + 1}`
-                : 'the magic ring'
-              : below.map((parent, i) => (
-                  <span key={parent}>
-                    {i > 0 && ' and '}
-                    <button
-                      type="button"
-                      className="link"
-                      aria-label={`Stitch ${formatCount(parent + 1)}`}
-                      onClick={() => onChoose({ stitch: parent })}
-                    >
-                      {formatCount(parent + 1)}
-                    </button>
-                  </span>
-                )),
-          ],
+          ...(below.length === 0 ? [] : [['Worked into', below.map(stitchBelow)] as const]),
           ['Fabric from the start', formatLength(stitches.distance[stitch], unit)],
         ]}
       />
@@ -90,10 +88,9 @@ function placeIn(pattern: PatternSummary, { instruction }: Line, stitch: number)
   const { abbreviation } = pattern.stitch;
   const { operation } = pattern.object.stitches;
   if (instruction.kind !== 'work') {
-    const count = pattern.around[0] ?? 0;
     return {
-      step: `${pattern.start === 'chain' ? 'Chain' : 'Magic ring'}: ${count} ${abbreviation}`,
-      position: `${abbreviation} ${stitch + 1} of ${count}`,
+      step: formatInstruction(instruction, abbreviation),
+      position: `${abbreviation} ${stitch + 1} of ${instruction.count}`,
     };
   }
   const own = operation[stitch];

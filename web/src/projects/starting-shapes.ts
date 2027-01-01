@@ -28,10 +28,7 @@ const BELLY: SideCurve = {
   in: { angle: -23.63, reach: 0.49398 },
 };
 
-/** How strongly increases keep clear of each other, which makes hardly a difference beyond it. */
-export const USUAL_RIDGE_AVOIDANCE = 1;
-
-const shape = (tipAcross: number, end: Shape['end'], parts: readonly Part[]): Shape => ({
+const shape = (tipAcross: number, parts: readonly Part[]): Shape => ({
   tip: nodeOfSize(tipAcross / 2),
   segments: parts.map(({ name, rise, across, curve, isSmooth }) => ({
     name,
@@ -39,20 +36,13 @@ const shape = (tipAcross: number, end: Shape['end'], parts: readonly Part[]): Sh
     curve,
     to: nodeOfSize(across / 2, isSmooth ? 'smooth' : 'corner'),
   })),
-  lobes: 6,
-  end,
 });
 
 const design = (name: string, made: Shape): Design => ({
-  version: 2,
   name,
   shape: made,
   gauge: EARLIER_HAT.gauge,
-  generation: {
-    method: 'spiral',
-    stitch: EARLIER_HAT.stitch,
-    ridgeAvoidance: USUAL_RIDGE_AVOIDANCE,
-  },
+  generation: { method: 'spiral', stitch: EARLIER_HAT.stitch },
 });
 
 const inEarlierYarn = (design: Design, startsAt: ProjectContent['startsAt']): ProjectContent => ({
@@ -100,7 +90,7 @@ export const STARTING_SHAPES: readonly StartingShape[] = [
     content: inEarlierYarn(
       design(
         'Ball',
-        shape(0, 'closed', [
+        shape(0, [
           { name: 'Lower half', rise: 50, across: 100, curve: OVAL, isSmooth: true },
           { name: 'Upper half', rise: 50, across: 0, curve: OVAL },
         ]),
@@ -113,7 +103,7 @@ export const STARTING_SHAPES: readonly StartingShape[] = [
     content: inEarlierYarn(
       design(
         'Round hat',
-        shape(0, 'open', [
+        shape(0, [
           { name: 'Crown', rise: 85, across: 170, curve: OVAL, isSmooth: true },
           { name: 'Wall', rise: 80, across: 170, curve: STRAIGHT },
         ]),
@@ -126,7 +116,7 @@ export const STARTING_SHAPES: readonly StartingShape[] = [
     content: inEarlierYarn(
       design(
         'Basket',
-        shape(0, 'open', [
+        shape(0, [
           { name: 'Bottom', rise: 0, across: 160, curve: STRAIGHT },
           { name: 'Wall', rise: 90, across: 170, curve: STRAIGHT },
         ]),
@@ -139,7 +129,7 @@ export const STARTING_SHAPES: readonly StartingShape[] = [
     content: inEarlierYarn(
       design(
         'Vase',
-        shape(0, 'open', [
+        shape(0, [
           { name: 'Bottom', rise: 0, across: 60, curve: STRAIGHT },
           { name: 'Belly', rise: 60, across: 120, curve: BELLY, isSmooth: true },
           { name: 'Neck', rise: 80, across: 50, curve: FREE, isSmooth: true },
@@ -152,7 +142,7 @@ export const STARTING_SHAPES: readonly StartingShape[] = [
   {
     id: 'cone',
     content: inEarlierYarn(
-      design('Cone', shape(8, 'open', [{ name: 'Side', rise: 180, across: 100, curve: STRAIGHT }])),
+      design('Cone', shape(8, [{ name: 'Side', rise: 180, across: 100, curve: STRAIGHT }])),
       'top',
     ),
   },

@@ -3,7 +3,6 @@ import { type Design, type DesignNode, LARGEST_BEND, type SideCurve } from '../s
 import {
   corner,
   cylinder,
-  type DesignOptions,
   design,
   fabric,
   node,
@@ -32,15 +31,14 @@ export function anyDesign({ isExtreme }: { readonly isExtreme: boolean }): fc.Ar
   const shift = orPlain(0, often(-100, 100, -1e9, 1e9));
 
   const node: fc.Arbitrary<DesignNode> = fc.record({
-    size: fc.record({
-      kind: fc.constantFrom('radius', 'circumference'),
-      mm: fc.oneof(fc.constantFrom(0, 50, 120), often(0, 300, 0, 1e9)),
-    }),
+    circumferenceMm: fc.oneof(
+      fc.constantFrom(0, 50, 120),
+      often(0, 300, 0, 1e9),
+      often(0, 300, 0, 1e8).map(radius),
+    ),
     section: fc.record({
       aspect: orPlain(1, between(0.1, 10)),
       squareness: orPlain(0, between(0, 0.99)),
-      lobeDepth: orPlain(0, between(0, 0.9)),
-      twist: orPlain(0, angle),
     }),
     offset: fc.record({ x: shift, y: shift }),
     fullness: orPlain(0, between(0, 3)),
@@ -64,8 +62,6 @@ export function anyDesign({ isExtreme }: { readonly isExtreme: boolean }): fc.Ar
   const shape = fc.record({
     tip: node,
     segments: fc.array(segment, { minLength: 1, maxLength: 5 }),
-    lobes: fc.integer({ min: 2, max: 24 }),
-    end: fc.constant('open'),
   });
   return shape.map((made) => ({ ...cylinder(12, 100), name: 'any', shape: made }));
 }
@@ -85,8 +81,6 @@ const anyNode = fc
     options: fc.record({
       aspect: range(0.4, 2.5),
       squareness: optional(range(0, 0.95)),
-      lobeDepth: optional(range(0, 0.3)),
-      twist: optional(range(-90, 90)),
       x: optional(range(-60, 60)),
       fullness: optional(range(0, 1)),
     }),
@@ -99,6 +93,10 @@ export const anySmallDesign: fc.Arbitrary<Design> = fc
   .tuple(
     anyNode,
     fc.array(fc.tuple(anyPlacement, anyNode), { minLength: 1, maxLength: 4 }),
-    fc.constantFrom<DesignOptions>({}, { end: 'closed' }, { ridgeAvoidance: 1 }),
+    fc.boolean(),
   )
-  .map(([tip, segments, options]) => design('any', tip, segments, options));
+  .map(([tip, segments, isClosed]) => {
+    const [placement, last] = segments[segments.length - 1];
+    const end = [placement, isClosed ? { ...last, circumferenceMm: 0 } : last] as const;
+    return design('any', tip, [...segments.slice(0, -1), end]);
+  });

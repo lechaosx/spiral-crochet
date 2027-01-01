@@ -4,7 +4,7 @@ import { roundsOf } from './instructions.ts';
 import { BEND_ALONG_COLUMN, findContacts } from './layers.ts';
 import { MINIMUM_LIVE, type Pattern } from './pattern.ts';
 import { distanceAt } from './spiral.ts';
-import { OPERATIONS, type Operation } from './stitches.ts';
+import { OPERATIONS } from './stitches.ts';
 import { rowAt, type Surface, type SurfaceProblem, tangentsAt, type Vec3 } from './surface.ts';
 
 /** Part of the fabric, by fabric distance from the tip in mm, and where the effect is strongest. */
@@ -434,10 +434,8 @@ export function diagnoseShaping(
   const { spiral, turns, fitted, targets } = course;
   const { rowHeight, stitchWidth } = design.gauge;
   const found: Diagnostic[] = diagnosePlacement(course);
-  // An entry that corrects the count works into no stitch or adds none.
-  const isWork = ({ consumes, produces }: Operation) => consumes > 0 && produces > 0;
   const judged = operations.map((operation, index) => ({ ...operation, index })).slice(first);
-  const states = judged.filter(isWork).map(({ firstParent, consumes, live, target, index }) => {
+  const states = judged.map(({ firstParent, consumes, live, target, index }) => {
     const boundary = firstParent + consumes;
     const oneRowOn = (parent: number) => fitted[parent] + targets[parent];
     return {
@@ -459,9 +457,9 @@ export function diagnoseShaping(
   });
   const possible = OPERATIONS.map((o) => o.produces / o.consumes);
   const [strongestDecrease, strongestIncrease] = [Math.min(...possible), Math.max(...possible)];
-  // A round into a chain cannot shape. On a flat shape that leaves its top half a row's growth off,
-  // which the next round makes up for.
-  const leeway = start === 'chain' ? (Math.PI * rowHeight) / stitchWidth : 0;
+  // The first round of an opening cannot shape. On a flat shape that leaves its top half a row's
+  // growth off, which the next round makes up for.
+  const leeway = start === 'opening' ? (Math.PI * rowHeight) / stitchWidth : 0;
   // Even rounds meet the count at their ends. How far off they are in between only follows from how
   // many stitches a round adds, which is more the taller they are.
   const isInRounds = design.generation.method === 'even-rounds';

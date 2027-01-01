@@ -4,7 +4,7 @@
 - `web` is the app. When you change the yarn, the hook or the stitch, it takes the gauge that is known for them or an estimate, and says which. An accepted pattern is stored in the project as its operations, with the way of the edge along the shape, and is shown from those, so a change of the generator does not change it. Learning from measurements is not in the app yet.
 
 ```text
-Magic ring: 5 HDC
+Begin with 5 stitches
 33 HDC, INC  (6)
 103 HDC, INC  (7)
 …

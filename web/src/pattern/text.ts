@@ -10,14 +10,6 @@ import { isMirrorSymmetric, sizesOf } from '../shape/view.ts';
 import { formatLength, type Unit } from '../units.ts';
 import type { Line, PatternSummary } from './summary.ts';
 
-/** What the letters and signs in a pattern mean. */
-const legendOf = ({ name, abbreviation }: StitchLabel) => [
-  [abbreviation, name.trim() === '' || name === abbreviation ? 'your stitch' : name],
-  ['INC', `increase: two ${abbreviation} into the same stitch`],
-  ['DEC', `decrease: the next two stitches together, with one ${abbreviation}`],
-  ['[…] × 3', 'what is in the brackets, three times in a row'],
-];
-
 export const METHOD_NAMES: Readonly<Record<Method, string>> = {
   spiral: 'Stitch by stitch',
   'even-rounds': 'Even rounds',
@@ -35,17 +27,9 @@ export const handednessOf = (shape: Design['shape']): string | null =>
     ? null
     : 'Work with the hook in your right hand and the outside of the object towards you. Worked left-handed, it comes out as a mirror image of the drawing.';
 
-/** What a decrease across the marker takes, which nobody would guess. */
+/** What a decrease across the end of a round takes, which nobody would guess. */
 export const OWN_FIRST =
-  'If only one stitch is left for the DEC that ends a round, it also takes the first stitch of that same round, the one with the marker.';
-
-/** Where rounds begin and end, for whoever keeps track of them with a stitch marker. */
-const aboutRounds = ({ takesOwnFirst }: PatternSummary): string =>
-  [
-    'A round ends when every stitch of the one below has been worked into.',
-    'Move a stitch marker up into the first stitch of each, and work on without a break.',
-    ...(takesOwnFirst ? [OWN_FIRST] : []),
-  ].join(' ');
+  'If only one stitch is left for the DEC that ends a round, it also takes the first stitch of that same round.';
 
 /** Lines then only break between steps, and never between a count and what it counts. */
 export const unbroken = (text: string): string =>
@@ -60,10 +44,16 @@ export const roundName = ({ from, to }: NonNullable<Line['rounds']>): string =>
 
 function lineText({ instruction, rounds, around, isCutShort }: Line, stitch: StitchLabel): string {
   const text = formatInstruction(instruction, stitch.abbreviation);
+  // The first stitches are the ones that it names.
   const count =
-    around === null ? '' : `  (${formatCount(around)} around${isCutShort ? `, ${NOT_FULL}` : ''})`;
+    around === null || instruction.kind === 'begin'
+      ? ''
+      : `  (${formatCount(around)} around${isCutShort ? `, ${NOT_FULL}` : ''})`;
   return `${rounds === null ? '' : `${roundName(rounds)}: `}${text}${count}`;
 }
+
+/** What there is once the pattern has ended, to finish it with. */
+export const leftText = (stitches: number): string => `${formatCount(stitches)} stitches are left.`;
 
 export const hookText = (mm: number): string => `${Number(mm.toFixed(2))} mm hook`;
 
@@ -77,8 +67,7 @@ export function swatchOf({ stitchWidth, rowHeight }: Design['gauge'], unit: Unit
 /** The stitch and the hook that it is worked with. */
 export function workedBy({ design, material }: Made): string {
   const { name, abbreviation } = design.generation.stitch;
-  const hook = material.hookMm === null ? '' : `, ${hookText(material.hookMm)}`;
-  return `${name.trim() || abbreviation}${hook}`;
+  return `${name.trim() || abbreviation}, ${hookText(material.hookMm)}`;
 }
 
 /** The stitch, the hook and the gauge, which have to agree for the sizes to come out. */
@@ -97,7 +86,7 @@ export function patternSheet(
   { hasRounds, unit }: { readonly hasRounds: boolean; readonly unit: Unit },
 ): string {
   const { name, shape } = made.design;
-  const { sections, byRound, start, stitch, stitches } = pattern;
+  const { sections, byRound, stitch, stitches, stitchesLeft, takesOwnFirst } = pattern;
   const { height, width, depth } = sizesOf(shape);
   const [high, wide, deep] = [height, width, depth].map((mm) => formatLength(mm, unit));
   const handedness = handednessOf(shape);
@@ -106,18 +95,14 @@ export function patternSheet(
     `${high} high, ${wide}${wide === deep ? '' : ` × ${deep}`} wide`,
     aboutMaking(made, unit),
     '',
-    start === 'chain'
-      ? `A chain joined into a ring, and ${formatCount(stitches)} stitches in one continuous spiral. After that, don’t join or turn.`
-      : `${formatCount(stitches)} stitches in one continuous spiral. Don't join or turn.`,
+    `${formatCount(stitches)} stitches in one continuous spiral.`,
     ...(handedness === null ? [] : [handedness]),
-    '',
-    ...legendOf(stitch).map(([code, meaning]) => `${code} = ${meaning}`),
-    ...(hasRounds ? ['', aboutRounds(pattern)] : []),
+    ...(hasRounds && takesOwnFirst ? [OWN_FIRST] : []),
   ];
   const body = (hasRounds ? byRound : sections).flatMap(({ name: part, count, lines }) => [
     '',
     `${part}, ${formatCount(count)} stitches:`,
     ...lines.map((line) => lineText(line, stitch)),
   ]);
-  return `${[...head, ...body].join('\n')}\n`;
+  return `${[...head, ...body, '', leftText(stitchesLeft)].join('\n')}\n`;
 }

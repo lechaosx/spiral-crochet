@@ -25,9 +25,9 @@ test('a hat is drawn with clicks and ended with a double click', async ({ page }
   await click(201, 370);
   await settled(page);
   await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
-  await expect(parts(page)).toHaveCount(4);
-  await expect(parts(page).nth(3)).toContainText('Part 3');
-  expect(await patternLines(page)).toContain('Magic ring');
+  await expect(parts(page)).toHaveCount(3);
+  await expect(parts(page).nth(2)).toContainText('Part 3');
+  expect(await patternLines(page)).toMatch(/^.*Begin with \d stitches/);
   await page.goto('/');
   await expect(page.getByRole('link', { name: /^New object .*\d{4}/ })).toBeVisible();
 });
@@ -44,10 +44,10 @@ test('a tube is typed from the keyboard alone', async ({ page }) => {
   await expect(points(page)).toHaveCount(2);
   await page.keyboard.press('Enter');
   await settled(page);
-  await parts(page).nth(1).getByRole('button').click();
+  await parts(page).first().getByRole('button').click();
   await expect(field(page, 'Around')).toHaveValue('30');
   await expect(field(page, 'Along the fabric')).toHaveValue('12.5');
-  expect(await patternLines(page)).toContain('Chain');
+  expect(await patternLines(page)).toMatch(/Begin with \d\d stitches/);
 });
 
 test('a size can be typed right after choosing the kind of side', async ({ page }) => {
@@ -65,8 +65,8 @@ test('a click on the centre line closes the object', async ({ page }) => {
   await click(120, 200);
   await click(1, 300);
   await settled(page);
-  await expect(parts(page)).toHaveCount(3);
-  expect(await patternLines(page)).toContain('pull closed');
+  await expect(parts(page)).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /closed end/ })).toBeDisabled();
 });
 
 for (const [way, end] of [
@@ -111,7 +111,7 @@ test('an object is made even if the others cannot be read', async ({ page }) => 
   await click(120, 200);
   await page.getByRole('button', { name: 'Done' }).click();
   await settled(page);
-  await expect(parts(page)).toHaveCount(2);
+  await expect(parts(page)).toHaveCount(1);
 });
 
 test('what is typed comes into view, whatever its size', async ({ page }) => {

@@ -1,8 +1,7 @@
-import type { Design, Method } from '@spiral-crochet/core';
-import { useId, useRef } from 'react';
+import type { Method } from '@spiral-crochet/core';
+import { useId } from 'react';
 import { METHOD_BRIEFS, METHOD_NAMES } from '../pattern/text.ts';
 import type { ProjectContent } from '../projects/project.ts';
-import { USUAL_RIDGE_AVOIDANCE } from '../projects/starting-shapes.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 
 const METHODS: readonly Method[] = ['spiral', 'even-rounds'];
@@ -16,16 +15,15 @@ interface IncreasesPanelProps {
 /** Where the increases and decreases go. */
 export function IncreasesPanel({ content, onCommit, onClose }: IncreasesPanelProps) {
   const name = useId();
-  const ways = useRef<HTMLFieldSetElement>(null);
   const { design } = content;
-  const { method, ridgeAvoidance } = design.generation;
-  const placed = (change: Partial<Design['generation']>): ProjectContent => ({
+  const { method } = design.generation;
+  const placed = (method: Method): ProjectContent => ({
     ...content,
-    design: { ...design, generation: { ...design.generation, ...change } },
+    design: { ...design, generation: { ...design.generation, method } },
   });
   return (
     <Sheet title="Increases" from="Whole object" onClose={onClose}>
-      <fieldset ref={ways} className="ways">
+      <fieldset className="ways">
         <legend className="visually-hidden">How increases and decreases are placed</legend>
         {METHODS.map((one) => (
           <label key={one}>
@@ -33,7 +31,7 @@ export function IncreasesPanel({ content, onCommit, onClose }: IncreasesPanelPro
               type="radio"
               name={name}
               checked={one === method}
-              onChange={() => onCommit(placed({ method: one }))}
+              onChange={() => onCommit(placed(one))}
             />
             <span>
               {METHOD_NAMES[one]}
@@ -42,25 +40,6 @@ export function IncreasesPanel({ content, onCommit, onClose }: IncreasesPanelPro
           </label>
         ))}
       </fieldset>
-      {method === 'spiral' && ridgeAvoidance !== USUAL_RIDGE_AVOIDANCE && (
-        <>
-          <p className="hint">
-            {ridgeAvoidance < USUAL_RIDGE_AVOIDANCE
-              ? 'Here, more of them than usual lie right above each other.'
-              : 'Here, they are kept apart more than usual.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              onCommit(placed({ ridgeAvoidance: USUAL_RIDGE_AVOIDANCE }));
-              // This button goes.
-              ways.current?.querySelector<HTMLElement>(':checked')?.focus();
-            }}
-          >
-            Place them as usual
-          </button>
-        </>
-      )}
     </Sheet>
   );
 }

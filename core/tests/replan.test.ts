@@ -2,17 +2,14 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   type Design,
-  formatInstruction,
   type Gauge,
   generate,
   type LearnedGauge,
   parseDesign,
-  RECOUNT,
   replan,
   reviewPlan,
   roundCounts,
   rowAt,
-  toInstructions,
   type Worked,
   workedSoFar,
 } from '../src/index.ts';
@@ -27,7 +24,6 @@ import {
   radius,
   rise,
   SHAPES,
-  shiftedTube,
 } from '../validation/shapes.ts';
 
 function made(shape: Design) {
@@ -53,19 +49,15 @@ const withGauge = (shape: Design, width: number, height: number): Design => {
 interface Change {
   readonly width?: number;
   readonly height?: number;
-  readonly miscounted?: number;
 }
 
-/** Works a share of a pattern and plans the rest, with another gauge or number of live stitches. */
+/** Works a share of a pattern and plans the rest with another gauge. */
 function resume(shape: Design, share: number, change: Change = {}) {
-  const { width = 1, height = 1, miscounted = 0 } = change;
+  const { width = 1, height = 1 } = change;
   const before = made(shape);
-  const { operations, ringStitches } = before.pattern;
-  const done = Math.round(operations.length * share);
-  const live = operations[done - 1]?.live ?? ringStitches;
+  const done = Math.round(before.pattern.operations.length * share);
   const target = withGauge(shape, width, height);
-  const worked = workedSoFar(before, done, Math.max(3, live + miscounted));
-  return { before, done, target, resumed: planned(target, worked) };
+  return { before, done, target, resumed: planned(target, workedSoFar(before, done)) };
 }
 
 /** The part of the hat's pattern that is worked at the end of a round. */
@@ -73,14 +65,11 @@ const shareAt = (round: number) =>
   made(HAT).pattern.stitches.findIndex(({ turn }) => turn >= round) /
   made(HAT).pattern.stitches.length;
 
-const stepsOf = ({ operations }: Made['pattern']) =>
-  operations.map(({ code, consumes, produces }) =>
-    code === RECOUNT ? ([consumes, produces] as const) : code,
-  );
+const codesOf = ({ operations }: Made['pattern']) => operations.map(({ code }) => code);
 
 /** Live stitches after each round and rounds in all, by a stitch marker and the instructions alone. */
 function byMarker({ pattern }: Made) {
-  const worked = replay(pattern.ringStitches, stepsOf(pattern));
+  const worked = replay(pattern.ringStitches, codesOf(pattern));
   const passes = columnFrom(worked, 0);
   const end = worked.consumed[worked.consumed.length - 1];
   const live = passes
@@ -101,7 +90,6 @@ describe('planning the rest of a piece', () => {
     share: fc.double({ min: 0, max: 1, noNaN: true }),
     width: fc.double({ min: 0.8, max: 1.25, noNaN: true }),
     height: fc.double({ min: 0.8, max: 1.25, noNaN: true }),
-    miscounted: fc.integer({ min: -4, max: 6 }),
   });
 
   it('keeps what is worked and gives instructions that can be followed', async () => {
@@ -112,7 +100,7 @@ describe('planning the rest of a piece', () => {
         const withoutTarget = (pattern: Made['pattern']) =>
           pattern.operations.slice(0, done).map(({ target: _, ...operation }) => operation);
         expect(withoutTarget(resumed.pattern)).toEqual(withoutTarget(before.pattern));
-        const replayed = replay(ringStitches, stepsOf(resumed.pattern));
+        const replayed = replay(ringStitches, codesOf(resumed.pattern));
         expect(operations.map(({ live }) => live)).toEqual(replayed.live);
         expect(Math.min(...replayed.live)).toBeGreaterThanOrEqual(3);
         const positions = stitches.flatMap(({ intended, approximated }) => [
@@ -133,18 +121,15 @@ describe('planning the rest of a piece', () => {
       fc.property(fc.constantFrom(...chained), stops, (shape, pieces) => {
         let current = made(shape);
         let done = 0;
-        for (const { share, width, height, miscounted } of pieces) {
-          const { operations, ringStitches } = current.pattern;
-          done += Math.round((operations.length - done) * (0.5 + share / 2));
-          const live = operations[done - 1]?.live ?? ringStitches;
-          const worked = workedSoFar(current, done, Math.max(3, live + miscounted));
-          const saved: Worked = JSON.parse(JSON.stringify(worked));
+        for (const { share, width, height } of pieces) {
+          done += Math.round((current.pattern.operations.length - done) * (0.5 + share / 2));
+          const saved: Worked = JSON.parse(JSON.stringify(workedSoFar(current, done)));
           const next = planned(withGauge(shape, width, height), saved);
           const { turns, distances } = next.path;
           expect(turns.every((turn, i) => i === 0 || turn > turns[i - 1])).toBe(true);
           expect(distances.every((mm, i) => i === 0 || mm >= distances[i - 1])).toBe(true);
-          expect(stepsOf(next.pattern).slice(0, done)).toEqual(
-            stepsOf(current.pattern).slice(0, done),
+          expect(codesOf(next.pattern).slice(0, done)).toEqual(
+            codesOf(current.pattern).slice(0, done),
           );
           current = next;
         }
@@ -155,7 +140,7 @@ describe('planning the rest of a piece', () => {
 
   it('goes on from a changed plan after a decrease that spans two rounds', () => {
     const bent = SHAPES.find(({ name }) => name === 'bent tube')!;
-    const { resumed } = resume(bent, 0, { miscounted: 3 });
+    const { resumed } = resume(bent, 0, { width: 1.14 });
     const { pattern } = planned(bent, workedSoFar(resumed, 390));
     expect(pattern.stitches.every(({ approximated: { x } }) => Number.isFinite(x))).toBe(true);
   });
@@ -245,20 +230,20 @@ describe('a gauge that has changed', () => {
   });
 });
 
-describe('a wrong number of live stitches', () => {
+describe('live stitches that do not fit the new gauge', () => {
   const tube = cylinder(60, 300);
 
-  it.each([6, -6])('goes gradually: %d', (miscounted) => {
-    const { resumed, done } = resume(tube, 0.4, { miscounted });
+  it.each([6, -6])('are worked out gradually: %d', (surplus) => {
+    const { resumed, done } = resume(tube, 0.4, { width: 60 / (60 - surplus) });
     const { operations } = resumed.pattern;
-    const shaped = operations.slice(done + 1).filter(({ code }) => code !== 'PLAIN');
-    expect(shaped.map(({ code }) => code)).toEqual(Array(6).fill(miscounted > 0 ? 'DEC' : 'INC'));
+    const shaped = operations.slice(done).filter(({ code }) => code !== 'PLAIN');
+    expect(shaped.map(({ code }) => code)).toEqual(Array(6).fill(surplus > 0 ? 'DEC' : 'INC'));
     const apart = shaped.slice(1).map((s, i) => s.firstParent - shaped[i].firstParent);
     expect(Math.min(...apart)).toBeGreaterThan(20);
-    expect(operations.at(-1)?.live).toBe(60);
+    expect(operations.at(-1)?.live).toBe(60 - surplus);
   });
 
-  it('is never shaped away in a crowd, wherever it is found', async () => {
+  it('are never shaped away in a crowd, wherever the rest begins', async () => {
     const shapes = [HAT, tube, crown(100), ellipsoid(60, 60), ellipsoid(80, 35)];
     const somewhere = fc.oneof(
       fc.double({ min: 0.2, max: 1, noNaN: true }),
@@ -268,18 +253,16 @@ describe('a wrong number of live stitches', () => {
     const property = fc.property(
       fc.constantFrom(...shapes),
       somewhere,
-      fc.integer({ min: -8, max: 8 }),
-      (shape, share, miscounted) => {
-        const { resumed, done } = resume(shape, share, { miscounted });
-        const { stitchWidth, rowHeight } = shape.gauge;
+      fc.double({ min: 0.9, max: 1.1, noNaN: true }),
+      (shape, share, width) => {
+        const { resumed, done, target: planned } = resume(shape, share, { width });
+        const { stitchWidth, rowHeight } = planned.gauge;
         const { operations, stitches } = resumed.pattern;
-        const edges = operations
-          .slice(done + 1)
-          .map(({ firstParent, live, produces, consumes }) => ({
-            turn: stitches[firstParent].turn,
-            change: produces - consumes,
-            live,
-          }));
+        const edges = operations.slice(done).map(({ firstParent, live, produces, consumes }) => ({
+          turn: stitches[firstParent].turn,
+          change: produces - consumes,
+          live,
+        }));
         const fitting = (turn: number) => {
           const end = resumed.path.turns.at(-1)!;
           const rows = Math.min(end, turn + 0.5) + 0.5;
@@ -306,18 +289,16 @@ describe('a wrong number of live stitches', () => {
     await fc.assert(property, { numRuns: 120, seed: 3 });
   }, 60_000);
 
-  it('is kept if the shape grows to it soon', () => {
-    const { resumed, done } = resume(HAT, shareAt(40), { miscounted: 1 });
+  it('are kept if the shape grows to them soon', () => {
+    const { resumed, done } = resume(HAT, shareAt(40), { width: 1.1 });
     const codes = resumed.pattern.operations.slice(done).map(({ code }) => code);
     expect(codes).not.toContain('DEC');
   });
 
   it.each([
-    ['6 stitches too many', { miscounted: 6 }, 6],
-    ['6 stitches too few', { miscounted: -6 }, -6],
     ['stitches 6 % wider', { width: 1.06 }, 6],
     ['stitches 6 % narrower', { width: 0.94 }, -6],
-  ])('names the sizes that come too soon to be met: %s', (_, change, off) => {
+  ])('leave sizes that come too soon to be met, which are named: %s', (_, change, off) => {
     const missed = (round: number) =>
       resume(HAT, shareAt(round), change).resumed.diagnostics.flatMap((one) =>
         one.kind === 'size-missed' ? [one] : [],
@@ -330,18 +311,6 @@ describe('a wrong number of live stitches', () => {
     expect(Math.abs(ends.circumferenceMm)).toBeGreaterThan(1.5 * HAT.gauge.stitchWidth);
     expect(Math.abs(ends.circumferenceMm)).toBeLessThan(Math.abs(begins.circumferenceMm));
     expect(missed(40)).toEqual([]);
-  });
-
-  it('is part of the instructions', () => {
-    const { resumed } = resume(tube, 0.5, { miscounted: -2 });
-    expect(toInstructions(resumed.pattern).map((one) => formatInstruction(one, 'ST'))).toContain(
-      'Counted: 58 live stitches',
-    );
-  });
-
-  it('can be found right after the ring', () => {
-    const { resumed } = resume(shiftedTube(24, 40, 300), 0, { miscounted: 1 });
-    expect(resumed.pattern.operations[0]).toMatchObject({ code: RECOUNT, live: 25 });
   });
 });
 
@@ -357,7 +326,6 @@ it.each([
     },
     1,
   ],
-  ['an impossible count', { steps: [{ liveStitches: Number.NaN }] }, 0],
   ['no record of its place', { path: { turns: [], distances: [] } }, null],
 ])('refuses work with %s', (_, change, step) => {
   const worked = workedSoFar(made(HAT), 0);
@@ -417,8 +385,8 @@ it('goes on from the start that a piece has, whatever the gauge makes of its ope
   const tube = design('tube', node(radius(6.2)), [[rise(200), node(radius(20))]]);
   const worked = workedSoFar(made(tube), 60);
   const taller = withGauge(tube, 1, 1.1);
-  expect([worked.start, made(taller).pattern.start]).toEqual(['chain', 'magic-ring']);
+  expect([worked.start, made(taller).pattern.start]).toEqual(['opening', 'tip']);
   const { pattern } = planned(taller, worked);
-  expect(pattern.start).toBe('chain');
-  expect(toInstructions(pattern)[0]).toEqual({ kind: 'chain', count: worked.ringStitches });
+  expect(pattern.start).toBe('opening');
+  expect(pattern.ringStitches).toBe(worked.ringStitches);
 });

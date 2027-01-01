@@ -3,7 +3,7 @@ import { addressOf } from './address.ts';
 import { Editor } from './editor/Editor.tsx';
 import { Pen } from './editor/Pen.tsx';
 import type { Project } from './projects/project.ts';
-import type { ProjectStorage } from './projects/storage.ts';
+import type { Listed, ProjectStorage } from './projects/storage.ts';
 import { Start } from './start/Start.tsx';
 import { downloadProject } from './ui/download.ts';
 import { Guard } from './ui/Guard.tsx';
@@ -39,16 +39,16 @@ export function App({ storage }: { readonly storage: ProjectStorage }) {
 }
 
 function StartPage({ storage }: { readonly storage: ProjectStorage }) {
-  const [projects, setProjects] = useState<readonly Project[] | null>(null);
-  const refresh = useCallback(async () => setProjects(await storage.list()), [storage]);
+  const [listed, setListed] = useState<Listed | null>(null);
+  const refresh = useCallback(async () => setListed(await storage.list()), [storage]);
   useEffect(() => {
     void refresh();
     return storage.onChange(refresh);
   }, [refresh, storage]);
-  if (projects === null) return null;
+  if (listed === null) return null;
   return (
     <Start
-      projects={projects}
+      {...listed}
       storage={storage}
       onChanged={refresh}
       onOpen={(id) => {
@@ -65,16 +65,28 @@ interface OpenedProps {
 }
 
 function Opened({ id, storage, startsDrawing }: OpenedProps) {
-  const [project, setProject] = useState<Project | null | undefined>(null);
+  const [project, setProject] = useState<Project | 'outdated' | 'missing' | null>(null);
   useEffect(() => {
-    void storage.load(id).then(setProject);
+    const open = async () => {
+      const found = await storage.load(id);
+      if (found !== undefined) return found;
+      const { outdated } = await storage.list();
+      return outdated.some((one) => one.id === id) ? 'outdated' : 'missing';
+    };
+    void open().then(setProject);
   }, [id, storage]);
   if (project === null) return null;
-  if (project === undefined) {
+  if (project === 'outdated' || project === 'missing') {
     return (
       <main className="message">
-        <h1>This object is not here</h1>
-        <p>It was deleted, or is in another browser. A copy saved there brings it over.</p>
+        {project === 'outdated' ? (
+          <h1>This object is from an earlier version of the app and cannot be opened</h1>
+        ) : (
+          <>
+            <h1>This object is not here</h1>
+            <p>It was deleted, or is in another browser. A copy saved there brings it over.</p>
+          </>
+        )}
         <a className="button" href="#/">
           All objects
         </a>

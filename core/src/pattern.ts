@@ -1,4 +1,3 @@
-import type { Design } from './design.ts';
 import type { Operation } from './stitches.ts';
 import type { Vec3 } from './surface.ts';
 
@@ -39,18 +38,18 @@ export interface Stitch {
 }
 
 /**
- * What the first stitches are worked into: a magic ring, which is pulled closed, or a chain joined
- * into a ring, one stitch into each of its chains.
+ * What the first round lies around: a tip, which its stitches cover, or an opening that is too wide
+ * for that, along whose edge they stand.
  */
-export type Start = 'magic-ring' | 'chain';
+export type Start = 'tip' | 'opening';
 
 export interface Pattern {
   readonly start: Start;
-  readonly end: Design['shape']['end'];
+  readonly end: 'open' | 'closed';
   /** The stitches of the first round. */
   readonly ringStitches: number;
   readonly operations: readonly WorkedOperation[];
   readonly stitches: readonly Stitch[];
-  /** Number of stitches in the last turn, whose height tapers off to nothing. */
-  readonly taperStitches: number;
+  /** Live stitches at the end. Their height tapers off to nothing. */
+  readonly stitchesLeft: number;
 }

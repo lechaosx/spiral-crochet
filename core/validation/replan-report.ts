@@ -1,4 +1,4 @@
-import type { Design, Gauge } from '../src/design.ts';
+import { type Design, type Gauge, isClosed } from '../src/design.ts';
 import { designGauge, gaugeOf, learnFrom, type Observation } from '../src/gauge.ts';
 import { generate } from '../src/generate.ts';
 import { startingProfile } from '../src/material.ts';
@@ -42,7 +42,7 @@ function measureFinished(
   const passes = columnFrom(worked, 0);
   const end = worked.consumed[worked.consumed.length - 1];
   const turns = passes.map((_, turn) => turn);
-  const drawnMm = surface.length - (shape.end === 'closed' ? fabric.rowHeight : 0);
+  const drawnMm = surface.length - (isClosed(shape) ? fabric.rowHeight : 0);
   // Working on starts half a row up, and the taper adds nothing on average.
   const lengthMm = (interpolate(passes, turns, end) + 0.5) * fabric.rowHeight;
 

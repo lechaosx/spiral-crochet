@@ -1,19 +1,9 @@
 import { parseDesign, parseRecord } from '@spiral-crochet/core';
-import { readMaterial, withUnknownMaterial } from './material.ts';
-import { type Creation, contentOf, type ProjectContent } from './project.ts';
+import { readMaterial } from './material.ts';
+import { type Creation, contentOf, type ProjectContent, VERSION } from './project.ts';
 import { movesIn, operationsIn, type Plan, type Work } from './work.ts';
 
 const FORMAT = 'spiral-crochet-project';
-/** Goes up when files gain content that older versions of the app would drop or misread. */
-const VERSION = 6;
-/**
- * Versions that can be read. Version 1 has no name and abbreviation of the stitch. Up to version 2
- * the material is not noted. Version 3 has no parts whose ends are let go of each other. Up to version
- * 4 there are no even rounds, and up to version 5 nothing is said about what is crocheted.
- */
-const READABLE: readonly unknown[] = [1, 2, 3, 4, 5, VERSION];
-const WITHOUT_MATERIAL: readonly unknown[] = [1, 2];
-const WITHOUT_WORK: readonly unknown[] = [1, 2, 3, 4, 5];
 
 export function writeProjectFile(creation: Creation): string {
   const { work } = creation;
@@ -44,27 +34,28 @@ export function readProjectFile(text: string): ParsedFile {
   if (!isObject(file) || file.format !== FORMAT) {
     return refuse('It is not a project file made by this app.');
   }
-  if (typeof file.version === 'number' && file.version > VERSION) {
+  if (typeof file.version !== 'number') return refuse(DAMAGED);
+  if (file.version > VERSION) {
     return refuse('It was made by a newer version of this app. Reload the page to update.');
   }
-  if (!READABLE.includes(file.version)) return refuse(DAMAGED);
-  const read = readContent(file, !WITHOUT_MATERIAL.includes(file.version));
-  if (!read.ok) return read;
-  const work = WITHOUT_WORK.includes(file.version) ? null : readWork(file.work);
-  if (work === undefined) return refuse(DAMAGED);
-  return { ...read, work };
+  if (file.version < VERSION) return refuse('It was made by an earlier version of this app.');
+  const content = readContent(file);
+  const work = readWork(file.work);
+  if (content === null || work === undefined) return refuse(DAMAGED);
+  return { ok: true, content, work };
 }
 
-function readContent(
-  { startsAt, design, material, setGauges }: Record<string, unknown>,
-  hasMaterial: boolean,
-): Refused | { readonly ok: true; readonly content: ProjectContent } {
-  const noted = hasMaterial && readMaterial(material, setGauges);
-  if ((startsAt !== 'top' && startsAt !== 'bottom') || noted === null) return refuse(DAMAGED);
+/** Null if it makes no sense. */
+function readContent({
+  startsAt,
+  design,
+  material,
+  setGauges,
+}: Record<string, unknown>): ProjectContent | null {
+  const noted = readMaterial(material, setGauges);
   const parsed = parseDesign(design);
-  if (!parsed.ok) return refuse(DAMAGED);
-  const read = { design: parsed.design, startsAt } as const;
-  return { ok: true, content: noted ? { ...read, ...noted } : withUnknownMaterial(read) };
+  if ((startsAt !== 'top' && startsAt !== 'bottom') || noted === null || !parsed.ok) return null;
+  return { design: parsed.design, startsAt, ...noted };
 }
 
 const isCount = (value: unknown, most: number): value is number =>
@@ -77,11 +68,11 @@ function readWork(value: unknown): Work | null | undefined {
   const plans = value.plans.flatMap((one: unknown): Plan[] => {
     if (!isObject(one) || !isObject(one.content)) return [];
     const { kept } = one;
-    const read = readContent(one.content, true);
+    const content = readContent(one.content);
     const record = parseRecord(one.record);
-    if (!read.ok || record === null) return [];
+    if (content === null || record === null) return [];
     if (kept !== null && !isCount(kept, operationsIn(record))) return [];
-    return [{ content: read.content, record, kept }];
+    return [{ content, record, kept }];
   });
   if (plans.length < value.plans.length) return undefined;
   const { made, jump } = value;

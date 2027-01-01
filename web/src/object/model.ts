@@ -53,7 +53,7 @@ export interface Tiles {
 /** What is known about every stitch, by its index. */
 export interface StitchTable {
   readonly count: number;
-  /** The operation that made it; -1 in the ring. */
+  /** The operation that made it; -1 in the first round. */
   readonly operation: Int32Array<ArrayBuffer>;
   /** What that is, as one of `TILES`. */
   readonly kind: Uint8Array<ArrayBuffer>;
@@ -90,7 +90,6 @@ export function asWorked(design: Design, startsAt: StartsAt): Design {
   const mirror = (node: Design['shape']['tip']) => ({
     ...node,
     offset: { x: node.offset.x, y: -node.offset.y },
-    section: { ...node.section, twist: -node.section.twist },
   });
   const { shape } = design;
   return {
@@ -270,19 +269,19 @@ function describeDrawn(surface: Surface, show: (at: Vec3) => Vec3): DrawnShape {
   const positions = new Float32Array(rows.length * around * 3);
   rows.forEach(({ value }, r) => {
     for (let c = 0; c < around; c++) {
-      const { x, y, z } = show(rowPoint(value, surface.lobes, (2 * Math.PI * c) / around));
+      const { x, y, z } = show(rowPoint(value, (2 * Math.PI * c) / around));
       positions.set([x, y, z], 3 * (r * around + c));
     }
   });
   const ring = (value: RowProfile, samples: number) =>
     Array.from({ length: samples + 1 }, (_, i) =>
-      show(rowPoint(value, surface.lobes, (2 * Math.PI * i) / samples)),
+      show(rowPoint(value, (2 * Math.PI * i) / samples)),
     );
   return {
     positions,
     points: surface.nodeDistances.map((distance) => flat(ring(rowAt(surface, distance).value, 96))),
     sides: surface.segments.map(({ rows: own }) =>
-      flat(own.map(({ value }) => show(rowPoint(value, surface.lobes, 0)))),
+      flat(own.map(({ value }) => show(rowPoint(value, 0)))),
     ),
   };
 }

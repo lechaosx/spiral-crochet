@@ -13,9 +13,9 @@ import {
   useState,
 } from 'react';
 import type { StitchTable } from '../object/model.ts';
-import { type Chosen, choose, chooseStep, lineOf, stepOf } from '../pattern/chosen.ts';
+import { lineOf, stepOf, stitchOfStep } from '../pattern/chosen.ts';
 import type { Line, Section } from '../pattern/summary.ts';
-import { NOT_FULL, roundName, unbroken } from '../pattern/text.ts';
+import { leftText, NOT_FULL, roundName, unbroken } from '../pattern/text.ts';
 import { leaveField } from '../ui/leave-field.ts';
 
 export interface Made {
@@ -36,13 +36,15 @@ interface PatternLinesProps {
   /** They are split by round, and say how many stitches each has. */
   readonly hasRounds: boolean;
   readonly stitches: StitchTable;
+  /** How many are left on the edge at the end. */
+  readonly stitchesLeft: number;
   /** What the plain stitch is called. */
   readonly abbreviation: string;
   /** Null where none can be chosen, because the pattern is an old one. */
-  readonly onChoose: ((chosen: Chosen | null) => void) | null;
+  readonly onChoose: ((stitch: number | null) => void) | null;
   /** Goes on from the chosen stitch in the direction of an arrow key. */
   readonly onWalk: (key: string) => void;
-  readonly chosen: Chosen | null;
+  readonly chosen: number | null;
   /** How far it is crocheted; null where that is not shown. */
   readonly made: Made | null;
   readonly mark: LineMark | null;
@@ -55,7 +57,7 @@ const PAGE = 1500;
 
 export const PatternLines = memo(function PatternLines(props: PatternLinesProps) {
   const { sections, hasRounds, stitches, abbreviation, onChoose, onWalk, chosen, isShown } = props;
-  const { made, mark } = props;
+  const { made, mark, stitchesLeft } = props;
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const lines = useMemo(() => sections.flatMap((section) => section.lines), [sections]);
@@ -71,7 +73,7 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
     if (pageOfCurrent !== null) setTurned(pageOfCurrent);
   }, [pageOfCurrent]);
   /** What was chosen by pointing at it here stays under the pointer. */
-  const pointedAt = useRef<Chosen | null | undefined>(undefined);
+  const pointedAt = useRef<number | null | undefined>(undefined);
   const isPressing = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page or form moves it as well, and nothing out of view can be scrolled to
   useLayoutEffect(() => {
@@ -93,7 +95,7 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
         line === lines[own.line] &&
         (step === null || step === stepOf(line, own.stitch, stitches));
       // The line and the step that are worked on lead back to there, and not to where they begin.
-      const chosenHere = step === null ? choose(line) : chooseStep(line, step, stitches);
+      const chosenHere = step === null ? line.stitches.first : stitchOfStep(line, step, stitches);
       const next = isOwn ? null : chosenHere;
       if (next !== before) pointedAt.current = next;
       onChoose?.(next);
@@ -118,7 +120,7 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
     const target = targets[event.key];
     if (target === undefined) return;
     event.preventDefault();
-    onChoose(choose(lines[target]));
+    onChoose(lines[target].stitches.first);
   };
 
   let from = 0;
@@ -169,7 +171,7 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
                 id={`${id}-${index}`}
                 line={line}
                 isChosen={index === current}
-                step={index === current && chosen ? stepOf(line, chosen.stitch, stitches) : null}
+                step={index === current && chosen !== null ? stepOf(line, chosen, stitches) : null}
                 progress={made === null ? null : progressOf(index, made.line)}
                 next={index === made?.line ? stepOf(line, made.stitch, stitches) : null}
                 mark={index === mark?.line ? mark.text : null}
@@ -181,10 +183,12 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
           </div>
         ))}
       </div>
-      {page + 1 < pages && (
+      {page + 1 < pages ? (
         <button type="button" onClick={() => setTurned(page + 1)}>
           Show the next {formatCount(Math.min(PAGE, lines.length - (page + 1) * PAGE))}
         </button>
+      ) : (
+        <p>{leftText(stitchesLeft)}</p>
       )}
     </>
   );

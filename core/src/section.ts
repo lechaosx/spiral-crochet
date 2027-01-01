@@ -2,7 +2,6 @@
 export interface Outline {
   aspect: number;
   squareness: number;
-  lobeDepth: number;
 }
 
 /** Radius of an outline at one angle, with its derivatives. */
@@ -14,18 +13,18 @@ export interface OutlineSample {
   rate: number;
 }
 
-export const isRound = ({ aspect, squareness, lobeDepth }: Outline): boolean =>
-  aspect === 1 && squareness === 0 && lobeDepth === 0;
+export const isRound = ({ aspect, squareness }: Outline): boolean =>
+  aspect === 1 && squareness === 0;
 
 /**
  * Samples around a row that integrate it to about ten digits. The error of equally spaced samples
  * falls off exponentially with their number times the distance from the real axis at which the
  * outline, as a function of a complex angle, has its nearest singularity.
  */
-export function samplesFor({ aspect, squareness, lobeDepth }: Outline, lobes: number): number {
+export function samplesFor({ aspect, squareness }: Outline): number {
   const distance =
     Math.atanh((2 * Math.sqrt(1 - squareness * squareness)) / (aspect + 1 / aspect)) / 2;
-  return 4 * Math.ceil(Math.max(32, 50 / distance, lobeDepth > 0 ? 48 * lobes : 0) / 4);
+  return 4 * Math.ceil(Math.max(32, 50 / distance) / 4);
 }
 
 /**
@@ -33,9 +32,8 @@ export function samplesFor({ aspect, squareness, lobeDepth }: Outline, lobes: nu
  * ratio: it is smooth for every squareness s below 1, which keeps quadrature around it accurate.
  */
 export function sampleOutline(
-  { aspect, squareness, lobeDepth }: Outline,
+  { aspect, squareness }: Outline,
   rates: Outline,
-  lobes: number,
   angle: number,
   out: OutlineSample,
 ): void {
@@ -53,21 +51,18 @@ export function sampleOutline(
   const rootRate = (p * pRate - squareness * rates.squareness * q) / root;
   const radius = Math.sqrt(2 / (p + root));
   const factor = (-radius * radius * radius) / 4;
-  const wave = Math.cos(lobes * angle);
-  const lobe = 1 + lobeDepth * wave;
-  out.radius = radius * lobe;
-  out.slope =
-    factor * (pSlope + rootSlope) * lobe - radius * lobeDepth * lobes * Math.sin(lobes * angle);
-  out.rate = factor * (pRate + rootRate) * lobe + radius * rates.lobeDepth * wave;
+  out.radius = radius;
+  out.slope = factor * (pSlope + rootSlope);
+  out.rate = factor * (pRate + rootRate);
 }
 
-const UNCHANGING: Outline = { aspect: 0, squareness: 0, lobeDepth: 0 };
+const UNCHANGING: Outline = { aspect: 0, squareness: 0 };
 
-export function outlinePerimeter(outline: Outline, lobes: number, samples: number): number {
+export function outlinePerimeter(outline: Outline, samples: number): number {
   const sample: OutlineSample = { radius: 0, slope: 0, rate: 0 };
   let total = 0;
   for (let i = 0; i < samples; i++) {
-    sampleOutline(outline, UNCHANGING, lobes, (2 * Math.PI * i) / samples, sample);
+    sampleOutline(outline, UNCHANGING, (2 * Math.PI * i) / samples, sample);
     total += Math.hypot(sample.radius, sample.slope);
   }
   return (total * 2 * Math.PI) / samples;

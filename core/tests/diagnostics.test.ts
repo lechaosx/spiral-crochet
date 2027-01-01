@@ -97,23 +97,24 @@ describe('shaping-too-fast', () => {
 });
 
 it('reports an outline that whole stitches cannot follow, even where it stays centred', () => {
-  const star = { lobeDepth: 0.4 };
-  const shape = design('star', node(radius(0), corner, star), [
-    [rise(5), node(radius(120), corner, star)],
+  const slat = { aspect: 4 };
+  const shape = design('slat', node(radius(0), corner, slat), [
+    [rise(5), node(radius(60), corner, slat)],
   ]);
   const [found] = find(shape, 'misplaced-shaping');
   expect(found.stitches).toBeGreaterThan(5);
-  // Its points ask for too much in every row, which is one problem.
+  // Its ends ask for too much in every row, which is one problem.
   expect(find(shape, 'shaping-too-fast')).toHaveLength(1);
   expect(found.offCentreMm).toBeLessThan(2 * GAUGE.stitchWidth);
 });
 
 it('says where the count was given up for placement', () => {
-  const shape = design('star into a circle', node(stitches(30), corner, { lobeDepth: 0.3 }), [
-    [rise(40), node(stitches(80))],
+  const shape = design('square into a circle', node(stitches(30), corner, { squareness: 0.99 }), [
+    [rise(30), node(stitches(80))],
   ]);
-  const found = find(shape, 'count-given-up').at(-1)!;
-  expect(found.fitting).toBeCloseTo(80, 0);
+  const [found] = find(shape, 'count-given-up');
+  expect(found.fitting).toBeGreaterThan(30);
+  expect(found.fitting).toBeLessThan(80);
   expect(Math.abs(found.live - found.fitting)).toBeGreaterThan(1.5);
   expect(find(shape, 'shaping-too-fast')).toEqual([]);
 });
@@ -231,7 +232,7 @@ describe('layers of fabric', () => {
       [rise(-40), { ...node(radius(40 + gap)), ...change }],
     ]);
   /** The same outline as a circle for all that can be measured, but not taken for one. */
-  const nearlyRound = { section: { aspect: 1 + 1e-9, squareness: 0, lobeDepth: 0, twist: 0 } };
+  const nearlyRound = { section: { aspect: 1 + 1e-9, squareness: 0 } };
 
   it.each([
     [2, {}],
@@ -304,7 +305,7 @@ describe('layers of fabric', () => {
   });
 
   const THICK = { stitchWidth: 4, rowHeight: 3, thickness: 6 };
-  const star = { lobeDepth: 0.6 };
+  const square = { squareness: 0.97 };
   it.each([
     ...SHAPES,
     MUSHROOM_HAT,
@@ -314,12 +315,14 @@ describe('layers of fabric', () => {
     ellipsoid(60, 60, { gauge: THICK }),
     ellipsoid(8, 40),
     cone(5, 200),
-    design('flat star', node(radius(0), corner, star), [[rise(0), node(radius(80), corner, star)]]),
+    design('flat square', node(radius(0), corner, square), [
+      [rise(0), node(radius(80), corner, square)],
+    ]),
     design('flat cone', node(radius(0), corner, { aspect: 5 }), [
       [rise(100), node(radius(60), corner, { aspect: 5 })],
     ]),
-    design('twisted square', node(radius(30), corner, { squareness: 0.95 }), [
-      [rise(80), node(radius(30), corner, { squareness: 0.95, twist: 180 })],
+    design('square turning into a slat', node(radius(30), corner, { squareness: 0.95 }), [
+      [rise(80), node(radius(30), corner, { aspect: 3 })],
     ]),
     design('zigzag', node(radius(40)), [
       [rise(10), node(radius(50))],

@@ -54,10 +54,8 @@ describe.each(STARTING_SHAPES)('the lines of $id', ({ content: { design } }) => 
       if (line.rounds !== null) expect(line.rounds.from).toBe(next + 1);
       own.push(line);
       if (line.around === null) continue;
-      expect(['work', 'ring']).toContain(line.instruction.kind);
       const { from, to } = own[0].rounds!;
-      const worked = own.filter(({ instruction: { kind } }) => kind === 'work' || kind === 'ring');
-      const count = worked.reduce((sum, one) => sum + one.stitches.count, 0);
+      const count = own.reduce((sum, one) => sum + one.stitches.count, 0);
       expect(count).toBe((to - from + 1) * line.around);
       for (let round = from; round <= to; round++) expect(made[round - 1]).toBe(line.around);
       next = to;
@@ -77,13 +75,13 @@ it('writes the pattern with and without rounds', () => {
   const pattern = patternOf(design);
   const plain = patternSheet(madeOf(design), pattern, { hasRounds: false, unit: 'cm' });
   expect(plain).toMatch(
-    /^Antenna, 362 stitches:\nMagic ring: 5 HDC {2}\(5 around\)\n61 HDC, INC {2}\(6 around\)$/m,
+    /^Antenna, 362 stitches:\nBegin with 5 stitches\n61 HDC, INC {2}\(6 around\)$/m,
   );
   expect(plain).toMatch(/^\[.*INC\] × \d {2}\(\d+ around\)$/m);
   expect(plain).toMatch(/^Crown, 1,248 stitches:$/m);
   expect(plain).not.toContain('Round 1');
   const split = patternSheet(madeOf(design), pattern, { hasRounds: true, unit: 'cm' });
-  expect(split).toMatch(/^Antenna, \d+ stitches:\nRound 1: Magic ring: 5 HDC {2}\(5 around\)$/m);
+  expect(split).toMatch(/^Antenna, \d+ stitches:\nRound 1: Begin with 5 stitches$/m);
   expect(split).toMatch(/^Rounds 2–13: \[5 HDC\] × 12 {2}\(5 around\)$/m);
   expect(split).toMatch(/^Round 14: HDC, INC, 3 HDC {2}\(6 around\)$/m);
   expect(split).toMatch(/HDC {2}\(\d+ around, not a full round\)$/m);
@@ -117,14 +115,22 @@ it('says at its top what is made, how large and with what', () => {
     '',
   ]);
   expect(sheet('in')).toContain('19.7 stitches and 16.9 rows in 4 inches');
-  const unnoted = { design, material: { yarn: '', hookMm: null } };
-  expect(patternSheet(unnoted, patternOf(design), { hasRounds: false, unit: 'cm' })).toContain(
-    '\nhalf double crochet (US), 19.4 stitches',
-  );
 });
 
-it('says of a decrease across the marker what it takes, where there is one', () => {
-  const across = 'takes the first stitch of that same round, the one with the marker';
+it('ends by telling how many stitches are left', () => {
+  const lastLine = (id: string, hasRounds: boolean) => {
+    const design = designOf(id);
+    const sheet = patternSheet(madeOf(design), patternOf(design), { hasRounds, unit: 'cm' });
+    return sheet.trimEnd().split('\n').at(-1);
+  };
+  for (const hasRounds of [true, false]) {
+    expect(lastLine('mushroom-hat', hasRounds)).toBe('153 stitches are left.');
+    expect(lastLine('ball', hasRounds)).toBe('8 stitches are left.');
+  }
+});
+
+it('says of a decrease across the end of a round what it takes, where there is one', () => {
+  const across = 'takes the first stitch of that same round';
   const sheet = (id: string, hasRounds: boolean) =>
     patternSheet(madeOf(designOf(id)), patternOf(designOf(id)), { hasRounds, unit: 'cm' });
   expect(sheet('ball', true)).toContain(across);
@@ -143,20 +149,19 @@ it('keeps counts with what they count where lines break', () => {
   ]);
 });
 
-it('starts a tube with a chain and works its first round into that', () => {
+it('begins a tube with its first round, as it does a closed tip', () => {
   const cone = designOf('cone');
   const tube = { ...cone, shape: resizeNode(cone.shape, 0, 416) };
   const pattern = patternOf(tube);
   for (const hasRounds of [true, false]) {
     const sheet = patternSheet(madeOf(tube), pattern, { hasRounds, unit: 'cm' });
     expect(sheet).toMatch(
-      /Chain (\d+) and join them into a ring without twisting {2}\(\1 around\)\n\1 HDC, one in each chain {2}\(\1 around\)$/m,
+      hasRounds ? /^Round 1: Begin with 80 stitches$/m : /^Begin with 80 stitches$/m,
     );
-    expect(sheet).toContain('After that, don’t join or turn.');
-    expect(sheet).not.toContain('Magic ring');
   }
   for (const [{ lines }] of [pattern.sections, pattern.byRound]) {
-    expect(lines.map(({ instruction }) => instruction.kind).slice(0, 2)).toEqual(['chain', 'ring']);
+    expect(lines[0].stitches).toEqual({ first: 0, count: 80 });
+    expect(lines[1].instruction.kind).toBe('work');
   }
 });
 
@@ -167,8 +172,7 @@ it('calls the stitch what the user calls it', () => {
   const pattern = patternOf(named);
   for (const hasRounds of [true, false]) {
     const sheet = patternSheet(madeOf(named), pattern, { hasRounds, unit: 'cm' });
-    expect(sheet).toContain('MS = moss stitch');
-    expect(sheet).toMatch(/Magic ring: \d MS\b/);
+    expect(sheet).toContain('\nmoss stitch, 4 mm hook');
     expect(sheet).toMatch(/\d+ MS\b/);
     expect(sheet).not.toMatch(/HDC|PLAIN|double/);
   }

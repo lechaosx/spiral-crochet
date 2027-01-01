@@ -26,9 +26,7 @@ const DEFAULTS: Preferences = {
 
 function read(): Preferences {
   try {
-    const kept = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
-    // Earlier versions could also show the radius.
-    return kept.measure === 'radius' ? { ...kept, measure: DEFAULTS.measure } : kept;
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
   } catch {
     return DEFAULTS;
   }

@@ -6,12 +6,11 @@ import {
   dragPoint,
   field,
   fillStorage,
-  goOnAt,
   goTo,
+  goToLastStep,
   menuOf,
   nameField,
   openMenu,
-  openSetting,
   openShare,
   patternLines,
   placeBy,
@@ -24,7 +23,7 @@ import {
   type,
 } from './helpers.ts';
 
-/** Rewrites what the browser has stored, which another version of the app may have saved. */
+/** Rewrites what the browser has stored. */
 async function changeStored(
   page: import('@playwright/test').Page,
   // biome-ignore lint/suspicious/noExplicitAny: what is stored may have any form
@@ -63,32 +62,46 @@ test('work is there again after a reload', async ({ page }) => {
   await expect(field(page, 'Across')).toHaveValue('14.3');
 });
 
-test('an object saved by the first version opens with the same pattern', async ({ page }) => {
-  await startWith(page, 'Cone');
-  const pattern = await patternLines(page);
-  await changeStored(page, ([{ material, setGauges, design, ...cone }]) => {
-    const { tip, segments, ...shape } = design.shape;
-    const node = ({ join, ...rest }: Record<string, unknown>) => ({
-      ...rest,
-      tangent: { kind: 'corner', in: null, out: null },
-    });
-    const [{ placement, to }] = segments;
-    const before = {
-      ...design,
-      version: 1,
-      shape: { ...shape, tip: node(tip), segments: [{ placement, to: node(to) }] },
-      generation: { ...design.generation, stitch: 'hdc' },
-    };
-    return [{ ...cone, design: before }];
-  });
-  await page.reload();
-  await settled(page);
-  // Parts had no names then.
-  expect(await patternLines(page)).toBe(pattern?.replace('Side', 'Part 1'));
-  await openSetting(page, 'Yarn and stitch');
-  await expect(page.getByLabel('Stitch', { exact: true })).toHaveValue(
-    'HDC, half double crochet (US)',
+test('objects of an earlier version are not opened, and stay until they are deleted', async ({
+  page,
+}) => {
+  // Anything that is served can make the store before the app opens it.
+  await page.goto('/favicon.svg');
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('spiral-crochet', 1);
+        opening.onupgradeneeded = () => {
+          const store = opening.result.createObjectStore('projects', { keyPath: 'id' });
+          for (const [id, name] of [
+            ['hat', 'Old hat'],
+            ['vase', 'Old vase'],
+          ]) {
+            store.put({ id, deletedAt: null, editedAt: 1, design: { version: 2, name } });
+            store.put({ id: `${id}/work`, work: { plans: [], made: 3, jump: null } });
+          }
+        };
+        opening.onsuccess = () => {
+          opening.result.close();
+          resolve();
+        };
+        opening.onerror = () => reject(opening.error);
+      }),
   );
+  await startWith(page, 'Cone');
+  await page.goto('/#/object/hat');
+  await expect(page.getByRole('heading', { name: /earlier version of the app/ })).toBeVisible();
+  await page.getByRole('link', { name: 'All objects' }).click();
+  await expect(page.getByText('From an earlier version of the app')).toBeVisible();
+  const outdated = (name: string) => page.locator('.bin').getByText(name);
+  await expect(page.getByRole('link', { name: /Old|Cone/ })).toHaveCount(1);
+  await expect(outdated('Old hat').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Delete for good Old hat' }).click();
+  await expect(outdated('Old hat')).toHaveCount(0);
+  await page.reload();
+  await expect(outdated('Old vase').first()).toBeVisible();
+  await expect(outdated('Old hat')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^Cone/ })).toBeVisible();
 });
 
 test('a damaged object does not hide the others', async ({ page }) => {
@@ -181,10 +194,9 @@ test('an object shows how far it is, and leads to where it goes on', async ({ pa
   await expect(ball).toContainText('Not begun yet');
   await ball.click();
   await startCrocheting(page);
-  await goOnAt(page, 'pull closed');
-  await expect(page.locator('.progress')).toContainText(/^([\d,]+) of \1/);
+  await goToLastStep(page);
   await page.getByRole('link', { name: 'All objects' }).click();
-  await expect(ball).toContainText('Crocheting, 100 %');
+  await expect(ball).toContainText(/Crocheting, 9\d %/);
   await ball.click();
   await done(page).click();
   await page.getByRole('link', { name: 'All objects' }).click();
@@ -287,7 +299,7 @@ test('the pattern is handed to other apps where the device can do that', async (
   const share = await openShare(page);
   await expect(share.getByRole('button', { name: 'Copy as text' })).toHaveCount(0);
   await share.getByRole('button', { name: 'Send as text' }).click();
-  await expect.poll(() => page.title()).toContain('Magic ring:');
+  await expect.poll(() => page.title()).toContain('Begin with');
   expect(JSON.parse(await page.title()).title).toBe('Cone');
 });
 
@@ -350,7 +362,7 @@ test('objects can be made and copying is explained over plain HTTP', async ({ pa
   const selected = await byHand.evaluate((area: HTMLTextAreaElement) =>
     area.value.slice(area.selectionStart, area.selectionEnd),
   );
-  expect(selected).toMatch(/^Cone\n[\s\S]*Magic ring:/);
+  expect(selected).toMatch(/^Cone\n[\s\S]*Begin with/);
 });
 
 test('an object deleted in another window can be brought back', async ({ page, context }) => {
@@ -401,29 +413,6 @@ test('an object that cannot be drawn leaves a way back and can be exported', asy
   expect((await download).suggestedFilename()).toBe('cone.crochet.json');
   await page.getByRole('link', { name: 'All objects' }).click();
   await expect(objects(page)).toHaveCount(1);
-});
-
-test('a window with an older version of the app cannot take away what is crocheted', async ({
-  page,
-}) => {
-  await startWith(page, 'Ball');
-  await startCrocheting(page);
-  for (let i = 0; i < 5; i++) await done(page).click();
-  await settled(page);
-  const place = await toDo(page);
-  // It stores what it knows of an object.
-  await changeStored(page, (records) =>
-    records
-      .filter(({ design }) => design)
-      .map(({ id, design, startsAt, material, setGauges, deletedAt }) => ({
-        ...{ id, startsAt, material, setGauges, deletedAt, editedAt: Date.now() },
-        design: { ...design, name: 'Red ball' },
-      })),
-  );
-  await page.reload();
-  await expect(done(page)).toBeVisible();
-  await expect(nameField(page)).toHaveValue('Red ball');
-  expect(await toDo(page)).toBe(place);
 });
 
 test('a window lets go of the objects once a newer version of the app stores them', async ({
