@@ -1,4 +1,5 @@
 import { type Design, type Diagnostic, partNames } from '@spiral-crochet/core';
+import { USUAL_RIDGE_AVOIDANCE } from '../projects/starting-shapes.ts';
 import { drawnHandle, isSmooth, sizeOf, spaceNodes, whyNotJoined } from '../shape/edits.ts';
 import { nodesOf, type Shape, sketchOf } from '../shape/nodes.ts';
 import { isRoundOutline } from '../shape/view.ts';
@@ -80,7 +81,9 @@ function lookAt(stretch: Finding['stretch'], shape: Shape, reach = 0) {
   };
 }
 
-const CHOOSE_SPIRAL = `choose “${METHOD_NAMES.spiral}” in the stage “Stitches”`;
+/** Where increases are placed, which is not in view while a part is chosen. */
+const INCREASES = 'under “Increases” in “Whole object”';
+const CHOOSE_SPIRAL = `choose “${METHOD_NAMES.spiral}” ${INCREASES}`;
 
 /** Explains a finding about a new design in the words of someone who crochets. */
 export function explain(finding: Finding, design: Design, unit: Unit): Explanation {
@@ -148,9 +151,12 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
     case 'count-given-up': {
       const { live, fitting, radiusMm } = diagnostic;
       const isShort = live < fitting;
+      // No lower value than the usual one can be chosen, so up to there only the shape can change.
       // The first stitches have none before them to be kept apart from.
       const isSpread =
-        !isInRounds && generation.ridgeAvoidance > 0 && diagnostic.operations.from > 0;
+        !isInRounds &&
+        generation.ridgeAvoidance > USUAL_RIDGE_AVOIDANCE &&
+        diagnostic.operations.from > 0;
       const { isRound, isShifted, withExtraFabric } = lookAt(stretch, shape, nearby);
       const hasExtraFabric = withExtraFabric.length > 0;
       // Even rounds only miss the count where there is no room for enough increases or decreases.
@@ -165,10 +171,11 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
         !isRound && 'make the outline rounder',
         isShifted && 'let it shift sideways over a longer distance',
         isSudden && hasExtraFabric && `reduce the extra fabric at ${nameNodes(withExtraFabric)}`,
-        isSudden && 'let the size change over a longer distance',
-        onlySpread && 'lower the spread of increases',
+        onlySpread && `choose “Place them as usual” ${INCREASES}`,
+        (isSudden || onlySpread) && 'let the size change over a longer distance',
       ].filter((remedy) => remedy !== false);
-      const second = isSpread && !isRound ? ' Lowering the spread of increases may help too.' : '';
+      const second =
+        isSpread && !isRound ? ` “Place them as usual” ${INCREASES} may help too.` : '';
       const reason = isSudden
         ? 'The shape changes too quickly here for whole stitches to follow.'
         : `That keeps the increases and decreases ${reasons.join(' and ')}.`;

@@ -1,13 +1,15 @@
+import { LocateFixed } from 'lucide-react';
 import { type KeyboardEvent, memo, type RefObject, useEffect, useRef, useState } from 'react';
 import type { Selection } from '../editor/selection.ts';
-import { ViewButtons } from '../editor/sheet.tsx';
+import { ShowAllButton, ViewButtons } from '../editor/sheet.tsx';
 import type { PatternState, PatternSummary } from '../pattern/summary.ts';
 import type { ProjectContent } from '../projects/project.ts';
 import { usePreferences } from '../ui/preferences.ts';
 import { isCutAway } from './cut.ts';
-import { DifferenceLegend, StitchLegend } from './Legend.tsx';
+import { StitchLegend } from './Legend.tsx';
 import { middleOf } from './model.ts';
 import type { ObjectScene, Sight, Tags } from './scene.ts';
+import type { Seen } from './viewpoint.ts';
 
 interface ObjectViewProps {
   /** The last pattern that could be made. */
@@ -21,8 +23,6 @@ interface ObjectViewProps {
   readonly upTo: Sight['upTo'];
   /** The stitch at the hook, which is kept in view from close by. */
   readonly hook: number | null;
-  /** The choice is still being dragged along the line, and the object holds still. */
-  readonly isHeld: boolean;
   readonly selection: Selection | null;
   readonly parts: Sight['parts'];
   readonly wanted: Sight['wanted'];
@@ -30,10 +30,12 @@ interface ObjectViewProps {
   /** It keeps the way it is turned while something else is in its place. */
   readonly isHidden: boolean;
   readonly onChoose: (stitch: number | null) => void;
-  /** Goes on from the chosen stitch in the direction of an arrow key. */
-  readonly onWalk: (key: string) => void;
+  /** Goes on from the chosen stitch in the direction of an arrow key. Null where it stays. */
+  readonly onWalk: ((key: string) => void) | null;
   /** For a double click. */
   readonly onOpen: (stitch: number) => void;
+  /** Opens the ways to show it, where that is done from here. */
+  readonly onView: (() => void) | null;
   /** Gives others the scene, to turn it. */
   readonly view: RefObject<ObjectScene | null>;
 }
@@ -42,8 +44,8 @@ interface ObjectViewProps {
 export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
   const { pattern, state, startsAt, hasDrawn, hasSpiral, cut, chosen, selection, parts } = props;
   const { wanted, proposal } = props;
-  const { upTo, hook, isHeld, isHidden, onChoose, onWalk, onOpen, view } = props;
-  const [{ theme, unit }] = usePreferences();
+  const { upTo, hook, isHidden, onChoose, onWalk, onOpen, onView, view } = props;
+  const [{ theme }] = usePreferences();
   const model = pattern?.object ?? null;
   const isOld = state === 'old';
 
@@ -53,6 +55,7 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
   const [wantedLine, proposalLine] = [useRef<SVGPathElement>(null), useRef<SVGPathElement>(null)];
   /** The stitch that was pointed at on the object, which is in view already. */
   const pointedAt = useRef<number | null>(null);
+  const [seen, setSeen] = useState<Seen>('front');
   const { scene, status } = useScene(
     host,
     { start, chosen: marker, wanted: wantedLine, proposal: proposalLine },
@@ -62,6 +65,7 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
         onChoose(stitch);
       },
       onOpen,
+      onSeen: setSeen,
     },
   );
   view.current = scene;
@@ -97,13 +101,13 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
   useEffect(() => {
     const isMoved = stitchOf.current !== model;
     stitchOf.current = model;
-    if (scene === null || stitch === null || stitch === hook || isMoved || isHeld) return;
+    if (scene === null || stitch === null || stitch === hook || isMoved) return;
     if (stitch !== pointedAt.current) {
       if (hook === null) scene.reveal(stitch);
       else scene.approach(stitch, false);
     }
     pointedAt.current = null;
-  }, [scene, stitch, hook, model, isHeld]);
+  }, [scene, stitch, hook, model]);
   const isAtHook = useRef(false);
   const isLookingAway = stitch !== hook;
   useEffect(() => {
@@ -125,7 +129,7 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
     const step = steps[event.key];
     if (step !== undefined) {
       if (event.shiftKey) scene.move(step[0] * 0.08, step[1] * 0.08);
-      else if (stitch !== null) onWalk(event.key);
+      else if (stitch !== null && onWalk) onWalk(event.key);
       else scene.turn(step[0] * 0.2, step[1] * 0.15);
     } else if (event.key === '+' || event.key === '=') scene.zoom(1.25);
     else if (event.key === '-') scene.zoom(0.8);
@@ -160,32 +164,47 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
           <path ref={proposalLine} className="fixed" />
         </svg>
       </div>
-      {scene !== null && model !== null && (
-        <ViewButtons
-          onZoom={scene.zoom}
-          onShowAll={scene.showAll}
-          onHook={hook === null ? null : () => scene.approach(hook, true)}
-        />
-      )}
-      {scene !== null && pattern && model && !isOld && (
-        <div className="legends">
-          <StitchLegend
-            model={model}
-            startsAt={startsAt}
-            abbreviation={pattern.stitch.abbreviation}
-          />
-          {hasDrawn && <DifferenceLegend model={model} unit={unit} />}
+      {onView === null ? (
+        scene !== null &&
+        model !== null && <ViewButtons onZoom={scene.zoom} onShowAll={scene.showAll} />
+      ) : (
+        <div className="views">
+          {/* One at a time leads to where the view is not, in the same place. */}
+          {scene !== null &&
+            (hook !== null && seen !== 'near' ? (
+              <button
+                type="button"
+                className="icon"
+                title="Show where the hook is"
+                onClick={() => scene.approach(hook, true)}
+              >
+                <LocateFixed aria-hidden="true" />
+                <span className="visually-hidden">Show where the hook is</span>
+              </button>
+            ) : (
+              seen !== 'front' && <ShowAllButton onClick={scene.showAll} />
+            ))}
+          <button type="button" className="view-button" onClick={onView}>
+            View
+          </button>
         </div>
+      )}
+      {scene !== null && pattern && model && !isOld && onView === null && (
+        <StitchLegend
+          model={model}
+          startsAt={startsAt}
+          abbreviation={pattern.stitch.abbreviation}
+        />
       )}
       {cut && chosen && model && isCutAway(cut.plane, middleOf(model, chosen.stitch)) && (
         <p className="mat-note">The chosen stitch is in the part that is cut away.</p>
       )}
-      {isOld && model !== null && (
+      {isOld && model !== null && onView === null && (
         <p className="mat-note old-note" role="status">
           The dashed shape cannot be crocheted. The stitches are from before the change.
         </p>
       )}
-      {model === null && state !== 'updating' && (
+      {model === null && state !== 'updating' && onView === null && (
         <p className="mat-note">The object appears here once the shape can be crocheted.</p>
       )}
       {scene === null && status === 'fine' && model !== null && (
@@ -193,8 +212,8 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
       )}
       {status === 'impossible' && (
         <p className="mat-note" role="status">
-          This browser cannot draw in 3D, because WebGL is switched off or missing. The drawing, the
-          pattern and the steps along the spiral work without it.
+          This browser cannot draw in 3D, because WebGL is switched off or missing. The drawing and
+          the pattern work without it.
         </p>
       )}
       {status === 'missing' && (
@@ -210,6 +229,7 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
 interface Answers {
   readonly onChoose: (stitch: number | null) => void;
   readonly onOpen: (stitch: number) => void;
+  readonly onSeen: (seen: Seen) => void;
 }
 
 /**
@@ -246,6 +266,7 @@ function useScene(
           tags,
           (stitch) => latest.current.onChoose(stitch),
           (stitch) => latest.current.onOpen(stitch),
+          (seen) => latest.current.onSeen(seen),
         );
         setScene(made);
       } catch {

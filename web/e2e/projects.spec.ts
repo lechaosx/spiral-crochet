@@ -14,6 +14,7 @@ import {
   patternLines,
   placeBy,
   settled,
+  show,
   startCrocheting,
   startWith,
   test,
@@ -109,10 +110,9 @@ test('an exported project opens in a browser that has never seen it', async ({ p
   await dragPoint(page, 2, { x: 10, y: 0 });
   await page.getByLabel('Name of the object').fill('Čepice');
   await page.getByLabel('Name of the object').press('Enter');
-  await goTo(page, 'Stitches');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.locator('.row.whole').click();
   await placeBy(page, 'Even rounds');
-  await goTo(page, 'Shape');
-  await settled(page);
   const pattern = await patternLines(page);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export' }).click();
@@ -178,7 +178,7 @@ test('an object shows how far it is, and leads to where it goes on', async ({ pa
   await ball.click();
   await startCrocheting(page);
   await goOnAt(page, 'pull closed');
-  await expect(page.locator('.totals')).toContainText('0 stitches to go');
+  await expect(page.locator('.progress')).toContainText(/^([\d,]+) of \1/);
   await page.getByRole('link', { name: 'All objects' }).click();
   await expect(ball).toContainText('Crocheting, 100 %');
   await ball.click();
@@ -239,15 +239,21 @@ test('two windows on one project stay together', async ({ page, context }) => {
 test('the pattern can be copied, saved as text and printed', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await startWith(page, 'Cone');
-  await goTo(page, 'Stitches');
+  await goTo(page, 'Crochet');
   await settled(page);
+  const share = page.getByRole('button', { name: 'Share' });
+  await share.click();
   await page.getByRole('button', { name: 'Copy' }).click();
   await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+  await page.keyboard.press('Escape');
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain('Magic ring:');
   expect(copied).not.toContain('Round 1');
 
-  await page.getByLabel('Split by round').check();
+  await show(page, 'Split the pattern by round');
+  await share.click();
+  // It is another pattern, which has not been copied.
+  await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save as text' }).click();
   const file = await download;
@@ -258,6 +264,7 @@ test('the pattern can be copied, saved as text and printed', async ({ page, cont
   await page.evaluate(() => {
     window.print = () => window.dispatchEvent(new Event('beforeprint'));
   });
+  await share.click();
   await page.getByRole('button', { name: 'Print' }).click();
   await expect(page.locator('.print-sheet')).toHaveText(saved);
   await page.emulateMedia({ media: 'print' });
@@ -313,8 +320,9 @@ test('objects can be made and copying is explained over plain HTTP', async ({ pa
     Reflect.deleteProperty(Navigator.prototype, 'clipboard');
   });
   await startWith(page, 'Cone');
-  await goTo(page, 'Stitches');
+  await goTo(page, 'Crochet');
   await settled(page);
+  await page.getByRole('button', { name: 'Share' }).click();
   await page.getByRole('button', { name: 'Copy' }).click();
   await expect(page.getByRole('alert')).toContainText('Choose “Save as text” instead');
 });

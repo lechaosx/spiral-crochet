@@ -133,22 +133,33 @@ it.each([
   expect(what).toContain(cause);
   expect(what).not.toContain('apart');
   expect(help).toMatch(/\w/);
-  expect(help).not.toContain('spread');
+  expect(help).not.toContain('as usual');
 });
 
-describe('lowering the spread of increases', () => {
-  const helpFor = (id: string, edit: (shape: Shape) => Shape) =>
-    find(edited(designOf(id), edit), 'count-given-up').help;
+describe('placing increases as usual', () => {
+  const placed = (design: Design, ridgeAvoidance: number): Design => ({
+    ...design,
+    generation: { ...design.generation, ridgeAvoidance },
+  });
+  const helpFor = (id: string, edit: (shape: Shape) => Shape, ridgeAvoidance = 4) =>
+    find(edited(placed(designOf(id), ridgeAvoidance), edit), 'count-given-up').help;
 
   it('is a second thing to try where the outline is the cause', () => {
-    const help = helpFor('basket', (shape) => setSection(shape, 1, { lobeDepth: 0.6 }));
-    expect(help).toMatch(/^Make the outline rounder\b.*\. Lowering the spread .* may help too\.$/);
+    const help = helpFor('round-hat', (shape) => setSection(shape, 1, { lobeDepth: 0.4 }));
+    expect(help).toMatch(
+      /^Make the outline rounder\b.*\. “Place them as usual” .* in “Whole object” may help too\.$/,
+    );
+  });
+
+  it.each([0.5, 1])('is not suggested at %d, where that is so or would not help', (value) => {
+    const lobed = helpFor('basket', (shape) => setSection(shape, 1, { lobeDepth: 0.6 }), value);
+    expect(lobed).toBe('Make the outline rounder.');
   });
 
   it('is not suggested where the shape only shifts sideways', () => {
     const help = helpFor('vase', (shape) => setOffset(shape, 0, { x: 30 }));
     expect(help).toContain('shift sideways');
-    expect(help).not.toContain('spread');
+    expect(help).not.toContain('as usual');
   });
 
   /** A round shape by the circumference and the extra fabric of its points, and their distances. */
@@ -168,18 +179,33 @@ describe('lowering the spread of increases', () => {
     ] as const;
     const help = helpFor('vase', () => turned(points, [9, 37, 30, 5]));
     expect(help).toContain('extra fabric');
-    expect(help).not.toContain('spread');
+    expect(help).not.toContain('as usual');
   });
 
-  it('is suggested where nothing else is to blame', () => {
+  it('is suggested where nothing else is to blame, and helps there', () => {
     const points = [153, 14, 227, 279, 357].map((mm) => [mm, 0] as const);
-    const design = designOf('vase');
-    const spread = { ...design, generation: { ...design.generation, ridgeAvoidance: 4 } };
-    const { help } = find(
-      edited(spread, () => turned(points, [5, 23, 38, 14])),
-      'count-given-up',
+    const edit = () => turned(points, [5, 23, 38, 14]);
+    expect(helpFor('vase', edit)).toMatch(
+      /^Choose “Place them as usual” under “Increases” in “Whole object”, or /,
     );
-    expect(help).toBe('Lower the spread of increases.');
+    const usual = findings(edited(designOf('vase'), edit));
+    expect(usual.map(({ diagnostic }) => diagnostic.kind)).not.toContain('count-given-up');
+  });
+
+  it('is not blamed on a shape that changes too fast for it at the usual distance', () => {
+    const design = designOf('vase');
+    const gauge = { ...design.gauge, stitchWidth: 4.4, rowHeight: 10.3 };
+    const points = [128, 12, 235, 274, 176].map((mm) => [mm, 0] as const);
+    for (const ridgeAvoidance of [0, 1]) {
+      const { what, help } = find(
+        edited(placed({ ...design, gauge }, ridgeAvoidance), () =>
+          turned(points, [10.9, 16.7, 11.5, 14.9]),
+        ),
+        'count-given-up',
+      );
+      expect(what).toContain('changes too quickly');
+      expect(help).toBe('Let the size change over a longer distance.');
+    }
   });
 });
 
@@ -222,7 +248,7 @@ describe('a round shape that changes within a row or two', () => {
       const { what, help } = find(design, 'count-given-up');
       expect(what).not.toContain('apart');
       expect(help).toContain('extra fabric at the start');
-      expect(help).not.toContain('spread');
+      expect(help).not.toContain('as usual');
     }
   });
 });
@@ -243,7 +269,7 @@ describe('even rounds', () => {
     expect(help).toContain('Stitch by stitch');
   });
 
-  it('are never told to change a spread that they do not have', () => {
+  it('are never told to keep increases apart as usual, which they do not', () => {
     const designs = STARTING_SHAPES.flatMap(({ content: { design } }) => [
       design,
       edited(design, (shape) => setSection(shape, 1, { lobeDepth: 0.6 })),
@@ -253,7 +279,7 @@ describe('even rounds', () => {
     const found = designs.flatMap((design) => findings(inRounds(design)));
     expect(found.some(({ diagnostic }) => diagnostic.kind === 'shaping-too-fast')).toBe(true);
     for (const { what, help } of found) {
-      expect(help).not.toMatch(/spread of increases/i);
+      expect(help).not.toContain('as usual');
       expect(what).not.toContain('apart from each other');
     }
   });

@@ -37,6 +37,40 @@
   border-color: transparent;
 }
 
+/* Where the chosen stitch is */
+.place-card {
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* What the view is changed by is beside it. */
+  max-width: calc(100% - var(--control) - 104px);
+  min-height: var(--control);
+  padding: 0 2px 0 8px;
+  border-left: 4px solid var(--marker);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.place-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place-card > .link:last-child {
+  margin-right: 8px;
+}
+
+.place-card > button {
+  flex: none;
+}
+
 .mat-note {
   position: absolute;
   left: 12px;
@@ -580,7 +614,7 @@ button.tag-head:hover:not(:disabled) {
   font-weight: 650;
 }
 
-[data-stage="shape"] .turntable {
+[data-stage="design"] .turntable {
   bottom: calc(12px + var(--control));
 }
 
@@ -594,7 +628,7 @@ button.tag-head:hover:not(:disabled) {
 
 /* They are below each other. */
 @media (760px <= width < 940px) and (height >= 480px) {
-  [data-stage="shape"] .turntable {
+  [data-stage="design"] .turntable {
     bottom: calc(18px + 2 * var(--control));
   }
 }
@@ -612,21 +646,8 @@ button.tag-head:hover:not(:disabled) {
     gap: 4px;
   }
 
-  [data-stage="shape"] .turntable {
+  [data-stage="design"] .turntable {
     bottom: calc(6px + var(--control));
-  }
-
-  /* There is no room for how many there are of each stitch above what the colours mean. */
-  .legends:has(.difference-legend) .stitch-legend {
-    display: none;
-  }
-
-  .difference-legend {
-    display: grid;
-    grid-template-rows: repeat(3, auto);
-    grid-auto-flow: column;
-    gap: 0 14px;
-    margin-top: 0;
   }
 }
 
@@ -702,9 +723,9 @@ button.tag-head:hover:not(:disabled) {
     / minmax(0, 1fr);
 }
 
-/* What the tiles and their colours mean, over the object */
+/* What the tiles mean, over the object */
 
-.legends {
+.stitch-legend {
   position: absolute;
   top: 6px;
   left: 6px;
@@ -716,9 +737,6 @@ button.tag-head:hover:not(:disabled) {
   font: 600 16px / 20px var(--font-narrow);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
-}
-
-.stitch-legend {
   display: grid;
   gap: 4px;
 }
@@ -757,15 +775,12 @@ button.tag-head:hover:not(:disabled) {
   fill: var(--decrease);
 }
 
-.difference-legend {
-  margin-top: 8px;
-}
-
 .difference-legend li {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-weight: 500;
+  gap: 8px;
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
 }
 
 .difference-legend i {
@@ -790,7 +805,7 @@ button.tag-head:hover:not(:disabled) {
     max-width: calc(100% - 170px);
   }
 
-  .legends {
+  .stitch-legend {
     top: 0;
     left: 0;
   }
@@ -798,5 +813,11 @@ button.tag-head:hover:not(:disabled) {
   .views {
     right: 6px;
     bottom: 6px;
+  }
+
+  .place-card {
+    left: 6px;
+    bottom: 6px;
+    max-width: calc(100% - var(--control) - 18px);
   }
 }

@@ -1,44 +1,17 @@
 import { TILES } from '@spiral-crochet/core';
-import {
-  type KeyboardEvent,
-  memo,
-  type PointerEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { stitchesOfParts } from '../object/parts.ts';
 import type { PatternState, PatternSummary } from '../pattern/summary.ts';
 import { gridStep, type StartsAt } from '../shape/view.ts';
-import { leaveField } from '../ui/leave-field.ts';
-import type { FindingEntry } from './Findings.tsx';
-import { WeightIcon } from './WeightIcon.tsx';
 
 interface LineProps {
   readonly pattern: PatternSummary | null;
   readonly state: PatternState;
   readonly startsAt: StartsAt;
   readonly names: readonly string[];
-  readonly findings: readonly FindingEntry[];
   /** Index of the part that is chosen, if there is one. */
   readonly part: number | null;
-  /** Null where parts are not what is chosen. */
-  readonly onPart: ((part: number) => void) | null;
-  readonly stitch: number | null;
-  /** Stitches that are crocheted, where the line shows how far the piece is; null elsewhere. */
-  readonly made?: number | null;
-  /** Null where stitches are not what is chosen. */
-  readonly slider: Slider | null;
-}
-
-export interface Slider {
-  readonly onStitch: (stitch: number) => void;
-  /** Whether it is held, and more is to come. */
-  readonly onHold: (isHeld: boolean) => void;
-  /** Goes on from the chosen stitch in the direction of an arrow key. */
-  readonly onWalk: (key: string) => void;
-  readonly onLetGo: () => void;
+  readonly onPart: (part: number) => void;
 }
 
 /** More places than this along the line would be drawn on top of each other. */
@@ -49,8 +22,7 @@ const STEPS = 400;
  * triangles below are where that changes.
  */
 export const Line = memo(function Line(props: LineProps) {
-  const { pattern, state, startsAt, names, findings, part, onPart, stitch, slider } = props;
-  const { made = null } = props;
+  const { pattern, state, startsAt, names, part, onPart } = props;
   const [size, setSize] = useState({ width: 0, height: 0 });
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -78,69 +50,16 @@ export const Line = memo(function Line(props: LineProps) {
   const count = pattern?.stitches ?? 1;
   const share = (index: number) => `${(100 * index) / count}%`;
 
-  const follow = ({ clientX, currentTarget }: PointerEvent<HTMLElement>) => {
-    const { left, width } = currentTarget.getBoundingClientRect();
-    const at = Math.floor(((clientX - left) / width) * count);
-    slider?.onStitch(Math.min(count - 1, Math.max(0, at)));
-  };
-  const press = (event: KeyboardEvent) => {
-    if (slider === null || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key === 'Home') slider.onStitch(0);
-    else if (event.key === 'End') slider.onStitch(count - 1);
-    else if (event.key === 'Escape') slider.onLetGo();
-    else if (!event.key.startsWith('Arrow')) return;
-    else if (stitch === null) slider.onStitch(0);
-    else if (event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-      const next = stitch + (event.key === 'ArrowLeft' ? -10 : 10);
-      slider.onStitch(Math.min(count - 1, Math.max(0, next)));
-    } else slider.onWalk(event.key);
-    event.preventDefault();
-  };
-  const whole = count.toLocaleString('en');
-  const asSlider = slider !== null &&
-    pattern !== null &&
-    state !== 'old' && {
-      role: 'slider',
-      tabIndex: 0,
-      'aria-label': 'Follow the spiral',
-      'aria-valuemin': 1,
-      'aria-valuemax': count,
-      'aria-valuenow': (stitch ?? 0) + 1,
-      'aria-valuetext':
-        stitch === null
-          ? 'No stitch chosen'
-          : `Stitch ${(stitch + 1).toLocaleString('en')} of ${whole}`,
-      onKeyDown: press,
-      onPointerDown: (event: PointerEvent<HTMLElement>) => {
-        if (event.button !== 0) return;
-        // What is typed comes first, or else it would take the choice back.
-        leaveField();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        slider.onHold(true);
-        follow(event);
-      },
-      onPointerMove: (event: PointerEvent<HTMLElement>) => {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) follow(event);
-      },
-      onLostPointerCapture: () => slider.onHold(false),
-    };
-
   return (
     <div
-      {...asSlider}
       ref={host}
-      className={`line ${asSlider ? 'slider' : ''} ${state === 'old' ? 'old' : ''} ${state === 'updating' ? 'busy' : ''}`}
+      className={`line ${state === 'old' ? 'old' : ''} ${state === 'updating' ? 'busy' : ''}`}
     >
       {parts.map(({ first, count: own }, index) => {
         const about = { left: share(first), width: share(own) };
         const isChosen = part === index;
         const wide = (size.width * own) / count;
-        const name = <span className="stretch-name">{wide > 26 ? names[index] : ''}</span>;
-        return onPart === null ? (
-          <div key={index} className={`stretch-of ${isChosen ? 'chosen' : ''}`} style={about}>
-            {name}
-          </div>
-        ) : (
+        return (
           <button
             key={index}
             type="button"
@@ -151,20 +70,13 @@ export const Line = memo(function Line(props: LineProps) {
             aria-pressed={isChosen}
             onClick={() => onPart(index)}
           >
-            {name}
+            <span className="stretch-name">{wide > 26 ? names[index] : ''}</span>
           </button>
         );
       })}
       {drawn && (
         <svg aria-hidden="true">
           <path className="area" d={drawn.area} />
-          {made !== null && (
-            <path
-              className="to-come"
-              d={drawn.area}
-              style={{ clipPath: `inset(0 0 0 ${((made / count) * size.width).toFixed(1)}px)` }}
-            />
-          )}
           <path className="inc" d={drawn.increases} />
           <path className="dec" d={drawn.decreases} />
           {drawn.ticks.map(({ x, text }) => (
@@ -175,36 +87,8 @@ export const Line = memo(function Line(props: LineProps) {
               </text>
             </g>
           ))}
-          {stitch !== null && state !== 'old' && (
-            <g
-              className="here"
-              transform={`translate(${(((stitch + (made === null ? 0.5 : 0)) / count) * size.width).toFixed(1)})`}
-            >
-              <line y1="8" y2={size.height} />
-              <circle cy="8" r="7" />
-            </g>
-          )}
         </svg>
       )}
-      {pattern !== null &&
-        state === 'current' &&
-        findings.map(({ finding, weight, title }, i) => {
-          const [spot] = finding.spots;
-          if (spot === undefined) return null;
-          const at = pattern.object.stitches.place.findIndex(
-            (place) => place >= spot.segment + spot.at,
-          );
-          return (
-            <span
-              key={i}
-              className="line-mark"
-              title={title}
-              style={{ left: share(at < 0 ? count : at) }}
-            >
-              <WeightIcon weight={weight} />
-            </span>
-          );
-        })}
     </div>
   );
 });

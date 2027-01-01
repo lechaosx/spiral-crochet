@@ -128,7 +128,8 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
     const inPage = own
       .map((line, i) => ({ line, index: first + i }))
       .filter(({ index }) => Math.floor(index / PAGE) === page);
-    return inPage.length === 0 ? [] : [{ name, lines: inPage }];
+    const count = own.reduce((sum, { stitches }) => sum + stitches.count, 0);
+    return inPage.length === 0 ? [] : [{ name, count, lines: inPage }];
   });
   return (
     <>
@@ -153,11 +154,12 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
           isPressing.current = false;
         }}
       >
-        {shown.map(({ name, lines: own }, i) => (
+        {shown.map(({ name, count, lines: own }, i) => (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset cannot be part of a list box
-          <div key={i} role="group" aria-label={name}>
+          <div key={i} role="group" aria-label={`${name}, ${count.toLocaleString('en')} stitches`}>
             <div className="part-title" aria-hidden="true">
-              {name}
+              <span>{name}</span>
+              <small>{count.toLocaleString('en')} stitches</small>
             </div>
             {own.map(({ line, index }) => (
               <Option
@@ -271,13 +273,17 @@ function Words(
 ) {
   const { instruction, step, next, abbreviation } = props;
   if (instruction.kind !== 'work') return unbroken(formatInstruction(instruction, abbreviation));
-  return wordsOf(instruction.phrases, abbreviation).map(({ text, operation }, i) =>
+  const words = wordsOf(instruction.phrases, abbreviation);
+  // Where there is one only, the mark of the line says as much.
+  const hasSeveral = words.filter(({ operation }) => operation !== null).length > 1;
+  const marked = hasSeveral ? (step ?? next) : null;
+  return words.map(({ text, operation }, i) =>
     operation === null ? (
       unbroken(text)
     ) : (
       <span
         key={i}
-        className={operation === next ? 'phrase next' : 'phrase'}
+        className={operation === marked ? 'phrase marked' : 'phrase'}
         data-step={operation}
         aria-current={operation === step ? 'step' : undefined}
       >

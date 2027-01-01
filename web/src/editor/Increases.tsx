@@ -1,62 +1,80 @@
 import type { Design, Method } from '@spiral-crochet/core';
-import { useId, useMemo } from 'react';
-import { countAhead } from '../crochet/ahead.ts';
-import type { PatternMeasures, PatternSummary } from '../pattern/summary.ts';
-import { METHOD_BRIEFS, METHOD_NAMES, summaryOf } from '../pattern/text.ts';
-import type { LatestComparison } from '../pattern/use-comparison.ts';
+import { useId, useRef } from 'react';
+import type { Asked } from '../pattern/rest.ts';
+import type { PatternMeasures } from '../pattern/summary.ts';
+import { METHOD_BRIEFS, METHOD_NAMES } from '../pattern/text.ts';
+import { type LatestComparison, useComparison } from '../pattern/use-comparison.ts';
 import { verdictOn } from '../pattern/wording.ts';
+import type { ProjectContent } from '../projects/project.ts';
+import { USUAL_RIDGE_AVOIDANCE } from '../projects/starting-shapes.ts';
 import { Popup } from '../ui/Popup.tsx';
 import { usePreferences } from '../ui/preferences.ts';
 import { formatLength, type Unit } from '../units.ts';
 
 const METHODS: readonly Method[] = ['spiral', 'even-rounds'];
 
-interface WaysProps {
-  readonly method: Method;
-  readonly onChange: (method: Method) => void;
-  readonly both: LatestComparison;
-  readonly pattern: PatternSummary | null;
-  readonly design: Design;
-  readonly unit: Unit;
+interface IncreasesProps {
+  readonly content: ProjectContent;
+  /** What both ways are compared for. */
+  readonly asked: Asked;
+  readonly onCommit: (content: ProjectContent) => void;
 }
 
-/** The two patterns that there are for an object, one of which is the one that is shown and made. */
-export function Ways({ method, onChange, both, pattern, design, unit }: WaysProps) {
+/** Where the increases and decreases go, and what the two ways to place them come to. */
+export function Increases({ content, asked, onCommit }: IncreasesProps) {
   const name = useId();
-  const shaping = useMemo(
-    () => (pattern === null ? { increases: 0, decreases: 0 } : countAhead(pattern, 0)),
-    [pattern],
-  );
+  const ways = useRef<HTMLFieldSetElement>(null);
+  const [{ unit }] = usePreferences();
+  const both = useComparison(asked);
+  const { design } = content;
+  const { method, ridgeAvoidance } = design.generation;
+  const placed = (change: Partial<Design['generation']>): ProjectContent => ({
+    ...content,
+    design: { ...design, generation: { ...design.generation, ...change } },
+  });
   return (
-    <div className="ways">
-      <fieldset>
-        <legend className="visually-hidden">Which pattern to crochet by</legend>
+    <>
+      <fieldset ref={ways} className="ways">
+        <legend className="visually-hidden">How increases and decreases are placed</legend>
         {METHODS.map((one) => (
           <label key={one}>
             <input
               type="radio"
               name={name}
               checked={one === method}
-              onChange={() => onChange(one)}
+              onChange={() => onCommit(placed({ method: one }))}
             />
             <span>
-              {METHOD_NAMES[one]} <small className="brief">{METHOD_BRIEFS[one]}</small>
+              {METHOD_NAMES[one]}
+              <small className="brief">{METHOD_BRIEFS[one]}</small>
             </span>
           </label>
         ))}
       </fieldset>
-      {/* Both have their room, so that the pattern below stays where it is. */}
-      <p className="about-way">
-        {METHODS.map((one) => (
-          <span key={one} aria-hidden={one !== method}>
-            {summaryOf(one, shaping)}
-          </span>
-        ))}
-      </p>
-      <Popup label="The two patterns compared" className="compare" opener="Compare">
+      <Popup label="The two ways compared" className="compare" opener="Compare the two">
         <MethodTable {...both} design={design} unit={unit} />
       </Popup>
-    </div>
+      {method === 'spiral' && ridgeAvoidance !== USUAL_RIDGE_AVOIDANCE && (
+        <>
+          <p className="hint">
+            {ridgeAvoidance < USUAL_RIDGE_AVOIDANCE
+              ? 'In this object, more increases than usual lie right above each other.'
+              : 'In this object, increases are kept apart more than usual.'}
+          </p>
+          <button
+            type="button"
+            className="compare"
+            onClick={() => {
+              onCommit(placed({ ridgeAvoidance: USUAL_RIDGE_AVOIDANCE }));
+              // This button goes.
+              ways.current?.querySelector<HTMLElement>(':checked')?.focus();
+            }}
+          >
+            Place them as usual
+          </button>
+        </>
+      )}
+    </>
   );
 }
 
@@ -108,7 +126,7 @@ function MethodTable(props: MethodTableProps) {
   ];
   return (
     <section className="methods" aria-busy={!isCurrent}>
-      <h3 id="methods-title">The two patterns compared</h3>
+      <h3 id="methods-title">The two ways compared</h3>
       <table aria-labelledby="methods-title" className={isCurrent ? '' : 'busy'}>
         <thead>
           <tr>
@@ -144,8 +162,8 @@ function MethodTable(props: MethodTableProps) {
       </table>
       {hasFailed ? (
         <p className="hint" role="alert">
-          The two patterns could not be compared because of a fault in the app. The pattern itself
-          is not affected.
+          The two ways could not be compared because of a fault in the app. The pattern itself is
+          not affected.
         </p>
       ) : (
         <p className="hint">

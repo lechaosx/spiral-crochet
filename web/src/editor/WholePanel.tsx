@@ -1,18 +1,22 @@
+import type { Asked } from '../pattern/rest.ts';
 import { METHOD_NAMES } from '../pattern/text.ts';
 import type { ProjectContent } from '../projects/project.ts';
 import { fabricOf, sizeOf } from '../shape/edits.ts';
 import { sizesOf } from '../shape/view.ts';
-import { Choice, RangeField } from '../ui/fields.tsx';
+import { Details } from '../ui/Details.tsx';
+import { Choice } from '../ui/fields.tsx';
 import { Help } from '../ui/Popup.tsx';
 import { usePreferences } from '../ui/preferences.ts';
 import { formatLength } from '../units.ts';
+import { Increases } from './Increases.tsx';
 
 interface WholePanelProps {
   readonly content: ProjectContent;
+  /** What the ways to place its increases are compared for. */
+  readonly asked: Asked;
   /** A part of it is crocheted already. */
   readonly isBegun: boolean;
-  readonly onPreview: (content: ProjectContent) => void;
-  readonly onCommit: (content: ProjectContent, joins?: string) => void;
+  readonly onCommit: (content: ProjectContent) => void;
 }
 
 /** Wider openings than this are not drawn closed without gathering, in mm across. */
@@ -20,15 +24,10 @@ const CLOSABLE = 30;
 
 /** What holds for the object as a whole. */
 export function WholePanel(props: WholePanelProps) {
-  const { content, isBegun, onPreview, onCommit } = props;
+  const { content, asked, isBegun, onCommit } = props;
   const [{ unit }, setPreferences] = usePreferences();
   const { design, startsAt } = content;
   const { shape, generation } = design;
-  const setSpread = (ridgeAvoidance: number): ProjectContent => ({
-    ...content,
-    design: { ...design, generation: { ...generation, ridgeAvoidance } },
-  });
-  const isInRounds = generation.method === 'even-rounds';
   const endAcross = sizeOf(shape, shape.segments.length) / Math.PI;
   const { height, width, depth } = sizesOf(shape);
   const fabric = shape.segments.reduce((sum, _, part) => sum + fabricOf(shape, part), 0);
@@ -37,13 +36,7 @@ export function WholePanel(props: WholePanelProps) {
     <>
       <div className="heading">
         <h2>Whole object</h2>
-        <Help about="About these settings">
-          <h3>Spread of increases</h3>
-          <p>
-            Increases right above each other form visible lines. More of this scatters them, and
-            single rounds meet their size a little less exactly. Even rounds are always scattered.
-          </p>
-          <h3>Sizes</h3>
+        <Help about="About sizes">
           <p>You can type cm, mm and inches everywhere, such as 4.5 in.</p>
         </Help>
       </div>
@@ -58,6 +51,21 @@ export function WholePanel(props: WholePanelProps) {
         <dt>Along the fabric</dt>
         <dd>{formatLength(fabric, unit)}</dd>
       </dl>
+      <Details
+        title="Increases"
+        summary={METHOD_NAMES[generation.method]}
+        help={
+          <>
+            <p>
+              Decreases are placed the same way. Right above each other they would form visible
+              lines, so both ways keep them apart as far as the shape allows.
+            </p>
+            <p>Changing this changes the pattern, and not the shape.</p>
+          </>
+        }
+      >
+        <Increases {...{ content, asked, onCommit }} />
+      </Details>
       <Choice
         label="On the drawing, the work starts"
         value={startsAt}
@@ -66,28 +74,6 @@ export function WholePanel(props: WholePanelProps) {
           { value: 'bottom', label: 'At the bottom', isDisabled: isBegun },
         ]}
         onChange={(value) => onCommit({ ...content, startsAt: value })}
-      />
-      <RangeField
-        label="Spread of increases"
-        value={generation.ridgeAvoidance}
-        suffix=""
-        min={0}
-        max={4}
-        step={0.25}
-        digits={2}
-        onPreview={(value) => onPreview(setSpread(value))}
-        onCommit={(value, joins) => onCommit(setSpread(value), joins)}
-        isDisabled={isInRounds}
-        hint={
-          isInRounds ? (
-            `Only for “${METHOD_NAMES.spiral}”`
-          ) : (
-            <span className="ends" aria-hidden="true">
-              <span>none</span>
-              <span>a lot</span>
-            </span>
-          )
-        }
       />
       <Choice
         label="Show sizes in"

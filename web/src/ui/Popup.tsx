@@ -6,6 +6,7 @@ interface PopupProps {
   readonly label: string;
   readonly className?: string;
   readonly opener: ReactNode;
+  readonly isDisabled?: boolean;
   readonly children: ReactNode;
 }
 
@@ -13,7 +14,7 @@ interface PopupProps {
 const [GAP, MARGIN] = [6, 8];
 
 /** A button, and what it opens over everything else, so that nothing has to move for it. */
-export function Popup({ label, className, opener, children }: PopupProps) {
+export function Popup({ label, className, opener, isDisabled, children }: PopupProps) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -35,7 +36,13 @@ export function Popup({ label, className, opener, children }: PopupProps) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only keeps a key from the rest of the page
     <span className="popup-place" onKeyDown={press}>
-      <button ref={button} type="button" className={className} popoverTarget={id}>
+      <button
+        ref={button}
+        type="button"
+        className={className}
+        disabled={isDisabled}
+        popoverTarget={id}
+      >
         {opener}
       </button>
       <div
@@ -45,7 +52,8 @@ export function Popup({ label, className, opener, children }: PopupProps) {
         className="popup"
         role="dialog"
         aria-label={label}
-        tabIndex={-1}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys scroll what does not fit
+        tabIndex={0}
         onBeforeToggle={place}
         onToggle={({ newState, currentTarget }) => {
           if (newState === 'open') currentTarget.focus();

@@ -28,6 +28,9 @@ const BELLY: SideCurve = {
   in: { angle: -23.63, reach: 0.49398 },
 };
 
+/** How strongly increases keep clear of each other, which makes hardly a difference beyond it. */
+export const USUAL_RIDGE_AVOIDANCE = 1;
+
 const shape = (tipAcross: number, end: Shape['end'], parts: readonly Part[]): Shape => ({
   tip: nodeOfSize(tipAcross / 2),
   segments: parts.map(({ name, rise, across, curve, isSmooth }) => ({
@@ -48,7 +51,7 @@ const design = (name: string, made: Shape): Design => ({
   generation: {
     method: 'spiral',
     stitch: EARLIER_HAT.stitch,
-    ridgeAvoidance: 1,
+    ridgeAvoidance: USUAL_RIDGE_AVOIDANCE,
   },
 });
 

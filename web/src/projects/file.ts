@@ -56,7 +56,7 @@ const PLACES: Record<string, string> = {
   stitch: 'stitch',
   abbreviation: 'abbreviation',
   method: 'way to place increases and decreases',
-  ridgeAvoidance: 'spread of increases',
+  ridgeAvoidance: 'distance between increases',
 };
 
 /** Names a place in the design the way the app does, such as "part 3, size". */

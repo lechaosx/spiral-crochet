@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  choose,
-  chooseStep,
-  chosenIn,
-  lineOf,
-  nextShaping,
-  stepOf,
-  walk,
-} from '../src/pattern/chosen.ts';
+import { choose, chooseStep, chosenIn, lineOf, stepOf, walk } from '../src/pattern/chosen.ts';
 import { type Section, workOut } from '../src/pattern/summary.ts';
 import type { ProjectContent } from '../src/projects/project.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
@@ -105,24 +97,6 @@ describe.each(['vase', 'ball'])('from a stitch of the %s', (id) => {
         }
       }
     }
-  });
-
-  it('the next increases and decreases are found in both directions', () => {
-    const shaping: number[] = [];
-    for (let at = nextShaping(table, -1, 1); at !== null; at = nextShaping(table, at, 1)) {
-      shaping.push(at);
-    }
-    const operations = new Set(Array.from(table.operation).filter((_, i) => table.kind[i] !== 0));
-    expect(shaping.map((stitch) => table.operation[stitch])).toEqual([...operations]);
-    const back: number[] = [];
-    for (
-      let at = nextShaping(table, table.count, -1);
-      at !== null;
-      at = nextShaping(table, at, -1)
-    ) {
-      back.push(at);
-    }
-    expect(back.reverse()).toEqual(shaping);
   });
 });
 

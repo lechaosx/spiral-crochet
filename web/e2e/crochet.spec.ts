@@ -1,12 +1,15 @@
 import { readFile } from 'node:fs/promises';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import {
   controls,
+  count,
   done,
   field,
   goOnAt,
   goTo,
+  placeBy,
   settled,
+  show,
   startCrocheting,
   startWith,
   test,
@@ -55,8 +58,8 @@ test('a pattern is followed step by step, taken back, and found again', async ({
   expect(await toDo(page)).toBe(later);
   await expect(page.locator('.instruction.made').first()).toBeVisible();
 
-  // Undoing is about the design, and there is nothing to undo.
-  await expect(button(page, 'Undo')).toBeDisabled();
+  // Undoing is about the design, which is not in view.
+  await expect(button(page, 'Undo')).toHaveCount(0);
   await page.keyboard.press('Control+z');
   expect(await toDo(page)).toBe(later);
 });
@@ -79,7 +82,7 @@ test('what cannot be crocheted yet says why, and leads to where it is set right'
   await page.getByRole('button', { name: /^Set 2/ }).click();
   await settled(page);
   await goTo(page, 'Crochet');
-  await expect(panel.getByRole('heading', { level: 2 })).toHaveText('Ready to crochet?');
+  await expect(panel.getByRole('heading')).toHaveCount(0);
   await expect(button(page, 'Start crocheting')).toBeEnabled();
 });
 
@@ -95,7 +98,7 @@ test('every tap counts, even if the page is closed right after it', async ({ pag
     location.reload();
   });
   await reloaded;
-  await expect(page.locator('.crochet .before')).toContainText('Made: ');
+  await expect(button(page, 'Back')).toBeEnabled();
   for (let i = 0; i < 9; i++) await button(page, 'Back').click();
   await expect(button(page, 'Back')).toBeDisabled();
 });
@@ -132,7 +135,7 @@ test('the place is set by hand for a piece that is begun already', async ({ page
   const own = await toDo(page);
   const lines = page.locator('.lines').getByRole('option');
   await lines.nth(12).click();
-  await expect(page.getByText('Looking at stitch')).toBeVisible();
+  await expect(button(page, 'Back to my stitch')).toBeVisible();
   await button(page, 'Back to my stitch').click();
   expect(await toDo(page)).toBe(own);
   await lines.nth(12).click();
@@ -156,7 +159,7 @@ test('another place is looked at from the front, and nothing is marked as made t
   const lines = page.locator('.lines [role="group"]').nth(1).getByRole('option');
   for (const line of [5, 12, 13, 14]) {
     await lines.nth(line).click();
-    await expect(page.getByText('not at yours')).toBeVisible();
+    await expect(button(page, 'Back to my stitch')).toBeVisible();
     await expect
       .poll(async () => {
         const [mat, mark] = [await object.boundingBox(), await flag.boundingBox()];
@@ -164,8 +167,8 @@ test('another place is looked at from the front, and nothing is marked as made t
         return Math.abs(mark.x + mark.width / 2 - mat.x - mat.width / 2) / (mat.width / 2);
       }, `line ${line}`)
       .toBeLessThan(0.4);
-    await expect(done(page)).toBeDisabled();
-    await expect(button(page, 'Back')).toBeDisabled();
+    await expect(done(page)).toHaveCount(0);
+    await expect(button(page, 'Back')).toHaveCount(0);
   }
   await button(page, 'Back to my stitch').click();
   expect(await toDo(page)).toBe(own);
@@ -182,16 +185,287 @@ test('the step that is worked on is not elsewhere', async ({ page }) => {
   const line = page.locator('.lines .now');
   await line.click();
   expect(await toDo(page)).toBe(own);
-  await expect(page.getByText('Looking at stitch')).toHaveCount(0);
+  await expect(button(page, 'Back to my stitch')).toHaveCount(0);
   await page.locator('.lines .now + [role="option"]').click();
-  await expect(page.getByText('not at yours')).toBeVisible();
-  await expect(done(page)).toBeDisabled();
+  await expect(button(page, 'Back to my stitch')).toBeVisible();
+  await expect(done(page)).toHaveCount(0);
   await page.keyboard.press('ArrowLeft');
-  await expect(page.getByText('in the step you are at')).toBeVisible();
+  await expect(button(page, 'Back to my stitch')).toHaveCount(0);
+  await expect(button(page, 'I am here')).toBeVisible();
   await done(page).click();
   expect(await toDo(page)).not.toBe(own);
   await button(page, 'Back').click();
   expect(await toDo(page)).toBe(own);
+});
+
+test('the place can be set by hand within the step that is worked on', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await startCrocheting(page);
+  await done(page).click();
+  const own = await toDo(page);
+  const next = page.locator('.lines .now + [role="option"]');
+  const here = button(page, 'I am here');
+  await next.click();
+  for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowLeft');
+  // Going on is still about the step, which is in view.
+  await expect(done(page)).toBeVisible();
+  for (const [width, height] of [
+    [375, 553],
+    [600, 440],
+    [740, 360],
+    [768, 1024],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await here.click({ trial: true });
+    await page.locator('.views button:visible').first().click({ trial: true });
+  }
+  await here.click();
+  await expect(page.locator('.step')).toContainText('left of 39');
+  await expect(here).toHaveCount(0);
+  await expect(page.locator('.place-card')).toHaveCount(0);
+  await button(page, 'Back').click();
+  expect(await toDo(page)).toBe(own);
+
+  await next.click();
+  await page.keyboard.press('ArrowLeft');
+  await done(page).click();
+  await button(page, 'Back').click();
+  expect(await toDo(page)).toBe(own);
+});
+
+test('what was marked last stays in view, and nothing that is pressed moves for what comes', async ({
+  page,
+}) => {
+  await startWith(page, 'Vase');
+  await startCrocheting(page);
+  const last = page.locator('.last');
+  const boxes = () =>
+    Promise.all([done(page), button(page, 'Back'), count(page)].map((one) => one.boundingBox()));
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const before = await boxes();
+    for (let i = 0; i < 7; i++) {
+      const now = (await page.locator('.step strong').allTextContents()).at(-1)!;
+      await done(page).click();
+      await expect(last).toContainText('Marked last: ');
+      await expect(last).toContainText(now);
+      expect(await boxes(), `step ${i} at ${width}`).toEqual(before);
+    }
+    await count(page).click();
+    await type(page, 'Stitches around now', '60');
+    await button(page, 'Plan with 60').click();
+    await button(page, 'Keep the old plan').click();
+    expect(await boxes()).toEqual(before);
+  }
+});
+
+test('a new plan is decided on in the place of the step, and no key marks one meanwhile', async ({
+  page,
+}) => {
+  await startWith(page, 'Vase');
+  await startCrocheting(page);
+  for (let i = 0; i < 6; i++) await done(page).click();
+  const own = await toDo(page);
+  await goTo(page, 'Design');
+  await part(page, 'Neck').click();
+  await type(page, 'Around', '20');
+  await settled(page);
+  const hold = async (name: string) => {
+    await button(page, name).focus();
+    for (let i = 0; i < 5; i++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+  };
+  const decision = page.getByRole('region', { name: 'New plan', exact: true });
+  await hold('Look at it');
+  for (const [width, height] of [
+    [1440, 900],
+    [768, 1024],
+    [740, 360],
+    [375, 553],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(decision.getByText('stitches stay')).toBeVisible();
+    for (const name of ['Use the new plan', 'Keep the old plan', 'Decide later']) {
+      await expect(decision.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+    }
+    for (const gone of [done(page), button(page, 'Back'), count(page)]) {
+      await expect(gone).toHaveCount(0);
+    }
+    for (const key of ['Enter', 'Space']) await page.keyboard.press(key);
+    await expect(decision).toBeFocused();
+    await hold('Decide later');
+    await expect(done(page)).toBeFocused();
+    expect(await toDo(page)).toBe(own);
+    await hold('Look at it');
+  }
+  await hold('Use the new plan');
+  await expect(done(page)).toBeFocused();
+  expect(await toDo(page)).toBe(own);
+});
+
+test('the chosen line looks chosen under the pointer too, and a part is marked only among several', async ({
+  page,
+}) => {
+  await startWith(page, 'Vase');
+  await startCrocheting(page);
+  const lines = page.locator('.lines').getByRole('option');
+  const colour = (line: Locator) => line.evaluate((e) => getComputedStyle(e).backgroundColor);
+  const marked = (line: Locator) =>
+    line
+      .locator('.phrase')
+      .evaluateAll(
+        (all) =>
+          all.filter((e) => getComputedStyle(e).textDecorationLine.includes('underline')).length,
+      );
+  const one = lines.filter({ hasText: /^9\sINC/ });
+  const several = lines.filter({ hasText: /^\[2\sHDC,\sINC,/ });
+  for (const [line, parts] of [
+    [one, 0],
+    [several, 1],
+  ] as const) {
+    await line.click();
+    await expect(line).toHaveAttribute('aria-selected', 'true');
+    const pointed = await colour(line);
+    await page.mouse.move(700, 400);
+    expect(await colour(line)).toBe(pointed);
+    expect(pointed).not.toBe(await colour(lines.first()));
+    expect(await marked(line)).toBe(parts);
+  }
+});
+
+test('the counts stand in a column beside the first row, and no instruction is broken', async ({
+  page,
+}) => {
+  await startWith(page, 'Mushroom hat');
+  await placeBy(page, 'Even rounds');
+  await settled(page);
+  await goTo(page, 'Crochet');
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [375, 553],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const wrong = await page.locator('.lines').evaluate((list) => {
+      const edges = new Set<number>();
+      const found: string[] = [];
+      for (const line of list.querySelectorAll('.instruction')) {
+        const count = line.querySelector('.around')?.getBoundingClientRect();
+        const words = line.querySelector('.text')!;
+        const first = words.getClientRects()[0];
+        if (count) edges.add(Math.round(count.right));
+        const isBeside = !count || (count.top < first.top + 12 && count.left >= first.right);
+        const isWhole = [...words.querySelectorAll('.phrase')].every(
+          (phrase) =>
+            new Set([...phrase.getClientRects()].map(({ top }) => Math.round(top))).size === 1,
+        );
+        if (!isBeside || !isWhole) found.push(line.textContent ?? '');
+      }
+      return { found, edges: edges.size };
+    });
+    expect(wrong, `${width}`).toEqual({ found: [], edges: 1 });
+  }
+});
+
+test('a made line that wraps goes on below its text and not below its tick', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await startCrocheting(page);
+  await page
+    .locator('.lines')
+    .getByRole('option', { name: /^5\sHDC,\sINC/ })
+    .first()
+    .click();
+  await button(page, 'I am here').click();
+  const made = page.locator('.instruction.made').filter({ hasText: /2\sHDC,\sINC,\s5\sHDC/ });
+  await expect(made.locator('.tick')).toBeVisible();
+  const rows = await made.locator('.phrase').evaluateAll((all) => {
+    const firsts = new Map<number, number>();
+    for (const one of all) {
+      const { top, left } = one.getBoundingClientRect();
+      if (!firsts.has(top)) firsts.set(top, left);
+    }
+    return [...firsts.values()];
+  });
+  expect(rows).toHaveLength(2);
+  // The first one has a bracket before it.
+  expect(rows[1]).toBeGreaterThan(rows[0] - 8);
+});
+
+test('only one thing at a time lies over what is to be done', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await startCrocheting(page);
+  await done(page).click();
+  const view = page.getByRole('region', { name: 'View', exact: true });
+  const details = page.getByRole('region', { name: /^Stitch \d/ });
+  const lines = page.locator('.lines').getByRole('option');
+  await lines.nth(6).click();
+  await button(page, 'View').click();
+  await expect(view).toBeVisible();
+  await button(page, 'Details').click();
+  await expect(details.getByText('Worked into')).toBeVisible();
+  await expect(view).toHaveCount(0);
+  await button(page, 'View').click();
+  await expect(view).toBeVisible();
+  await expect(details).toHaveCount(0);
+  await lines.nth(8).click();
+  await expect(view).toHaveCount(0);
+  await button(page, 'I am here').click({ trial: true });
+  await button(page, 'Back to my stitch').click();
+  await expect(done(page)).toBeVisible();
+});
+
+test('the keys go on from what was pressed, and nothing is marked by holding one', async ({
+  page,
+}) => {
+  await startWith(page, 'Vase');
+  await goTo(page, 'Crochet');
+  const start = button(page, 'Start crocheting');
+  await expect(start).toBeEnabled();
+  await start.focus();
+  // A key that is held presses again and again.
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(done(page)).toBeFocused();
+  await expect(page.locator('.progress strong')).toHaveText('0');
+  await done(page).click({ trial: true });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.progress strong')).toHaveText('7');
+
+  await page.locator('.lines').getByRole('option').nth(6).click();
+  await button(page, 'Back to my stitch').focus();
+  await page.keyboard.press('Space');
+  await expect(done(page)).toBeFocused();
+  await expect(page.locator('.progress strong')).toHaveText('7');
+});
+
+test('at the start of the piece, going back with the same key does nothing', async ({ page }) => {
+  await startWith(page, 'Ball');
+  await startCrocheting(page);
+  const panel = page.getByRole('region', { name: 'Crochet', exact: true });
+  const made = page.locator('.progress strong');
+  for (let i = 0; i < 2; i++) await done(page).click();
+  await button(page, 'Back').focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Enter');
+  await expect(button(page, 'Back')).toBeDisabled();
+  await expect(made).toHaveText('0');
+  await expect(panel).toBeFocused();
+});
+
+test('at the end of the piece, going on with the same key does nothing', async ({ page }) => {
+  await startWith(page, 'Ball');
+  await startCrocheting(page);
+  await goOnAt(page, 'pull closed');
+  await expect(page.locator('.step')).toContainText('Pull closed');
+  await done(page).click({ trial: true });
+  await done(page).focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Enter');
+  await expect(page.locator('.step')).toContainText('All done');
+  await expect(page.getByRole('region', { name: 'Crochet', exact: true })).toBeFocused();
 });
 
 test('a change that cannot be crocheted says why, and leads to where it is set right', async ({
@@ -200,7 +474,7 @@ test('a change that cannot be crocheted says why, and leads to where it is set r
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
   for (let i = 0; i < 4; i++) await done(page).click();
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   await page.getByRole('button', { name: /^Brim, / }).click();
   await type(page, 'Around', '75');
   await expect(page.locator('.findings')).toContainText('Not enough fabric');
@@ -208,11 +482,9 @@ test('a change that cannot be crocheted says why, and leads to where it is set r
   await expect(page.locator('.plan-notice')).toHaveCount(0);
   const stages = page.getByRole('navigation', { name: 'Stages' });
   await expect(stages).not.toContainText('is ready');
-  await goTo(page, 'Stitches');
-  await expect(page.locator('.lines .mark')).toHaveCount(0);
   await goTo(page, 'Crochet');
   await expect(page.locator('.lines .mark')).toHaveCount(0);
-  const panel = page.getByRole('region', { name: 'Crochet', exact: true });
+  const panel = page.getByRole('region', { name: 'New plan', exact: true });
   await expect(panel.getByRole('heading')).toHaveText('Not ready yet');
   await expect(panel).toContainText('Not enough fabric');
   await expect(button(page, 'Keep the old plan')).toBeInViewport({ ratio: 1 });
@@ -227,10 +499,10 @@ test('the pattern that is followed keeps the names of its parts, except where on
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
   for (let i = 0; i < 4; i++) await done(page).click();
-  const headings = page.locator('.lines .part-title');
+  const headings = page.locator('.lines .part-title > span');
   const parts = ['Antenna', 'Shoulder', 'Crown', 'Cylinder', 'Brim', 'Edge'];
   await expect(headings).toHaveText(parts);
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   await part(page, 'Edge').click();
   await field(page, 'Name of the part').fill('Border');
   await field(page, 'Name of the part').press('Enter');
@@ -241,7 +513,7 @@ test('the pattern that is followed keeps the names of its parts, except where on
   await goTo(page, 'Crochet');
   await button(page, 'Decide later').click();
   await expect(headings).toHaveText(parts);
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   for (let i = 0; i < 2; i++) await button(page, 'Undo').click();
   await settled(page);
   await goTo(page, 'Crochet');
@@ -257,7 +529,7 @@ test('a change ahead is planned, compared and taken, and going back passes it', 
   await button(page, 'I am here').click();
   const before = await toDo(page);
 
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   await part(page, 'Belly').click();
   await expect(field(page, 'Around')).toBeDisabled();
   await expect(page.getByText('stays as it is')).toBeVisible();
@@ -294,7 +566,7 @@ test('a change that is not in the pattern yet is said without moving anything, a
     [390, 844],
   ]) {
     await page.setViewportSize({ width, height });
-    await goTo(page, 'Shape');
+    await goTo(page, 'Design');
     await page.getByRole('button', { name: /^Neck, / }).click();
     await settled(page);
     await expect(notice).toHaveCount(0);
@@ -305,8 +577,6 @@ test('a change that is not in the pattern yet is said without moving anything, a
     const places = Object.values(await controls(page));
     expect(places).toEqual(expect.arrayContaining(Object.values(before)));
 
-    await goTo(page, 'Stitches');
-    await expect(page.locator('.instruction .mark')).toHaveText('New plan from here');
     // The second click meets nothing.
     await button(page, 'Look at it').dblclick();
     const changes = page.getByRole('table', { name: 'What changes' });
@@ -325,7 +595,7 @@ test('the old plan can be kept, which brings its shape back', async ({ page }) =
   await startWith(page, 'Vase');
   await startCrocheting(page);
   for (let i = 0; i < 6; i++) await done(page).click();
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   await page.getByRole('button', { name: /^Neck, / }).click();
   const size = await field(page, 'Around').inputValue();
   await type(page, 'Around', '20');
@@ -333,7 +603,7 @@ test('the old plan can be kept, which brings its shape back', async ({ page }) =
   await goTo(page, 'Crochet');
   await button(page, 'Keep the old plan').click();
   await expect(page.locator('.plan-card')).toHaveCount(0);
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   await expect(field(page, 'Around')).toHaveValue(size);
 });
 
@@ -341,7 +611,7 @@ test('the old plan can still be kept once a changed part is begun by it', async 
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
   await goOnAt(page, '54\u00a0HDC, INC');
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   await page.getByRole('button', { name: /^Brim, / }).click();
   const size = await field(page, 'Around').inputValue();
   await type(page, 'Around', '72');
@@ -354,7 +624,7 @@ test('the old plan can still be kept once a changed part is begun by it', async 
   await button(page, 'Look at it').click();
   await button(page, 'Keep the old plan').click();
   await expect(page.locator('.plan-card')).toHaveCount(0);
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   await expect(field(page, 'Around')).toHaveValue(size);
 });
 
@@ -363,24 +633,25 @@ test('a count that does not agree leads to a plan for the rest', async ({ page }
   await startCrocheting(page);
   for (let i = 0; i < 9; i++) await done(page).click();
   const before = await toDo(page);
-  await button(page, 'Count').click();
+  await count(page).click();
   const around = Number(await field(page, 'Stitches around now').inputValue());
   await type(page, 'Stitches around now', String(around + 2));
   await button(page, `Plan with ${around + 2}`).click();
   await expect(page.getByText('around as counted')).toBeVisible();
 
   // Going on in the meantime keeps the difference.
+  await button(page, 'Decide later').click();
   await done(page).click();
-  await button(page, 'Count').click();
+  await count(page).click();
   const counted = Number(await field(page, 'Stitches around now').inputValue());
   await expect(page.getByText(`The plan says ${counted - 2} around.`)).toBeVisible();
   await button(page, 'Back').click();
   await button(page, 'Look at it').click();
   await expect(page.getByText(`${around + 2} around as counted`)).toBeVisible();
   await button(page, 'Use the new plan').click();
-  await button(page, 'Count').click();
+  await count(page).click();
   await expect(field(page, 'Stitches around now')).toHaveValue(String(around + 2));
-  await button(page, 'Count').click();
+  await count(page).click();
   await button(page, 'Back').click();
   expect(await toDo(page)).toBe(before);
 });
@@ -390,14 +661,14 @@ test('a long step can be counted within', async ({ page }) => {
   await startCrocheting(page);
   await done(page).click();
   await expect(page.locator('.step')).toContainText('39 HDC');
-  await button(page, 'Count').click();
+  await count(page).click();
   await type(page, 'Made of these 40', '3');
-  await button(page, 'Count').click();
+  await count(page).click();
   await expect(page.locator('.step')).toContainText('36 HDC');
   await expect(page.locator('.step')).toContainText('left of 39');
-  await button(page, 'Count').click();
+  await count(page).click();
   await page.getByRole('radio', { name: '10' }).check();
-  await button(page, 'Count').click();
+  await count(page).click();
   await expect(page.locator('.step')).toContainText('7 HDC');
   await expect(page.locator('.step')).toContainText('left of 10');
 });
@@ -419,17 +690,39 @@ test('it is seen that a step was taken, also between pieces of a long run', asyn
     );
     await done(page).click();
     expect(await lit).toBe('taken');
-    await expect(page.locator('.crochet .before')).toContainText(piece);
   }
 });
 
 test('steps end with the rounds if the pattern is split by them', async ({ page }) => {
   await startWith(page, 'Ball');
   await startCrocheting(page);
-  await page.getByRole('checkbox', { name: 'Split by round' }).check();
-  await expect(page.getByText('Round 1 ends here, 7 stitches')).toBeVisible();
+  await show(page, 'Split the pattern by round');
+  await expect(page.getByText('Round 1 ends: 7 stitches')).toBeVisible();
   await done(page).click();
-  await expect(page.getByText('Round 2 ends here, 14 stitches')).toBeVisible();
+  await expect(page.getByText('Round 2 ends: 14 stitches')).toBeVisible();
+});
+
+test('that the marker moves up is read whole at every size', async ({ page }) => {
+  await startWith(page, 'Mushroom hat');
+  await startCrocheting(page);
+  await show(page, 'Split the pattern by round');
+  await goOnAt(page, '100\u00a0HDC');
+  await done(page).click();
+  const line = page.getByText(/^Round 73 ends/);
+  await expect(line).toContainText('100 stitches');
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 720],
+    [1024, 768],
+    [768, 1024],
+    [740, 360],
+    [375, 553],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(line).toBeInViewport({ ratio: 1 });
+    const left = await line.evaluate((e) => e.clientWidth - e.scrollWidth);
+    expect(left, `${width}`).toBeGreaterThanOrEqual(0);
+  }
 });
 
 test('a piece is worked to its end', async ({ page }) => {
@@ -461,6 +754,9 @@ test.describe('without a network', () => {
     expect(await toDo(page)).toBe(before);
     await done(page).click();
     await expect(page.locator('.instruction.now')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Show where the hook is' })).toBeVisible();
+    // What draws in 3D was kept as well.
+    await button(page, 'Show all of it').click();
+    await button(page, 'Show where the hook is').click();
+    await expect(button(page, 'Show all of it')).toBeVisible();
   });
 });

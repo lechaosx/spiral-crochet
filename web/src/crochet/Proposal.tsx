@@ -1,3 +1,4 @@
+import { List } from 'lucide-react';
 import type { FindingEntry } from '../editor/Findings.tsx';
 import type { Finding, PatternState } from '../pattern/summary.ts';
 import { METHOD_NAMES } from '../pattern/text.ts';
@@ -30,40 +31,31 @@ interface PlanCardProps {
   /** Which of the two plans the object shows. */
   readonly shown: 'after' | 'before';
   readonly onShow: (shown: 'after' | 'before') => void;
-  readonly onOpen: (isOpen: boolean) => void;
+  readonly onOpen: () => void;
 }
 
 /** Lies over the object as long as there is another plan to decide on. */
 export function PlanCard({ isOpen, state, shown, onShow, onOpen }: PlanCardProps) {
+  const isOld = state === 'old';
+  if (isOpen && isOld) return null;
   return (
     <div className="plan-card">
-      {/* Each button lies where the other one is not, for a second press in the same place. */}
+      {/* Each of them lies where the other one is not, for a second press in the same place. */}
       {isOpen ? (
-        <>
-          <button type="button" onClick={() => onOpen(false)}>
-            Decide later
-          </button>
-          {state === 'old' ? (
-            <span>The new shape cannot be crocheted</span>
-          ) : (
-            <Choice
-              label="On the object"
-              isLabelHidden
-              value={shown}
-              options={[
-                { value: 'after', label: 'New plan' },
-                { value: 'before', label: 'Plan before' },
-              ]}
-              onChange={onShow}
-            />
-          )}
-        </>
+        <Choice
+          label="On the object"
+          isLabelHidden
+          value={shown}
+          options={[
+            { value: 'after', label: 'New plan' },
+            { value: 'before', label: 'Plan before' },
+          ]}
+          onChange={onShow}
+        />
       ) : (
         <>
-          <span>
-            {state === 'old' ? 'The new shape cannot be crocheted' : 'A new plan for the rest'}
-          </span>
-          <button type="button" className="look" onClick={() => onOpen(true)}>
+          <span>{isOld ? 'The new shape cannot be crocheted' : 'A new plan for the rest'}</span>
+          <button type="button" className="look" onClick={onOpen}>
             Look at it
           </button>
         </>
@@ -87,21 +79,40 @@ interface ProposalProps {
   readonly onFinding: (finding: Finding | null) => void;
   readonly onKeep: () => void;
   readonly onUse: () => void;
+  /** Goes on by the old plan for now. */
+  readonly onLater: () => void;
+  /** Opens the list, where it is not in view. */
+  readonly onList: () => void;
 }
 
 const whole = (count: number) => count.toLocaleString('en');
 
-/** Another plan for what is still to come, to be taken or not. */
+/** Another plan for what is still to come, in the place of the step until that is decided on. */
 export function Proposal(props: ProposalProps) {
-  const { before, after, made, madeThen, counted, state, findings, onKeep, onUse } = props;
-  const { onFinding } = props;
+  const { before, after, made, madeThen, counted, state, findings } = props;
+  const { onFinding, onKeep, onUse, onLater, onList } = props;
+  const isOld = state === 'old';
+  const isKnown = before !== null && after !== null;
   return (
-    <div className="proposal-text" aria-busy={state === 'updating'}>
-      {state === 'old' ? (
+    <section
+      className="new-plan"
+      aria-label="New plan"
+      aria-busy={state === 'updating'}
+      tabIndex={-1}
+    >
+      <div className="heading">
+        <h2>{isOld ? 'Not ready yet' : 'A new plan'}</h2>
+        <button type="button" className="quiet list-button" onClick={onList}>
+          <List aria-hidden="true" />
+          Pattern
+        </button>
+        <button type="button" onClick={onLater}>
+          Decide later
+        </button>
+      </div>
+      {isOld ? (
         <Reason findings={findings} />
-      ) : before === null || after === null ? (
-        <p role="status">Planning the rest…</p>
-      ) : (
+      ) : isKnown ? (
         <>
           <p>
             {made > 0 ? (
@@ -128,20 +139,25 @@ export function Proposal(props: ProposalProps) {
             </p>
           )}
         </>
+      ) : (
+        <p role="status">Planning the rest…</p>
       )}
-      <div className="actions">
-        <button type="button" onClick={onKeep}>
-          Keep the old plan
-        </button>
-        {state === 'old' ? (
-          <ToReason {...{ findings, onFinding }} />
-        ) : (
-          <button type="button" className="solid" disabled={state !== 'current'} onClick={onUse}>
-            Use the new plan
+      {/* They come with the text above them, which would push them down otherwise. */}
+      {(isOld || isKnown) && (
+        <div className="actions">
+          <button type="button" onClick={onKeep}>
+            Keep the old plan
           </button>
-        )}
-      </div>
-    </div>
+          {state === 'old' ? (
+            <ToReason {...{ findings, onFinding }} />
+          ) : (
+            <button type="button" className="solid" disabled={state !== 'current'} onClick={onUse}>
+              Use the new plan
+            </button>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

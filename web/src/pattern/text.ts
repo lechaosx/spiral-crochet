@@ -21,22 +21,10 @@ export const METHOD_NAMES: Readonly<Record<Method, string>> = {
   'even-rounds': 'Even rounds',
 };
 
-/** What tells one from the other at a glance, in a pattern with so many increases and decreases. */
-export function summaryOf(
-  method: Method,
-  { increases, decreases }: { readonly increases: number; readonly decreases: number },
-): string {
-  if (increases + decreases === 0) return 'Nothing to increase or decrease';
-  const shaping = decreases === 0 ? 'Increases' : increases === 0 ? 'Decreases' : 'INC and DEC';
-  return method === 'spiral'
-    ? `${shaping} go where the shape needs them`
-    : `${shaping} are spread evenly around`;
-}
-
-/** The same in two words, for where a sentence has no room. */
+/** What tells one from the other at a glance. */
 export const METHOD_BRIEFS: Readonly<Record<Method, string>> = {
-  spiral: 'where needed',
-  'even-rounds': 'spread evenly',
+  spiral: 'Each goes where the shape needs it',
+  'even-rounds': 'Spread evenly over every round',
 };
 
 /** How the pattern was made. */

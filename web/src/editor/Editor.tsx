@@ -1,5 +1,5 @@
-import { type Method, partNames } from '@spiral-crochet/core';
-import { ArrowLeft, Download, Ellipsis, Magnet, PencilRuler } from 'lucide-react';
+import { partNames } from '@spiral-crochet/core';
+import { ArrowLeft, Download, Ellipsis, Eye, Magnet, PencilRuler } from 'lucide-react';
 import {
   Fragment,
   type ReactNode,
@@ -13,25 +13,27 @@ import {
 import { flushSync } from 'react-dom';
 import { addressOf } from '../address.ts';
 import { AcceptPanel } from '../crochet/AcceptPanel.tsx';
-import { CrochetPanel, LookingAt } from '../crochet/CrochetPanel.tsx';
+import { CrochetPanel, Looking } from '../crochet/CrochetPanel.tsx';
 import { PlanCard, PlanNotice, Proposal } from '../crochet/Proposal.tsx';
 import { movesBefore, placeAfter } from '../crochet/steps.ts';
 import { useCrochet } from '../crochet/use-crochet.ts';
 import { useWakeLock } from '../crochet/use-wake-lock.ts';
 import { undo as back, commit, redo as forth, type History, startHistory } from '../history.ts';
+import { Closeness } from '../object/Closeness.tsx';
 import { CutControls, type CutPlace, planeOf, startingCut } from '../object/CutControls.tsx';
 import { cutThrough } from '../object/cut.ts';
-import { Ways } from '../object/Methods.tsx';
+import { DifferenceLegend } from '../object/Legend.tsx';
+import type { ObjectModel } from '../object/model.ts';
 import { ObjectView } from '../object/ObjectView.tsx';
+import { PlaceCard } from '../object/PlaceCard.tsx';
 import { partOfStitch, stitchesOfParts } from '../object/parts.ts';
 import { StitchPanel } from '../object/StitchPanel.tsx';
-import { StitchSteps } from '../object/StitchSteps.tsx';
 import type { ObjectScene } from '../object/scene.ts';
+import { ViewPanel } from '../object/ViewPanel.tsx';
 import { type Chosen, chosenIn, lineOf, samePlace, walk } from '../pattern/chosen.ts';
 import type { Asked } from '../pattern/rest.ts';
 import type { Finding } from '../pattern/summary.ts';
 import { patternSheet } from '../pattern/text.ts';
-import { useComparison } from '../pattern/use-comparison.ts';
 import { explain } from '../pattern/wording.ts';
 import { knownGauge } from '../projects/material.ts';
 import {
@@ -65,9 +67,9 @@ import { ThemeButton } from '../ui/ThemeButton.tsx';
 import { useUndoKeys } from '../ui/use-undo-keys.ts';
 import { useWalkKeys } from '../ui/use-walk-keys.ts';
 import { Drawing } from './Drawing.tsx';
-import { type FindingEntry, Findings, FindingTitle, isUrgent, topicOf } from './Findings.tsx';
+import { type FindingEntry, Findings, isUrgent, topicOf } from './Findings.tsx';
 import { FromAbove } from './FromAbove.tsx';
-import { Line, type Slider } from './Line.tsx';
+import { Line } from './Line.tsx';
 import { PartPanel, StartPanel } from './PartPanel.tsx';
 import { Parts } from './Parts.tsx';
 import type { LineMark, Made } from './PatternLines.tsx';
@@ -78,7 +80,7 @@ import { partIn, selectionIn, type Topic } from './selection.ts';
 import { type Saving, useSaving } from './use-saving.ts';
 import { WeightIcon } from './WeightIcon.tsx';
 import { WholePanel } from './WholePanel.tsx';
-import { gaugeText, materialText, YarnPanel } from './YarnPanel.tsx';
+import { YarnPanel } from './YarnPanel.tsx';
 
 interface EditorProps {
   readonly project: Project;
@@ -87,10 +89,8 @@ interface EditorProps {
   readonly startsDrawing: boolean;
 }
 
-type Stage = 'shape' | 'stitches' | 'crochet';
+type Stage = 'design' | 'crochet';
 type Plane = SeenFrom | 'above';
-
-const NONE: readonly FindingEntry[] = [];
 
 const WEIGHTS = ['stop', 'change', 'note'];
 
@@ -112,9 +112,9 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   /** The live stitches as they were counted, until the plan for them is taken or not. */
   const [countedNow, setCountedNow] = useState<number | null>(null);
   const [stage, setStage] = useState<Stage>(
-    project.work !== null && !startsDrawing ? 'crochet' : 'shape',
+    project.work !== null && !startsDrawing ? 'crochet' : 'design',
   );
-  /** What the shape is to be changed for led to it, from another stage. */
+  /** A button led to what is in view, and other ones are now where a second press would meet them. */
   const [isLed, setLed] = useState(false);
   const [isDrawing, setDrawing] = useState(startsDrawing);
   /** The size that the drawing was opened to type, by its key there. */
@@ -125,20 +125,18 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const [proposed, setProposed] = useState<Shape | null>(null);
   /** The last edit would have changed what is begun. */
   const [isRefused, setRefused] = useState(false);
+  /** The stitch that is looked at in Crochet. Once the work is begun, it is another than the next one. */
   const [chosen, setChosen] = useState<Chosen | null>(null);
+  /** The list is open where it would take the place of the step. */
+  const [isListed, setListed] = useState(false);
+  /** The stitch that is furthest off is marked, as long as the object and what is chosen stay. */
+  const [pointed, setPointed] = useState<{ model: ObjectModel; topic: Topic } | null>(null);
+  /** What lies over the right column, which has room for one thing. */
+  const [sheetOpen, setSheetOpen] = useState<'view' | 'details' | null>(null);
   const [hasDrawn, setDrawn] = useState(false);
   const [hasSpiral, setSpiral] = useState(false);
   const [cutPlace, setCutPlace] = useState<CutPlace | null>(null);
-  const [isUpTo, setUpTo] = useState(false);
-  /** The choice is being dragged along the line. */
-  const [isSliding, setSliding] = useState(false);
-  /** Which of the two is in view where there is no room for both. */
-  const [stitchTab, setStitchTab] = useState<'stitch' | 'pattern'>('pattern');
-  /** The same while crocheting, where the list opens above what is to be done. */
-  const [isListed, setListed] = useState(false);
   const [hasExtras, setExtras] = useState(false);
-  /** A stitch other than the next one, while crocheting. */
-  const [looked, setLooked] = useState<Chosen | null>(null);
   const [isCounting, setCounting] = useState(false);
   const [isComparing, setComparing] = useState(false);
   const [compared, setCompared] = useState<'after' | 'before'>('after');
@@ -164,12 +162,9 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const { asked, latest, state, now } = useCrochet(content, work, countedNow);
   const { result, of: explained, isCurrent, pattern, hasFailed } = latest;
   const made = work?.made ?? 0;
-  const both = useComparison(
-    useMemo(
-      (): Asked => ({ ...asked, work: asked.work && { ...asked.work, made } }),
-      [asked, made],
-    ),
-    stage === 'stitches',
+  const toCompare = useMemo(
+    (): Asked => ({ ...asked, work: asked.work && { ...asked.work, made } }),
+    [asked, made],
   );
 
   // Another way to make the pattern numbers its stitches differently, so the choice keeps its place.
@@ -177,13 +172,15 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   if (pattern !== patternBefore) {
     setPatternBefore(pattern);
     const isOtherWay = pattern?.method !== patternBefore?.method;
-    if (isOtherWay && pattern && patternBefore && chosen !== null && chosen.by === undefined) {
+    if (isOtherWay && pattern && patternBefore && chosen?.by === undefined && chosen) {
       setChosen({ stitch: samePlace(patternBefore.object, pattern.object, chosen.stitch) });
     }
   }
 
   const begun = now?.begun ?? 0;
   const { present } = history;
+  const isDesign = stage === 'design';
+  const isCrochet = !isDesign;
   /** What the parts that are begun are crocheted by. */
   const accepted = useMemo(() => {
     if (work === null || begun === 0) return present;
@@ -236,13 +233,6 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     },
     [withShape, allowed],
   );
-  const chooseMethod = (method: Method) => {
-    const { design } = history.present;
-    change({
-      ...history.present,
-      design: { ...design, generation: { ...design.generation, method } },
-    });
-  };
   const commitShape = useCallback(
     (next: Shape, joins?: string) => change(withShape(next), joins),
     [change, withShape],
@@ -256,8 +246,9 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     const kept = allowed(next);
     return kept?.design.shape === next.design.shape && kept.startsAt === next.startsAt;
   };
-  const canUndo = isHeld || isPossible(before);
-  const canRedo = isPossible(after);
+  // They are about the design, and nothing in Crochet may change that unseen.
+  const canUndo = isDesign && (isHeld || isPossible(before));
+  const canRedo = isDesign && isPossible(after);
   const undo = useCallback(() => {
     setHeld(null);
     if (!isHeld && canUndo) setHistory(back);
@@ -313,21 +304,27 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   );
   const open = inPlace.find(({ finding }) => keyOf(finding) === openFinding) ?? inPlace[0] ?? null;
   const right = useRef<HTMLElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
   const showFinding = useCallback((finding: Finding) => {
-    setLooked(null);
+    setSheetOpen(null);
     flushSync(() => {
       setOpenFinding(keyOf(finding));
       setTopic(topicOf(finding));
-      setStage('shape');
+      setStage('design');
     });
     // On a phone it is below the fields.
     right.current?.querySelector('.findings [aria-expanded="true"]')?.scrollIntoView();
   }, []);
-  const choosePart = useCallback((index: number) => setTopic({ kind: 'section', index }), []);
+  const chooseTopic = useCallback((next: Topic) => {
+    setSheetOpen(null);
+    setTopic(next);
+  }, []);
+  const choosePart = useCallback(
+    (index: number) => chooseTopic({ kind: 'section', index }),
+    [chooseTopic],
+  );
   const proposal = open?.remedy?.shape === proposed ? proposed : null;
 
-  const isShape = stage === 'shape';
-  const isCrochet = stage === 'crochet';
   /** What is crocheted, on the stage where that is what everything is about. */
   const own = isCrochet ? now : null;
   const hasProposal = now?.hasProposal === true;
@@ -345,20 +342,9 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     () => (hasRounds ? seen?.byRound : seen?.sections)?.flatMap((one) => one.lines) ?? [],
     [seen, hasRounds],
   );
-  const wantedStitch = isCrochet ? looked : chosen;
-  /** Chooses a stitch by anything but the pattern, which else would go from under the pointer. */
-  const choose = useCallback(
-    (next: Chosen | null) => {
-      if (isCrochet) return setLooked(next);
-      // Whoever has gone back to the pattern since reads on there.
-      if (next !== null && chosen === null) setStitchTab('stitch');
-      setChosen(next);
-    },
-    [isCrochet, chosen],
-  );
   const shownStitch = useMemo(
-    () => (seenState === 'old' ? null : wantedStitch && seen && chosenIn(lines, wantedStitch)),
-    [seenState, wantedStitch, seen, lines],
+    () => (seenState === 'old' ? null : chosen && seen && chosenIn(lines, chosen)),
+    [seenState, chosen, seen, lines],
   );
 
   const cutPlane = useMemo(() => cutPlace && planeOf(cutPlace, startsAt), [cutPlace, startsAt]);
@@ -370,9 +356,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const cutKind = cutPlace?.kind;
   const cutOpen = (kind: CutPlace['kind']) => {
     if (model === null) return;
-    setCutPlace(startingCut(kind, model, startsAt, shownStitch?.stitch ?? null, selection));
-    // Where there is no room for both, it is moved on the panel of the stitch.
-    setStitchTab('stitch');
+    setCutPlace(startingCut(kind, model, startsAt, marked?.stitch ?? null, selection));
   };
   useEffect(() => {
     // It takes the front half away, which is open to view from the front alone.
@@ -384,14 +368,8 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const hook =
     stitchesMade === null || seen === null ? null : Math.min(stitchesMade, seen.stitches - 1);
   const step = own?.steps[own.place.index];
-  const isFlat = isShape && isDrawing;
-  const kind = !isShape
-    ? stage
-    : part === null
-      ? (topic?.kind ?? 'whole')
-      : part < 0
-        ? 'start'
-        : 'part';
+  const isFlat = isDesign && isDrawing;
+  const kind = part === null ? (topic?.kind ?? 'whole') : part < 0 ? 'start' : 'part';
   // biome-ignore lint/correctness/useExhaustiveDependencies: a panel of another kind starts at its top
   useLayoutEffect(() => {
     // One of the two scrolls, which depends on the size of the window.
@@ -399,14 +377,23 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     right.current?.querySelector('.panel')?.scrollTo(0, 0);
   }, [kind]);
   const marked = useMemo(() => {
-    if (isShape) return null;
+    if (isDesign) {
+      if (model === null || pointed?.model !== model || pointed.topic !== topic) return null;
+      return { stitch: model.furthest, stretch: { first: model.furthest, count: 1 } };
+    }
     if (shownStitch !== null) {
       return { stitch: shownStitch.stitch, stretch: lines[lineOf(lines, shownStitch)].stitches };
     }
     if (hook === null) return null;
     return { stitch: hook, stretch: { first: step?.stitch ?? 0, count: step?.stitches ?? 0 } };
-  }, [isShape, shownStitch, lines, hook, step]);
-  const shownAt = shownStitch?.stitch ?? null;
+  }, [isDesign, model, pointed, topic, shownStitch, lines, hook, step]);
+  const shownAt = isDesign ? null : (shownStitch?.stitch ?? null);
+  const choose = useCallback((next: Chosen | null) => {
+    setChosen(next);
+    // The way back from another stitch is under the view, and the details are about that stitch.
+    setSheetOpen((open) => (next !== null && open === 'details' ? open : null));
+  }, []);
+  const letGo = useCallback(() => choose(null), [choose]);
   const goOn = useCallback(
     (key: string) => {
       if (shownAt === null || model === null) return;
@@ -415,29 +402,21 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     },
     [shownAt, model, startsAt, choose],
   );
-  const letGo = useCallback(() => choose(null), [choose]);
-  useWalkKeys(isShape || shownAt === null ? null : goOn, letGo);
-  const slider = useMemo(
-    (): Slider => ({
-      onStitch: (stitch) => choose({ stitch }),
-      onHold: setSliding,
-      onWalk: goOn,
-      onLetGo: letGo,
-    }),
-    [goOn, letGo, choose],
-  );
+  useWalkKeys(shownAt === null ? null : goOn, letGo);
   /** The stitches of each part, where parts are what is chosen. */
   const parts = useMemo(
-    () => (isShape && model !== null ? stitchesOfParts(model, count) : null),
-    [isShape, model, count],
+    () => (isDesign && model !== null ? stitchesOfParts(model, count) : null),
+    [isDesign, model, count],
   );
   const pick = (stitch: number | null) => {
     leaveField();
-    if (!isShape) {
-      if (seenState !== 'old' && !isDeciding) choose(stitch === null ? null : { stitch });
+    if (isCrochet) {
+      if (seenState === 'old' || isDeciding) return;
+      choose(stitch === null ? null : { stitch });
       return;
     }
-    setTopic(
+    setPointed(null);
+    chooseTopic(
       stitch === null || model === null
         ? null
         : { kind: 'section', index: partOfStitch(model, stitch, count) },
@@ -472,10 +451,13 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   };
   const gauge = knownGauge(content);
 
-  const notice = hasProposal && work !== null && !(isShape && state === 'old') && (
+  const notice = hasProposal && work !== null && !(isDesign && state === 'old') && (
     <PlanNotice
       isCount={isSameObject(content, followed(work).content)}
-      onLook={() => goToStage('crochet')}
+      onLook={() => {
+        goToStage('crochet');
+        returnToWork();
+      }}
     />
   );
 
@@ -487,33 +469,52 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
       setTopic({ kind: kind === 'size' ? 'point' : 'section', index: Number(index) });
       setPlane('front');
     }
+    setSheetOpen(null);
     setDrawing(true);
   };
   const goToStage = (next: Stage) => {
     leaveField();
     setStage(next);
     setLed(false);
-    setLooked(null);
+    setListed(false);
     setCounting(false);
+    setSheetOpen(null);
+    // What is looked at before the start is found again, and after it the place of the work is.
+    if (work !== null) letGo();
     // Whoever has just changed the shape wants to see what that comes to.
     if (next === 'crochet' && stage !== 'crochet') setComparing(hasProposal);
   };
   const goToFinding = (finding: Finding | null) => {
     if (finding) showFinding(finding);
-    else goToStage('shape');
+    else goToStage('design');
     setLed(true);
   };
   const accept = () => {
     const offer = state === 'current' ? result?.offer : null;
     if (!offer) return;
     setWork(take(null, { content: present, record: offer.record, kept: null }, 0));
+    returnToWork();
     // Otherwise the browser may clear what it holds when it runs out of room.
     void navigator.storage?.persist?.();
+  };
+  const returnToWork = () => {
+    flushSync(() => {
+      letGo();
+      setListed(false);
+      setLed(true);
+    });
+    // The button that was pressed is gone.
+    right.current?.querySelector<HTMLElement>('.done, .new-plan')?.focus();
+  };
+  const goOnThere = () => {
+    if (own === null || madeThere === null) return;
+    follow(jumpTo(own.work, madeThere));
+    returnToWork();
   };
   /** Goes on from another place, where nothing that was said about the one before holds. */
   const follow = (next: Work) => {
     setWork(next);
-    setLooked(null);
+    letGo();
     setCounting(false);
     setComparing(false);
     setCountedNow(null);
@@ -534,50 +535,47 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
         : shownStitch.by === 'draw-closed'
           ? own.steps[own.steps.length - 1].first
           : movesBefore(own.steps, shownStitch.stitch);
-  const placeThere =
-    own === null || madeThere === null || madeThere === own.work.made
-      ? null
-      : placeAfter(own.steps, madeThere);
-  const isElsewhere = placeThere !== null && placeThere.index !== own?.place.index;
-  const instead = (): ReactNode => {
-    if (own === null) return null;
-    if (isDeciding) {
-      return (
-        <Proposal
-          before={own.pattern && { shape: own.planned.design.shape, pattern: own.pattern }}
-          after={pattern && explained && { shape: explained.design.shape, pattern }}
-          made={own.place.stitches}
-          madeThen={own.stitchesThen}
-          counted={countedNow}
-          state={state}
-          findings={entries}
-          onFinding={goToFinding}
-          onKeep={() => {
-            setCountedNow(null);
-            setComparing(false);
-            change(own.planned);
-          }}
-          onUse={() => {
-            const offer = state === 'current' ? result?.offer : null;
-            if (!offer) return;
-            const { record, kept } = offer;
-            follow(take(own.work, { content: present, record, kept }, offer.made));
-          }}
-        />
-      );
-    }
-    if (placeThere === null || madeThere === null) return null;
-    return (
-      <LookingAt
-        steps={own.steps}
-        place={placeThere}
-        isElsewhere={isElsewhere}
-        abbreviation={abbreviation}
-        onHere={() => follow(jumpTo(own.work, madeThere))}
-        onReturn={() => setLooked(null)}
-      />
-    );
+  const onHere = madeThere === null || madeThere === made ? null : goOnThere;
+  /** Something else is looked at than what is done now. */
+  const isElsewhere =
+    own !== null &&
+    madeThere !== null &&
+    placeAfter(own.steps, madeThere).index !== own.place.index;
+  const isAway = own !== null && (isListed || isElsewhere);
+  const openList = () => {
+    setListed(true);
+    setLed(true);
   };
+  const proposing = own !== null && isDeciding && (
+    <Proposal
+      before={own.pattern && { shape: own.planned.design.shape, pattern: own.pattern }}
+      after={pattern && explained && { shape: explained.design.shape, pattern }}
+      made={own.place.stitches}
+      madeThen={own.stitchesThen}
+      counted={countedNow}
+      state={state}
+      findings={entries}
+      onFinding={goToFinding}
+      onKeep={() => {
+        setCountedNow(null);
+        setComparing(false);
+        change(own.planned);
+        returnToWork();
+      }}
+      onUse={() => {
+        const offer = state === 'current' ? result?.offer : null;
+        if (!offer) return;
+        const { record, kept } = offer;
+        follow(take(own.work, { content: present, record, kept }, offer.made));
+        returnToWork();
+      }}
+      onLater={() => {
+        setComparing(false);
+        returnToWork();
+      }}
+      onList={openList}
+    />
+  );
   const { abbreviation } = seenDesign.generation.stitch;
   const lastStep = own?.steps.at(-1);
   const listed = useMemo((): Made | null => {
@@ -589,27 +587,27 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   }, [made, lastStep, hook, lines]);
   /** Where the other plan begins that there is for the rest, by the pattern in view. */
   const mark = useMemo((): LineMark | null => {
-    if (now === null || !now.hasProposal || now.work.made === 0 || lines.length === 0) return null;
     // The lines are those of a plan that nothing else goes on from yet.
-    if (state === 'old') return null;
-    if (isCrochet) {
-      const text = compared === 'after' ? 'New plan from here' : 'Plan before from here';
-      return isDeciding && listed !== null ? { line: listed.line, text } : null;
-    }
-    const line = lineOf(lines, { stitch: now.stitchesThen });
-    return { line, text: 'New plan from here' };
-  }, [now, lines, state, isCrochet, isDeciding, compared, listed]);
-  const planned = own?.planned;
-  const plannedNames = useMemo(
-    () => (planned === undefined ? [] : partNames(planned.design.shape)),
-    [planned],
+    if (!isDeciding || state === 'old' || made === 0 || listed === null) return null;
+    const text = compared === 'after' ? 'New plan from here' : 'Plan before from here';
+    return lines.length === 0 ? null : { line: listed.line, text };
+  }, [made, lines, state, isDeciding, compared, listed]);
+  const planned = seesNew ? undefined : own?.planned;
+  const seenNames = useMemo(
+    () => (planned === undefined ? names : partNames(planned.design.shape)),
+    [planned, names],
   );
+  /** The name of the part that a stitch in view is in. */
+  const partAt = (stitch: number | null) =>
+    stitch === null || model === null
+      ? null
+      : (seenNames[partOfStitch(model, stitch, seenNames.length)] ?? null);
 
   const about = (): ReactNode => {
     if (topic?.kind === 'yarn') return <YarnPanel content={content} onCommit={change} />;
     if (part === null) {
       return (
-        <WholePanel content={content} isBegun={begun > 0} onPreview={setHeld} onCommit={change} />
+        <WholePanel content={content} asked={toCompare} isBegun={begun > 0} onCommit={change} />
       );
     }
     if (part < 0) return <StartPanel {...panel} start={pattern?.start ?? null} />;
@@ -632,8 +630,8 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
       className="editor"
       data-stage={stage}
       data-mode={isFlat ? 'drawing' : '3d'}
-      data-looking={isElsewhere || undefined}
-      data-tab={isCrochet ? (isListed ? 'pattern' : 'stitch') : stitchTab}
+      data-tab={isCrochet ? (own === null || isAway ? 'pattern' : 'step') : undefined}
+      data-led={isLed || undefined}
       onPointerDownCapture={(event) => {
         setRefused(false);
         if (hasExtras && !(event.target as Element).closest('.extras, .more-button')) {
@@ -648,15 +646,8 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
           <span className="visually-hidden">All objects</span>
         </a>
         <nav className="stages" aria-label="Stages">
-          <button type="button" aria-pressed={isShape} onClick={() => goToStage('shape')}>
-            Shape
-          </button>
-          <button
-            type="button"
-            aria-pressed={stage === 'stitches'}
-            onClick={() => goToStage('stitches')}
-          >
-            Stitches
+          <button type="button" aria-pressed={isDesign} onClick={() => goToStage('design')}>
+            Design
           </button>
           <button type="button" aria-pressed={isCrochet} onClick={() => goToStage('crochet')}>
             Crochet
@@ -671,18 +662,40 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
             )}
           </button>
         </nav>
-        <HistoryButtons canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo} />
-        <Chip entry={urgent[0] ?? null} count={urgent.length} onShow={showFinding} />
+        {isDesign && (
+          <HistoryButtons canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo} />
+        )}
+        <Chip
+          entry={isDesign ? (urgent[0] ?? null) : null}
+          count={urgent.length}
+          onShow={showFinding}
+        />
         <button
+          ref={moreButton}
           type="button"
           className="icon quiet more-button"
           aria-expanded={hasExtras}
           onClick={() => setExtras(!hasExtras)}
         >
           <Ellipsis aria-hidden="true" />
-          <span className="visually-hidden">Name, colours and file</span>
+          <span className="visually-hidden">View, name, colours and file</span>
         </button>
         <div className={`extras ${hasExtras ? 'open' : ''}`}>
+          {!isFlat && (
+            <button
+              type="button"
+              className="view-entry"
+              onClick={() => {
+                setExtras(false);
+                // The entry goes with the menu, and the view gives the focus back to what had it.
+                moreButton.current?.focus();
+                setSheetOpen('view');
+              }}
+            >
+              <Eye aria-hidden="true" />
+              View
+            </button>
+          )}
           <NameField
             label="Name of the object"
             name={design.name}
@@ -701,12 +714,12 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
         </div>
       </header>
 
-      <aside className="left" aria-label={isShape ? 'Parts' : 'Pattern'}>
-        {isShape ? (
+      <aside className="left" aria-label={isDesign ? 'Parts' : 'Pattern'}>
+        {isDesign ? (
           <Parts
             content={content}
             topic={topic}
-            onTopic={setTopic}
+            onTopic={chooseTopic}
             onEdit={() => draw()}
             onCommit={commitShape}
             around={around}
@@ -721,30 +734,18 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
             pattern={seen}
             state={seenState}
             chosen={shownStitch}
-            onChoose={isDeciding ? null : isCrochet ? setLooked : setChosen}
+            onChoose={isDeciding ? null : choose}
             onWalk={goOn}
             made={listed}
             mark={mark}
-            isShown={isCrochet ? isListed : stitchTab === 'pattern'}
-            ways={
-              !isCrochet && (
-                <Ways
-                  method={design.generation.method}
-                  onChange={chooseMethod}
-                  both={both}
-                  pattern={pattern}
-                  design={design}
-                  unit={unit}
-                />
-              )
-            }
+            isShown={own === null || isAway}
             sheet={sheet}
           />
         )}
       </aside>
 
       <main className="middle">
-        {!isCrochet && (
+        {isDesign && (
           <div className="mode-bar" role="toolbar" aria-label={isFlat ? 'Drawing' : 'Object'}>
             {isFlat ? (
               <>
@@ -783,7 +784,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
                   Done
                 </button>
               </>
-            ) : isShape ? (
+            ) : (
               <>
                 <button type="button" className="edit" onClick={() => draw()}>
                   <PencilRuler aria-hidden="true" />
@@ -791,33 +792,14 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
                     Edit<span className="rest"> drawing</span>
                   </span>
                 </button>
+                <button type="button" className="view-button" onClick={() => setSheetOpen('view')}>
+                  View
+                </button>
                 <Help about="About the object">
                   <p>Drag to turn the object, and scroll or pinch to zoom.</p>
                   <p>Click a part to choose it, or double-click it to draw it.</p>
                   <p>Click a yellow size in a frame to type another one.</p>
                 </Help>
-                {notice}
-              </>
-            ) : (
-              <>
-                <button type="button" aria-pressed={hasDrawn} onClick={() => setDrawn(!hasDrawn)}>
-                  Drawn shape
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={hasSpiral}
-                  onClick={() => setSpiral(!hasSpiral)}
-                >
-                  Spiral
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={cutPlace !== null}
-                  disabled={model === null}
-                  onClick={() => (cutPlace === null ? cutOpen('along') : setCutPlace(null))}
-                >
-                  Cut open
-                </button>
                 {notice}
               </>
             )}
@@ -833,25 +815,25 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
             pattern={seen}
             state={seenState}
             startsAt={startsAt}
-            hasDrawn={stage === 'stitches' && hasDrawn}
-            hasSpiral={stage === 'stitches' && hasSpiral}
-            cut={stage === 'stitches' ? cut : null}
+            hasDrawn={hasDrawn}
+            hasSpiral={hasSpiral}
+            cut={cut}
             chosen={marked}
-            upTo={stitchesMade === null ? (isUpTo ? shownAt : null) : stitchesMade - 1}
+            upTo={stitchesMade === null ? null : stitchesMade - 1}
             hook={hook}
-            isHeld={isSliding}
-            selection={isShape ? selection : null}
+            selection={isDesign ? selection : null}
             parts={parts}
             wanted={seenState === 'old' ? shape : null}
-            proposal={isShape ? proposal : null}
+            proposal={isDesign ? proposal : null}
             isHidden={isFlat}
             onChoose={pick}
-            onWalk={goOn}
+            onWalk={shownAt === null ? null : goOn}
             onOpen={(stitch) => {
-              if (!isShape) return;
+              if (!isDesign) return;
               pick(stitch);
               draw();
             }}
+            onView={isCrochet ? () => setSheetOpen('view') : null}
             view={view}
           />
           {own !== null && hasProposal && (
@@ -860,13 +842,24 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
               state={state}
               shown={compared}
               onShow={setCompared}
-              onOpen={(isOpen) => {
-                setComparing(isOpen);
-                setLooked(null);
+              onOpen={() => {
+                setComparing(true);
+                returnToWork();
               }}
             />
           )}
-          {isShape && !isFlat && <Sizes shape={shape} part={part} onType={draw} />}
+          {isCrochet && shownStitch && model && (
+            <PlaceCard
+              part={partAt(shownStitch.stitch)}
+              round={model.rounds.findLastIndex((first) => first <= shownStitch.stitch) + 1}
+              stitch={shownStitch.stitch}
+              onDetails={() => setSheetOpen('details')}
+              onHere={isAway ? null : onHere}
+              onLetGo={isAway ? null : letGo}
+            />
+          )}
+          {isCrochet && <SavingStatus saving={saving} onSave={save} />}
+          {isDesign && !isFlat && <Sizes shape={shape} part={part} onType={draw} />}
           {isFlat && plane === 'above' && <FromAbove {...drawing} />}
           {isFlat && plane !== 'above' && (
             <Drawing
@@ -883,27 +876,8 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
         </div>
       </main>
 
-      {stage === 'stitches' && (
-        <div className="switch">
-          <Choice
-            label="In view below the object"
-            isLabelHidden
-            value={stitchTab}
-            options={[
-              { value: 'stitch', label: 'Stitch' },
-              { value: 'pattern', label: 'Pattern' },
-            ]}
-            onChange={setStitchTab}
-          />
-        </div>
-      )}
-      <aside
-        ref={right}
-        className="right"
-        data-led={isLed || undefined}
-        aria-label={isShape ? 'What is chosen' : isCrochet ? 'What to do' : 'The chosen stitch'}
-      >
-        {isShape ? (
+      <aside ref={right} className="right" aria-label={isDesign ? 'What is chosen' : 'What to do'}>
+        {isDesign ? (
           <>
             <div className="panel">
               <KeepDetailsOpen>
@@ -912,6 +886,15 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
             </div>
             <Findings
               entries={entries}
+              closeness={
+                counted && (
+                  <Closeness
+                    object={counted.object}
+                    unit={unit}
+                    onShow={isFlat ? null : () => setPointed({ model: counted.object, topic })}
+                  />
+                )
+              }
               open={open}
               state={result === null ? 'none' : isCurrent ? 'current' : 'updating'}
               hasFailed={hasFailed}
@@ -924,104 +907,114 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
               onChoose={showFinding}
             />
           </>
-        ) : own !== null ? (
-          <CrochetPanel
-            {...own}
-            abbreviation={abbreviation}
-            instead={instead()}
-            isElsewhere={isElsewhere}
-            isCounting={isCounting}
-            onCounting={(next) => {
-              setCounting(next);
-              setLooked(null);
-              setComparing(false);
-            }}
-            isListed={isListed}
-            onListed={setListed}
-            onDone={() => {
-              if (step === undefined) return;
-              navigator.vibrate?.(20);
-              move(goOnWith(own.work, step.first + step.moves));
-            }}
-            onBack={
-              own.work.made > 0 || own.work.jump?.to === 0
-                ? () => {
-                    const { index, within } = own.place;
-                    const from = own.steps[within > 0 ? index : index - 1]?.first ?? 0;
-                    move(takeBack(own.work, from));
-                  }
-                : null
-            }
-            onWithin={(within) => {
-              if (step === undefined) return;
-              move(goOnWith(own.work, step.first + within));
-              setCounting(true);
-            }}
-            counted={countedNow}
-            onCounted={(count) => {
-              setCountedNow(count);
-              setCounting(false);
-              setComparing(true);
-              setCompared('after');
-            }}
-          />
-        ) : isCrochet ? (
+        ) : own === null ? (
           <AcceptPanel
-            pattern={pattern}
             state={state}
-            material={`${materialText(content.material)}, ${gaugeText(content, unit)}`}
+            hasPattern={seen !== null}
             findings={entries}
             onFinding={goToFinding}
             onAccept={accept}
           />
+        ) : isAway ? (
+          <Looking onHere={onHere} isDeciding={isDeciding} onReturn={returnToWork} />
         ) : (
-          <>
-            <div className="panel">
-              <StitchPanel
-                pattern={pattern}
-                chosen={shownStitch}
-                line={shownStitch && (lines[lineOf(lines, { stitch: shownStitch.stitch })] ?? null)}
-                onChoose={choose}
-                unit={unit}
-                isOld={state === 'old'}
-              >
-                <Attention entries={urgent} onShow={goToFinding} />
-              </StitchPanel>
-            </div>
-            {cutPlace !== null && model !== null && (
-              <CutControls
-                cut={cutPlace}
-                edges={cut?.edges ?? null}
-                plane={cut?.plane ?? null}
-                model={model}
-                startsAt={startsAt}
-                unit={unit}
-                onChange={setCutPlace}
-                onKind={cutOpen}
-                onFace={() => view.current?.faceCut()}
-              />
-            )}
-          </>
+          proposing || (
+            <CrochetPanel
+              {...own}
+              part={partAt(hook)}
+              abbreviation={abbreviation}
+              isCounting={isCounting}
+              onCounting={(next) => {
+                setCounting(next);
+                letGo();
+                setComparing(false);
+              }}
+              onList={openList}
+              onDone={() => {
+                if (step === undefined) return;
+                navigator.vibrate?.(20);
+                move(goOnWith(own.work, step.first + step.moves));
+              }}
+              onBack={
+                own.work.made > 0 || own.work.jump?.to === 0
+                  ? () => {
+                      const { index, within } = own.place;
+                      const from = own.steps[within > 0 ? index : index - 1]?.first ?? 0;
+                      move(takeBack(own.work, from));
+                    }
+                  : null
+              }
+              onWithin={(within) => {
+                if (step === undefined) return;
+                move(goOnWith(own.work, step.first + within));
+                setCounting(true);
+              }}
+              counted={countedNow}
+              onCounted={(count) => {
+                setCountedNow(count);
+                setCounting(false);
+                setComparing(true);
+                setCompared('after');
+                returnToWork();
+              }}
+            />
+          )
         )}
       </aside>
 
-      <footer className="bottom">
-        <div className="totals">
-          {own !== null ? (
-            <p>
-              <strong>{own.place.stitches.toLocaleString('en')}</strong> of{' '}
-              {own.total.toLocaleString('en')}
-              <small>{(own.total - own.place.stitches).toLocaleString('en')} stitches to go</small>
-            </p>
-          ) : hasProposal && now !== null && counted !== null ? (
-            <p className={isBusy ? 'busy' : ''}>
-              <strong>{counted.stitches.toLocaleString('en')}</strong> stitches
-              <small>
-                {now.place.stitches.toLocaleString('en')} stay,{' '}
-                {(counted.stitches - now.place.stitches).toLocaleString('en')} to come
-              </small>
-            </p>
-          ) : isShape || isCrochet || pattern === null ? (
+      {isCrochet && sheetOpen === 'details' && shownStitch && seen && (
+        <StitchPanel
+          pattern={seen}
+          stitch={shownStitch.stitch}
+          line={lines[lineOf(lines, { stitch: shownStitch.stitch })]}
+          onChoose={choose}
+          unit={unit}
+          onClose={() => setSheetOpen(null)}
+        />
+      )}
+      {sheetOpen === 'view' && (
+        <ViewPanel
+          views={[
+            { label: 'Drawn shape over the stitches', isOn: hasDrawn, onChange: setDrawn },
+            { label: 'Spiral', isOn: hasSpiral, onChange: setSpiral },
+            {
+              label: 'Cut open',
+              isOn: cutPlace !== null,
+              isDisabled: model === null,
+              onChange: (isOn) => (isOn ? cutOpen('along') : setCutPlace(null)),
+            },
+            ...(isCrochet
+              ? [
+                  {
+                    label: 'Split the pattern by round',
+                    isOn: hasRounds,
+                    onChange: (hasRounds: boolean) => setPreferences({ hasRounds }),
+                  },
+                ]
+              : []),
+          ]}
+          onClose={() => setSheetOpen(null)}
+        >
+          {cutPlace !== null && model !== null && (
+            <CutControls
+              cut={cutPlace}
+              edges={cut?.edges ?? null}
+              plane={cut?.plane ?? null}
+              model={model}
+              startsAt={startsAt}
+              unit={unit}
+              onChange={setCutPlace}
+              onKind={cutOpen}
+              onFace={() => view.current?.faceCut()}
+            />
+          )}
+          {hasDrawn && model !== null && <DifferenceLegend model={model} unit={unit} />}
+        </ViewPanel>
+      )}
+
+      {isDesign && (
+        <footer className="bottom">
+          <div className="totals">
             <p className={isBusy ? 'busy' : ''}>
               <strong>{counted === null ? '–' : counted.stitches.toLocaleString('en')}</strong>{' '}
               stitches
@@ -1030,63 +1023,27 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
                   ? state === 'old'
                     ? 'no pattern for this shape'
                     : 'no pattern yet'
-                  : `${counted.object.rounds.length.toLocaleString('en')} times around`}
+                  : hasProposal && now !== null
+                    ? `${now.place.stitches.toLocaleString('en')} stay, ${(counted.stitches - now.place.stitches).toLocaleString('en')} to come`
+                    : `${counted.object.rounds.length.toLocaleString('en')} times around`}
               </small>
             </p>
-          ) : (
-            <>
-              <StitchSteps
-                pattern={pattern}
-                chosen={shownStitch}
-                onChoose={choose}
-                onWalk={goOn}
-                isUpTo={isUpTo}
-                onUpTo={setUpTo}
-                isOld={state === 'old'}
-              />
-              <p className="of-all">of {pattern.stitches.toLocaleString('en')}</p>
-            </>
-          )}
-          <SavingStatus saving={saving} onSave={save} />
-        </div>
-        <Line
-          pattern={seen}
-          state={seenState}
-          startsAt={startsAt}
-          names={own !== null && !seesNew ? plannedNames : names}
-          // The list of parts has the same marks.
-          findings={own === null && !isShape ? entries : NONE}
-          part={isShape ? part : null}
-          onPart={isShape ? choosePart : null}
-          stitch={isShape ? null : (shownAt ?? stitchesMade)}
-          made={stitchesMade}
-          slider={isShape || isDeciding ? null : slider}
-        />
-      </footer>
+            <SavingStatus saving={saving} onSave={save} />
+          </div>
+          <Line
+            pattern={pattern}
+            state={state}
+            startsAt={startsAt}
+            names={names}
+            part={part}
+            onPart={choosePart}
+          />
+        </footer>
+      )}
       <PrintSheet sheet={sheet} />
     </div>
   );
 }
-
-interface AttentionProps {
-  readonly entries: readonly FindingEntry[];
-  readonly onShow: (finding: Finding) => void;
-}
-
-/** What keeps the object from being crocheted as it is drawn, and leads to where that is set right. */
-const Attention = ({ entries, onShow }: AttentionProps) =>
-  entries.length > 0 && (
-    <ul className="attention" aria-label="What needs attention">
-      {entries.map((entry, i) => (
-        <li key={i}>
-          <button type="button" className="quiet" onClick={() => onShow(entry.finding)}>
-            <WeightIcon weight={entry.weight} />
-            <FindingTitle {...entry} />
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
 
 interface ChipProps {
   /** The weightiest one. */
@@ -1095,7 +1052,7 @@ interface ChipProps {
   readonly onShow: (finding: Finding) => void;
 }
 
-/** Says in every stage that there is something to do. Its room is there without it. */
+/** Says that there is something to do. Its room is there without it. */
 const Chip = ({ entry, count, onShow }: ChipProps) => (
   <div className="chip">
     {entry && (

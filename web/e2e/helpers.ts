@@ -31,7 +31,7 @@ export async function settled(page: Page): Promise<void> {
   await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeAttached();
 }
 
-export const goTo = (page: Page, stage: 'Shape' | 'Stitches' | 'Crochet') =>
+export const goTo = (page: Page, stage: 'Design' | 'Crochet') =>
   page.getByRole('navigation', { name: 'Stages' }).getByRole('button', { name: stage }).click();
 
 /** Accepts the pattern of the object that is open. */
@@ -42,6 +42,82 @@ export async function startCrocheting(page: Page): Promise<void> {
 }
 
 export const done = (page: Page) => page.locator('.crochet .done');
+
+export const count = (page: Page) => page.getByRole('button', { name: /^Count, / });
+
+/** Goes to how the object and its pattern are shown, which a phone has in its menu. */
+export async function openView(page: Page): Promise<Locator> {
+  const sheet = page.getByRole('region', { name: 'View', exact: true });
+  if (await sheet.isVisible()) return sheet;
+  const open = page.getByRole('button', { name: 'View', exact: true }).filter({ visible: true });
+  const menu = page.getByRole('button', { name: 'View, name, colours and file' });
+  await expect(open.or(menu).first()).toBeVisible();
+  if (await menu.isVisible()) await menu.click();
+  await open.click();
+  return sheet;
+}
+
+/** Shows the object or its pattern in one of the ways that there are, or no longer. */
+export async function show(
+  page: Page,
+  way: 'Drawn shape' | 'Spiral' | 'Cut open' | 'Split the pattern by round',
+  isOn = true,
+): Promise<void> {
+  const sheet = await openView(page);
+  await sheet.getByRole('checkbox', { name: way }).setChecked(isOn);
+  await sheet.getByRole('button', { name: 'Close' }).click();
+}
+
+const options = (page: Page) =>
+  page.getByRole('listbox', { name: 'Instructions' }).getByRole('option');
+
+/** How many stitches a text of the pattern makes, worked out from what it says. */
+export function madeBy(text: string): number {
+  let rest = text.replaceAll('\u00a0', ' ');
+  for (;;) {
+    const [whole, body, times] = /\[([^[\]]*)\] × (\d+)/.exec(rest) ?? [];
+    if (whole === undefined) break;
+    rest = rest.replace(whole, `${Number(times) * madeBy(body)} HDC`);
+  }
+  return [...rest.matchAll(/(\d+ )?(HDC|INC|DEC)/g)].reduce(
+    (sum, [, count = '1', code]) => sum + Number(count) * (code === 'INC' ? 2 : 1),
+    0,
+  );
+}
+
+/** The stitches of each line. */
+export async function stretches(page: Page) {
+  let made = 0;
+  return (await options(page).locator('.text').allTextContents()).map((text) => {
+    const first = made + 1;
+    made += madeBy(text);
+    return { text, first, last: made };
+  });
+}
+
+export const stitchNumber = async (page: Page) =>
+  Number(
+    /stitch ([\d,]+)$/
+      .exec((await page.locator('.place-name').textContent()) ?? '')?.[1]
+      .replace(',', ''),
+  );
+
+/** Chooses a stitch by its line in the list, and goes on from there with the arrow keys. */
+export async function chooseStitch(page: Page, stitch: number): Promise<void> {
+  const line = (await stretches(page)).findIndex(({ last }) => stitch <= last);
+  await options(page).nth(line).click();
+  const from = await stitchNumber(page);
+  for (let i = 0; i < Math.abs(stitch - from); i++) {
+    await page.keyboard.press(stitch > from ? 'ArrowRight' : 'ArrowLeft');
+  }
+  expect(await stitchNumber(page)).toBe(stitch);
+}
+
+/** What there is to say about the chosen stitch. */
+export async function openDetails(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Details' }).click();
+  return page.getByRole('region', { name: /^Stitch \d/ });
+}
 
 /** Stands in for a browser that refuses to store anything more. */
 export const fillStorage = (page: Page) =>
@@ -64,8 +140,17 @@ export async function goOnAt(page: Page, text: string): Promise<void> {
   await page.getByRole('button', { name: 'I am here' }).click();
 }
 
+/** Opens what there is to choose about increases and decreases. */
+export async function openIncreases(page: Page): Promise<void> {
+  const details = page.locator('details', { hasText: 'Increases' });
+  if (!(await details.evaluate((element: HTMLDetailsElement) => element.open))) {
+    await details.locator('summary').click();
+  }
+}
+
 /** Chooses how increases and decreases are placed, and waits for the pattern and the comparison. */
 export async function placeBy(page: Page, way: 'Stitch by stitch' | 'Even rounds'): Promise<void> {
+  await openIncreases(page);
   await page.getByRole('radio', { name: way }).check();
   await settled(page);
   await compared(page);
@@ -104,7 +189,8 @@ export async function draw(page: Page): Promise<void> {
 
 export async function objectShown(page: Page): Promise<void> {
   const object = page.getByRole('region', { name: 'Object', exact: true });
-  await expect(object.getByRole('button', { name: 'Zoom in' })).toBeVisible();
+  await expect(object.locator('canvas')).toBeVisible();
+  await expect(object.getByText('Getting the object ready')).toHaveCount(0);
 }
 
 export async function centreOf(page: Page, testId: string, part: string) {
@@ -142,12 +228,12 @@ export async function type(page: Page, label: string, value: string): Promise<vo
   await field(page, label).press('Enter');
 }
 
-/** What the pattern says, which is read in the stage for stitches. */
+/** What the pattern says. */
 export async function patternLines(page: Page) {
-  await goTo(page, 'Stitches');
+  await goTo(page, 'Crochet');
   await settled(page);
   const text = await page.locator('.lines [role="listbox"]').textContent();
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   // Spaces that keep a step on one line say no more than others.
   return text?.replaceAll('\u00a0', ' ');
 }

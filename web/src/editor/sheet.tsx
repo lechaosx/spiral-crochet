@@ -1,4 +1,4 @@
-import { LocateFixed, Maximize, Minus, Plus } from 'lucide-react';
+import { Maximize, Minus, Plus } from 'lucide-react';
 import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   type Bounds,
@@ -346,11 +346,9 @@ export function Grid({ view, size, startsAt, hasAxis = true }: GridProps) {
 interface ViewButtonsProps {
   readonly onZoom: (factor: number) => void;
   readonly onShowAll: () => void;
-  /** Goes back to the stitch at the hook, if there is one. */
-  readonly onHook?: (() => void) | null;
 }
 
-export const ViewButtons = ({ onZoom, onShowAll, onHook }: ViewButtonsProps) => (
+export const ViewButtons = ({ onZoom, onShowAll }: ViewButtonsProps) => (
   <div className="views">
     <button type="button" className="icon" title="Zoom in" onClick={() => onZoom(1.25)}>
       <Plus aria-hidden="true" />
@@ -360,17 +358,15 @@ export const ViewButtons = ({ onZoom, onShowAll, onHook }: ViewButtonsProps) => 
       <Minus aria-hidden="true" />
       <span className="visually-hidden">Zoom out</span>
     </button>
-    <button type="button" className="icon" title="Show all of it" onClick={onShowAll}>
-      <Maximize aria-hidden="true" />
-      <span className="visually-hidden">Show all of it</span>
-    </button>
-    {onHook && (
-      <button type="button" className="icon" title="Show where the hook is" onClick={onHook}>
-        <LocateFixed aria-hidden="true" />
-        <span className="visually-hidden">Show where the hook is</span>
-      </button>
-    )}
+    <ShowAllButton onClick={onShowAll} />
   </div>
+);
+
+export const ShowAllButton = ({ onClick }: { readonly onClick: () => void }) => (
+  <button type="button" className="icon" title="Show all of it" onClick={onClick}>
+    <Maximize aria-hidden="true" />
+    <span className="visually-hidden">Show all of it</span>
+  </button>
 );
 
 export const linePath = (points: readonly Place[]) =>

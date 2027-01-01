@@ -1,4 +1,4 @@
-import { type Instruction, placeOf, TILES } from '@spiral-crochet/core';
+import { type Instruction, placeOf } from '@spiral-crochet/core';
 import type { ObjectModel, StitchTable } from '../object/model.ts';
 import type { StartsAt } from '../shape/view.ts';
 import type { Line } from './summary.ts';
@@ -66,19 +66,6 @@ export function samePlace(from: ObjectModel, to: ObjectModel, stitch: number): n
   const own = spanOf(from, round);
   const other = spanOf(to, Math.min(round, to.rounds.length - 1));
   return other.first + Math.floor(((stitch - own.first + 0.5) / own.count) * other.count);
-}
-
-/** The first stitch of the next or previous increase or decrease; null if there is none. */
-export function nextShaping(
-  { kind, operation, count }: StitchTable,
-  stitch: number,
-  direction: 1 | -1,
-): number | null {
-  for (let i = stitch + direction; i >= 0 && i < count; i += direction) {
-    const isFirst = operation[i] !== operation[i - 1];
-    if (kind[i] !== TILES.plain && isFirst && operation[i] !== operation[stitch]) return i;
-  }
-  return null;
 }
 
 /** The stitch once around further on, which is worked into this one, or the one below; or null. */

@@ -133,6 +133,10 @@ svg.lucide {
   text-underline-offset: 3px;
 }
 
+.link:hover:not(:disabled) {
+  background: none;
+}
+
 /* Reaches beyond its text, which stays where it is. */
 @media (pointer: coarse) {
   .link {
@@ -351,13 +355,6 @@ input[aria-invalid="true"] {
   margin-top: 4px;
 }
 
-/* Under a slider, which is half as wide */
-.ends {
-  display: flex;
-  justify-content: space-between;
-  margin-left: calc(50% + 5px);
-}
-
 @media (pointer: coarse), (width < 760px) {
   .number > .stepper {
     display: inline-flex;
@@ -404,10 +401,6 @@ input[aria-invalid="true"] {
     .field-row > input[type="range"] {
       flex-basis: 100%;
       height: var(--control);
-    }
-
-    .ends {
-      margin-left: 0;
     }
 
     .pair.room > .field:has(> .over) {

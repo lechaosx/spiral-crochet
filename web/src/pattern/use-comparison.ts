@@ -12,11 +12,8 @@ export interface LatestComparison {
   readonly hasFailed: boolean;
 }
 
-/** Compares the ways to make a pattern of a design in the background, once that is wanted. */
-export function useComparison(
-  { design, startsAt, work }: Asked,
-  isWanted: boolean,
-): LatestComparison {
+/** Compares the ways to make a pattern of a design in the background. */
+export function useComparison({ design, startsAt, work }: Asked): LatestComparison {
   const { shape, gauge, generation } = design;
   // Choosing the other way, or another name, leaves both as they are.
   // biome-ignore lint/correctness/useExhaustiveDependencies: nothing else of the design counts
@@ -24,9 +21,6 @@ export function useComparison(
     (): Asked => ({ design, startsAt, work }),
     [shape, gauge, generation.ridgeAvoidance, startsAt, work],
   );
-  const { answer, of, hasFailed } = useWorker<Asked, Comparison | null>(
-    isWanted ? compared : null,
-    openWorker,
-  );
+  const { answer, of, hasFailed } = useWorker<Asked, Comparison | null>(compared, openWorker);
   return { comparison: answer, isCurrent: of === compared, hasFailed };
 }

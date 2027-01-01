@@ -1,12 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 import {
   choosePoint,
+  chooseStitch,
   controls,
   dragPoint,
   draw,
   field,
   goOnAt,
   goTo,
+  openDetails,
   patternLines,
   pointAt,
   settled,
@@ -146,7 +148,7 @@ test('a side after what is crocheted becomes another curve', async ({ page }) =>
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
   await goOnAt(page, '21\u00a0HDC, INC');
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   await draw(page);
   await expect(page.getByTestId('point-6')).toHaveAccessibleName(/crocheted already/);
   await page.getByTestId('side-6').focus();
@@ -161,7 +163,7 @@ test('a part after what is crocheted is resized, also if it was as wide as that'
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
   await goOnAt(page, '41\u00a0HDC, INC');
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   await partRow(page, 'Cylinder').click();
   await expect(page.getByLabel('As wide as where it begins')).toBeChecked();
   await type(page, 'Around', '55');
@@ -177,7 +179,7 @@ test('what is crocheted stays as drawn when the part after it is resized, also w
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
   await goOnAt(page, '54\u00a0HDC, INC');
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   await draw(page);
   await choosePoint(page, 5);
   const drawn = async () => {
@@ -214,7 +216,7 @@ test('an edit that would change what is crocheted is refused with a word', async
   const shoulder = page.locator('.lines [role="group"]').filter({ hasText: 'Shoulder' });
   await shoulder.getByRole('option').nth(3).click();
   await page.getByRole('button', { name: 'I am here' }).click();
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   await partRow(page, 'Crown').click();
   await page.locator('summary', { hasText: 'Extra fabric' }).click();
   await type(page, 'More stitches than lie flat', '5');
@@ -260,20 +262,20 @@ test('the pattern is not called done before its lines are there', async ({ page 
   await choosePoint(page, 2);
   await type(page, 'Across', '20');
   const before = await patternLines(page);
-  await goTo(page, 'Stitches');
-  await settled(page);
-  const listedWhenDone = await page.locator('.pattern').evaluateHandle((panel) => {
-    const listed: (string | null | undefined)[] = [];
+  const listedWhenDone = await page.locator('.editor').evaluateHandle((editor) => {
+    const listed = new Set<string | null | undefined>();
     new MutationObserver(() => {
-      if (panel.ariaBusy === 'false') listed.push(panel.querySelector('.lines')?.textContent);
-    }).observe(panel, { attributeFilter: ['aria-busy'] });
+      const panel = editor.querySelector('.pattern[aria-busy="false"]');
+      if (panel) listed.add(panel.querySelector('.lines')?.textContent);
+    }).observe(editor, { attributeFilter: ['aria-busy'], childList: true, subtree: true });
     return listed;
   });
-  const lines = () => page.locator('.lines').evaluate((element) => element.textContent);
   await page.getByRole('button', { name: 'Undo' }).click();
-  await expect.poll(lines).not.toBe(before);
+  await goTo(page, 'Crochet');
   await settled(page);
-  expect(await listedWhenDone.jsonValue()).toEqual([await lines()]);
+  const lines = await page.locator('.lines').textContent();
+  expect(lines).not.toBe(before);
+  expect(await listedWhenDone.evaluate((listed) => [...listed])).toEqual([lines]);
 });
 
 test('typed sizes are exact, take units, and stitches follow from them', async ({ page }) => {
@@ -487,9 +489,11 @@ test('a tube starts with a chain', async ({ page }) => {
   const lines = await patternLines(page);
   expect(lines).toContain('Chain 60 and join them into a ring');
   expect(lines).toContain('60 HDC, one in each chain');
-  await goTo(page, 'Stitches');
-  await type(page, 'Stitch', '1');
-  await expect(page.locator('.facts').first()).toContainText('Worked intochain 1');
+  await goTo(page, 'Crochet');
+  await chooseStitch(page, 1);
+  await expect((await openDetails(page)).locator('.facts').first()).toContainText(
+    'Worked intochain 1',
+  );
 });
 
 test('undo and redo take back whole drags', async ({ page }) => {
@@ -691,16 +695,16 @@ test('a shape that cannot be made is drawn, explained and can be put right', asy
   await expect(partRow(page, 'Brim')).toContainText('1.5 cm long');
   await expect(page.locator('.totals')).toContainText('– stitches');
   expect(await patternLines(page)).toBe(pattern);
-  await goTo(page, 'Stitches');
-  await expect(page.getByText('This is the pattern from before the change')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Copy' })).toBeDisabled();
+  await goTo(page, 'Crochet');
+  await expect(page.getByText('you see the pattern from before the change')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeDisabled();
 
-  await goTo(page, 'Shape');
+  await goTo(page, 'Design');
   await dragPoint(page, 6, { x: 0, y: 60 });
   await settled(page);
   await expect(page.getByText('Not enough fabric')).toHaveCount(0);
-  await goTo(page, 'Stitches');
-  await expect(page.getByRole('button', { name: 'Copy' })).toBeEnabled();
+  await goTo(page, 'Crochet');
+  await expect(page.getByRole('button', { name: 'Share' })).toBeEnabled();
 });
 
 const boxes = (page: Page, selector: string) =>
@@ -795,7 +799,7 @@ test('an outline that takes too much fabric is drawn, and is there after a reloa
   await expect(page.getByTestId('point-7')).toBeVisible();
 });
 
-test('outline, shift, extra fabric, end and spread all change the pattern', async ({ page }) => {
+test('outline, shift, extra fabric and end all change the pattern', async ({ page }) => {
   await startWith(page, 'Round hat');
   await partRow(page, 'Wall').click();
   const open = (title: string) => page.locator('summary', { hasText: title }).click();
@@ -808,7 +812,6 @@ test('outline, shift, extra fabric, end and spread all change the pattern', asyn
     ],
     ['whole', () => page.locator('.row.whole').click()],
     ['end', () => page.getByLabel('Pulled closed').check()],
-    ['spread', () => type(page, 'Spread of increases', '0')],
   ];
   for (const [name, change] of steps) {
     const before = await patternLines(page);

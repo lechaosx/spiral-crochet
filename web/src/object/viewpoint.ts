@@ -12,9 +12,13 @@ export interface Extent {
 /** A ring around the middle of the object, by how far it lies above and away from that. */
 type Ring = readonly [up: number, out: number];
 
+/** All of the object from the front, a place on it from close by, or what the user has turned to. */
+export type Seen = 'front' | 'near' | 'other';
+
 /** From where the object is seen, and everything that changes that. */
 export interface Viewpoint {
   readonly camera: PerspectiveCamera;
+  seen(): Seen;
   /** Pixels that a mm takes in the middle of the object. */
   scale(): number;
   /** Takes the extent of the object. It keeps filling the view until the user zooms or moves it. */
@@ -254,6 +258,12 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
 
   return {
     camera,
+    seen: () => {
+      if (typeof fitted === 'number') return 'near';
+      const { polar, azimuth } = direction();
+      const turned = Math.abs(polar - STANDARD.polar) + Math.abs(azimuth - STANDARD.azimuth);
+      return fitted === 'all' && turned < 0.01 ? 'front' : 'other';
+    },
     scale: () => (camera.zoom * canvas.clientHeight) / (2 * TAN * distance),
     setExtent: (next) => {
       const [from, to] = [toVector(next.from), toVector(next.to)];

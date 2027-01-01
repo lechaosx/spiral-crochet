@@ -23,7 +23,7 @@ import { type Cut, isCutAway, type Plane, workedPairs } from './cut.ts';
 import { arrowMaterial, COLOURS, type Colours, tileMaterial, tileUniforms } from './materials.ts';
 import { CORNERS, LOOKS, middleOf, type ObjectModel, TILE_TRIANGLES } from './model.ts';
 import { boundsOfRings, outlineOf, type Rings, ringsOf } from './outline.ts';
-import { createViewpoint } from './viewpoint.ts';
+import { createViewpoint, type Seen } from './viewpoint.ts';
 
 /** Everything that decides what is seen, apart from where it is seen from. */
 export interface Sight {
@@ -89,6 +89,7 @@ export function createScene(
   tags: Tags,
   onChoose: (stitch: number | null) => void,
   onOpen: (stitch: number) => void,
+  onSeen: (seen: Seen) => void,
 ): ObjectScene {
   // Colours are used as the style sheet gives them.
   ColorManagement.enabled = false;
@@ -175,6 +176,7 @@ export function createScene(
     const size = Math.min(arrowSize(sight.model), 13 / view.scale());
     arrows.material.uniforms.size.value = Math.max(0.5 * sight.model.stitchWidth, size);
     renderer.render(scene, view.camera);
+    onSeen(view.seen());
     const { model, chosen, cut } = sight;
     const start = sight.hasSpiral ? new Vector3().fromArray(model.places) : null;
     tag(tags.start, start, new Vector3().fromArray(model.outward));

@@ -2,14 +2,18 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import {
   choosePoint,
-  compared,
+  chooseStitch,
+  count,
   done,
   draw,
   goOnAt,
   goTo,
+  openDetails,
   openMenu,
+  openView,
   placeBy,
   settled,
+  show,
   startCrocheting,
   startWith,
   test,
@@ -56,23 +60,32 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await check('a shape that cannot be made');
     await page.keyboard.press('Control+z');
     await page.keyboard.press('Control+z');
-    await goTo(page, 'Stitches');
-    await type(page, 'Stitch', '500');
-    await compared(page);
-    await check('a stitch');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.locator('.row.whole').click();
     await placeBy(page, 'Even rounds');
+    await check('increases in even rounds');
+    await placeBy(page, 'Stitch by stitch');
+    await page.getByRole('button', { name: 'Compare the two' }).click();
+    await check('the two ways compared');
     await page.keyboard.press('Escape');
-    await check('all stitches, in even rounds');
-    await type(page, 'Stitch', '500');
-    await page.getByRole('button', { name: 'Drawn shape' }).click();
-    await page.getByRole('button', { name: 'Cut open' }).click();
-    await page.getByRole('button', { name: 'Up to here' }).click();
-    await page.getByRole('checkbox', { name: 'Split by round' }).check();
+    await goTo(page, 'Crochet');
+    await settled(page);
+    await chooseStitch(page, 500);
+    await check('a place in the pattern');
+    await openDetails(page);
+    await check('a stitch');
+    await page.getByRole('button', { name: 'Close' }).click();
+    for (const way of ['Drawn shape', 'Cut open', 'Split the pattern by round'] as const) {
+      await show(page, way);
+    }
+    await openView(page);
     await check('a cut, and the pattern split by round');
+    await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'How to read it' }).click();
     await check('how to read the pattern');
-    await page.getByRole('button', { name: 'Compare' }).click();
-    await check('the two patterns compared');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Share' }).click();
+    await check('what can be done with the pattern');
     await page.goto('/');
     await expect(page.getByRole('link', { name: /^Mushroom hat/ })).toBeVisible();
     await check('objects');
@@ -92,9 +105,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await check('a step');
     await page.locator('.lines').getByRole('option').nth(9).click();
     await check('another stitch');
-    await page.getByRole('button', { name: 'Count', exact: true }).click();
+    await page.getByRole('button', { name: 'Back to my stitch' }).click();
+    await count(page).click();
     await check('a count');
-    await goTo(page, 'Shape');
+    await goTo(page, 'Design');
     await page
       .locator('.parts')
       .getByRole('button', { name: /^Bottom/ })
