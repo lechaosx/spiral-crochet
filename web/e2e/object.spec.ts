@@ -10,6 +10,7 @@ import {
   madeBy,
   objectShown,
   openDetails,
+  openFile,
   openIncreases,
   openView,
   patternLines,
@@ -18,6 +19,7 @@ import {
   settled,
   show,
   startWith,
+  startWithWalledHat,
   stitchNumber,
   stretches,
   test,
@@ -161,13 +163,13 @@ test('the place within a round is marked in its line, and said beside it', async
   await show(page, 'Split the pattern by round');
   const step = chosenLine(page).locator('[aria-current="step"]');
   const place = about(page).locator('.facts > div', { hasText: 'Stitch of the round' });
-  await chooseStitch(page, 3065);
+  await chooseStitch(page, 2797);
   await openDetails(page);
-  await expect(step).toHaveText('15\u00a0HDC,\u00a0INC');
-  const [, first] = /(\d+) of 155$/.exec((await place.textContent()) ?? '') ?? [];
+  await expect(step).toHaveText('22\u00a0HDC,\u00a0INC');
+  const [, first] = /(\d+) of 133$/.exec((await place.textContent()) ?? '') ?? [];
   const round = await chosenLine(page).locator('.round').textContent();
-  await chooseStitch(page, 3109);
-  await expect(place).toHaveText(new RegExp(`${Number(first) + 44} of 155$`));
+  await chooseStitch(page, 2867);
+  await expect(place).toHaveText(new RegExp(`${Number(first) + 70} of 133$`));
   await expect(chosenLine(page).locator('.round')).toHaveText(round ?? '?');
   const steps = chosenLine(page).locator('.phrase');
   await expect(steps.nth(5)).toHaveAttribute('aria-current', 'step');
@@ -177,7 +179,7 @@ test('the place within a round is marked in its line, and said beside it', async
   const before = texts.slice(0, 3).reduce((sum, text) => sum + madeBy(text), 0);
   await steps.nth(3).click();
   await expect(step).toHaveText(texts[3]);
-  await expect(place).toHaveText(new RegExp(`${before + 1} of 155$`));
+  await expect(place).toHaveText(new RegExp(`${before + 1} of 133$`));
 });
 
 for (const [width, height] of [
@@ -407,12 +409,7 @@ test('an object whose increases keep another distance stays as it is until that 
   ]);
   const file = JSON.parse(await readFile(await download.path(), 'utf8'));
   file.design.generation.ridgeAvoidance = 0;
-  await page.goto('/');
-  await page.getByLabel('Project file').setInputFiles({
-    name: 'vase.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(file)),
-  });
+  await openFile(page, file);
   await settled(page);
   const own = await patternLines(page);
   expect(own).not.toBe(usual);
@@ -550,7 +547,8 @@ test('a chosen stitch goes with the half that is cut away', async ({ page }) => 
 });
 
 test('the object of an earlier shape is marked as such', async ({ page }) => {
-  await lookAt(page, 'Mushroom hat');
+  await startWithWalledHat(page);
+  await goTo(page, 'Crochet');
   await chooseStitch(page, 500);
   await goTo(page, 'Design');
   await choosePoint(page, 6);
@@ -576,7 +574,7 @@ test('the object of an earlier shape is marked as such', async ({ page }) => {
 test('what was asked for is drawn over what can be made, and so is what a fix would do', async ({
   page,
 }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await objectShown(page);
   await page.locator('.parts').getByRole('button', { name: /^Brim/ }).click();
   const [wanted, proposal] = ['.wanted', '.fixed'].map((one) => page.locator(`.outlines ${one}`));

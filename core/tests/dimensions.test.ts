@@ -9,8 +9,8 @@ import {
   startingProfile,
   workedSoFar,
 } from '../src/index.ts';
-import { EARLIER_HAT, MUSHROOM_HAT as HAT } from '../validation/examples.ts';
-import { ellipsoid } from '../validation/shapes.ts';
+import { EARLIER_HAT } from '../validation/examples.ts';
+import { ellipsoid, WALLED_HAT as HAT } from '../validation/shapes.ts';
 
 function made(design: Design) {
   const generation = generate(design);
@@ -47,7 +47,7 @@ it('counts whole stitches at the equator of a sphere against its circumference',
 it('counts the live stitches at each node', () => {
   const generation = made(HAT);
   expect([1, 2, 3, 4].map((node) => liveStitchesAt(HAT, generation, node))).toEqual([
-    12, 37, 100, 100,
+    12, 44, 100, 100,
   ]);
 });
 

@@ -26,6 +26,7 @@ import {
   show,
   startCrocheting,
   startWith,
+  startWithWalledHat,
   test,
   type,
 } from './helpers.ts';
@@ -54,7 +55,7 @@ test('a shape is dragged by touch and its pattern read on a phone', async ({ pag
 test('a drag that would change what is crocheted leaves a word, clear of the drawing', async ({
   page,
 }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   const fabric = 'More stitches than lie flat';
   await page.getByRole('button', { name: /^Crown, / }).click();
   await page.locator('summary', { hasText: 'Extra fabric' }).click();
@@ -85,7 +86,7 @@ test('a drag that would change what is crocheted leaves a word, clear of the dra
 test('a short side is dragged by touch once it is chosen, and its points are still within reach', async ({
   page,
 }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await draw(page);
   await page.getByTestId('side-4').focus();
   const touch = await fingers(page);
@@ -173,11 +174,11 @@ test('the drawing is there at every size where the layout changes', async ({ pag
     const share = (drawing?.height ?? 0) / height;
     expect(share, `${width} × ${height}`).toBeGreaterThan(0.36);
     expect(drawing?.width, `${width} × ${height}`).toBeGreaterThan(180);
-    await expect(page.getByTestId('point-7')).toBeInViewport({ ratio: 0.99 });
-    await choosePoint(page, 7);
+    await expect(page.getByTestId('point-5')).toBeInViewport({ ratio: 0.99 });
+    await choosePoint(page, 5);
     await field(page, 'Around').scrollIntoViewIfNeeded();
     // The drawing stays in view while the fields scroll.
-    await expect(page.getByTestId('point-7')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByTestId('point-5')).toBeInViewport({ ratio: 0.99 });
   }
 });
 
@@ -543,7 +544,7 @@ test('what is typed is kept when the object is tapped', async ({ page }) => {
 });
 
 test('the sign of a problem leads to what it says and what helps', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await page.locator('.parts').getByRole('button', { name: /^Brim/ }).tap();
   await type(page, 'Along the fabric', '1');
   const sign = page.locator('.chip button');
@@ -559,7 +560,7 @@ test('a bar beside the piece of a long run says how far along it is', async ({ p
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
   await page.getByRole('button', { name: 'Pattern', exact: true }).tap();
-  await goOnAt(page, '102\u00a0HDC');
+  await goOnAt(page, '161\u00a0HDC');
   const step = page.locator('.step');
   const share = () =>
     step.locator('.run').evaluate((run) => {
@@ -568,11 +569,11 @@ test('a bar beside the piece of a long run says how far along it is', async ({ p
         (at) => Math.round((10 * at) / all.width) / 10,
       );
     });
-  await expect(step).toContainText('1–50 of 102');
-  expect(await share()).toEqual([0, 0.5]);
+  await expect(step).toContainText('1–50 of 161');
+  expect(await share()).toEqual([0, 0.3]);
   await done(page).tap();
-  await expect(step).toContainText('51–100 of 102');
-  expect(await share()).toEqual([0.5, 1]);
+  await expect(step).toContainText('51–100 of 161');
+  expect(await share()).toEqual([0.3, 0.6]);
   await count(page).tap();
   await type(page, 'Made of these 50', '3');
   await count(page).tap();
@@ -593,7 +594,7 @@ test('a bar beside the piece of a long run says how far along it is', async ({ p
 });
 
 test('a problem can be read whole, and its fix is shown before it is taken', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await objectShown(page);
   await page.locator('.parts').getByRole('button', { name: /^Brim/ }).tap();
   await type(page, 'Along the fabric', '1');
@@ -623,7 +624,7 @@ test('a problem can be read whole, and its fix is shown before it is taken', asy
 });
 
 test('the row of parts keeps its places and shows the one that is chosen', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await draw(page);
   const tabs = page.locator('.parts .row');
   const widths = () =>
@@ -655,7 +656,7 @@ test('a size is tapped with a finger, and nothing lies over it', async ({ page }
     await page.keyboard.press('Escape');
   }
 
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await draw(page);
   await page.setViewportSize({ width: 844, height: 390 });
   await page.locator('.drawing').getByRole('button', { name: 'Show all of it' }).tap();
@@ -838,7 +839,7 @@ test('a second tap on the way to a problem meets nothing', async ({ page }) => {
   const session = await page.context().newCDPSession(page);
   await session.send('Animation.enable');
   await session.send('Animation.setPlaybackRate', { playbackRate: 0 });
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await page.locator('.parts').getByRole('button', { name: /^Brim/ }).tap();
   await type(page, 'Along the fabric', '1');
   await settled(page);

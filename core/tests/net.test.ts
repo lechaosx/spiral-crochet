@@ -6,7 +6,7 @@ import { layNet, type Net, placeNet, TILES } from '../src/net.ts';
 import type { Pattern } from '../src/pattern.ts';
 import type { Vec3 } from '../src/surface.ts';
 import { MUSHROOM_HAT } from '../validation/examples.ts';
-import { cone, cylinder, SHAPES } from '../validation/shapes.ts';
+import { cone, cylinder, SHAPES, WALLED_HAT } from '../validation/shapes.ts';
 import { anySmallDesign } from './any-design.ts';
 import { handMade, steps } from './hand-made.ts';
 
@@ -167,7 +167,9 @@ describe('corners', () => {
     }
   });
 
-  const generations = [...SHAPES, MUSHROOM_HAT].map((shape) => [shape.name, shape] as const);
+  const generations = [...SHAPES, MUSHROOM_HAT, WALLED_HAT].map(
+    (shape) => [shape.name, shape] as const,
+  );
 
   it.each(generations)('never turn a tile of %s over', (_, shape) => {
     const generation = made(shape);

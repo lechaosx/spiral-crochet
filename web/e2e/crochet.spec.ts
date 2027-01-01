@@ -7,11 +7,13 @@ import {
   field,
   goOnAt,
   goTo,
+  openFile,
   placeBy,
   settled,
   show,
   startCrocheting,
   startWith,
+  startWithWalledHat,
   test,
   toDo,
   type,
@@ -27,16 +29,6 @@ async function exported(page: Page) {
     page.getByRole('button', { name: 'Export' }).click(),
   ]);
   return JSON.parse(await readFile(await download.path(), 'utf8'));
-}
-
-async function opened(page: Page, file: unknown) {
-  await page.goto('/');
-  await page.getByLabel('Project file').setInputFiles({
-    name: 'object.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(file)),
-  });
-  await expect(page.getByRole('navigation', { name: 'Stages' })).toBeVisible();
 }
 
 test('a pattern is followed step by step, taken back, and found again', async ({ page }) => {
@@ -67,7 +59,7 @@ test('a pattern is followed step by step, taken back, and found again', async ({
 test('what cannot be crocheted yet says why, and leads to where it is set right', async ({
   page,
 }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await page.getByRole('button', { name: /^Brim, / }).click();
   await type(page, 'Along the fabric', '1');
   await settled(page);
@@ -116,7 +108,7 @@ test('a file brings back the pattern as it was accepted, whatever it says', asyn
   const { steps } = file.work.plans[0].record;
   const second = steps.findIndex(({ code }: { code: string }) => code === 'PLAIN');
   steps.splice(second, 0, { code: 'PLAIN', times: 2 }, { code: 'DEC', times: 3 });
-  await opened(page, file);
+  await openFile(page, file);
   await expect(done(page)).toBeVisible();
   await expect(page.locator('.step')).toContainText('3 DEC');
   await expect(page.locator('.lines')).toContainText('3\u00a0DEC');
@@ -199,7 +191,7 @@ test('the step that is worked on is not elsewhere', async ({ page }) => {
 });
 
 test('the place can be set by hand within the step that is worked on', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await startCrocheting(page);
   await done(page).click();
   const own = await toDo(page);
@@ -471,7 +463,7 @@ test('at the end of the piece, going on with the same key does nothing', async (
 test('a change that cannot be crocheted says why, and leads to where it is set right', async ({
   page,
 }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await startCrocheting(page);
   for (let i = 0; i < 4; i++) await done(page).click();
   await goTo(page, 'Design');
@@ -500,13 +492,13 @@ test('the pattern that is followed keeps the names of its parts, except where on
   await startCrocheting(page);
   for (let i = 0; i < 4; i++) await done(page).click();
   const headings = page.locator('.lines .part-title > span');
-  const parts = ['Antenna', 'Shoulder', 'Crown', 'Cylinder', 'Brim', 'Edge'];
+  const parts = ['Antenna', 'Shoulder', 'Crown', 'Brim'];
   await expect(headings).toHaveText(parts);
   await goTo(page, 'Design');
-  await part(page, 'Edge').click();
+  await part(page, 'Brim').click();
   await field(page, 'Name of the part').fill('Border');
   await field(page, 'Name of the part').press('Enter');
-  await part(page, 'Cylinder').click();
+  await part(page, 'Crown').click();
   await button(page, 'Remove').click();
   await button(page, 'Add a part at the end').click();
   await settled(page);
@@ -610,7 +602,7 @@ test('the old plan can be kept, which brings its shape back', async ({ page }) =
 test('the old plan can still be kept once a changed part is begun by it', async ({ page }) => {
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
-  await goOnAt(page, '54\u00a0HDC, INC');
+  await goOnAt(page, '47\u00a0HDC, INC');
   await goTo(page, 'Design');
   await page.getByRole('button', { name: /^Brim, / }).click();
   const size = await field(page, 'Around').inputValue();
@@ -657,7 +649,7 @@ test('a count that does not agree leads to a plan for the rest', async ({ page }
 });
 
 test('a long step can be counted within', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await startCrocheting(page);
   await done(page).click();
   await expect(page.locator('.step')).toContainText('39 HDC');
@@ -677,8 +669,8 @@ test('it is seen that a step was taken, also between pieces of a long run', asyn
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
-  await goOnAt(page, '102\u00a0HDC');
-  for (const piece of ['1–50 of 102', '51–100 of 102', '101–102 of 102']) {
+  await goOnAt(page, '161\u00a0HDC');
+  for (const piece of ['1–50 of 161', '51–100 of 161', '101–150 of 161', '151–161 of 161']) {
     await expect(page.locator('.step')).toContainText(piece);
     const lit = page.evaluate(
       () =>

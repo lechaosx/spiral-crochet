@@ -26,20 +26,12 @@
       {
         "name": "Antenna",
         "placement": {
-          "kind": "fabricLength",
-          "mm": 300,
-          "direction": "forward"
+          "kind": "rise",
+          "mm": 300
         },
         "curve": {
-          "kind": "free",
-          "out": {
-            "angle": 0.3,
-            "reach": 0.6
-          },
-          "in": {
-            "angle": 0,
-            "reach": 0.05
-          }
+          "kind": "round",
+          "bend": -1.1
         },
         "to": {
           "size": {
@@ -64,11 +56,11 @@
         "name": "Shoulder",
         "placement": {
           "kind": "rise",
-          "mm": 30
+          "mm": 28.8
         },
         "curve": {
           "kind": "round",
-          "bend": -34.2
+          "bend": -33.1
         },
         "to": {
           "size": {
@@ -96,37 +88,8 @@
           "mm": 76.4
         },
         "curve": {
-          "kind": "round",
-          "bend": 34.2
-        },
-        "to": {
-          "size": {
-            "kind": "circumference",
-            "mm": 516
-          },
-          "section": {
-            "aspect": 1,
-            "squareness": 0,
-            "lobeDepth": 0,
-            "twist": 0
-          },
-          "offset": {
-            "x": 0,
-            "y": 0
-          },
-          "fullness": 0,
-          "join": "smooth"
-        }
-      },
-      {
-        "name": "Cylinder",
-        "placement": {
-          "kind": "fabricLength",
-          "mm": 12,
-          "direction": "forward"
-        },
-        "curve": {
-          "kind": "straight"
+          "kind": "oval",
+          "bulges": "outward"
         },
         "to": {
           "size": {
@@ -150,57 +113,12 @@
       {
         "name": "Brim",
         "placement": {
-          "kind": "fabricLength",
-          "mm": 36,
-          "direction": "forward"
+          "kind": "rise",
+          "mm": 55.7
         },
         "curve": {
-          "kind": "free",
-          "out": {
-            "angle": 0,
-            "reach": 0.33
-          },
-          "in": {
-            "angle": 55,
-            "reach": 0.33
-          }
-        },
-        "to": {
-          "size": {
-            "kind": "circumference",
-            "mm": 650
-          },
-          "section": {
-            "aspect": 1,
-            "squareness": 0,
-            "lobeDepth": 0,
-            "twist": 0
-          },
-          "offset": {
-            "x": 0,
-            "y": 0
-          },
-          "fullness": 0,
-          "join": "smooth"
-        }
-      },
-      {
-        "name": "Edge",
-        "placement": {
-          "kind": "fabricLength",
-          "mm": 24,
-          "direction": "forward"
-        },
-        "curve": {
-          "kind": "free",
-          "out": {
-            "angle": 55,
-            "reach": 0.33
-          },
-          "in": {
-            "angle": 76,
-            "reach": 0.33
-          }
+          "kind": "round",
+          "bend": -38
         },
         "to": {
           "size": {
@@ -217,7 +135,7 @@
             "x": 0,
             "y": 0
           },
-          "fullness": 0.06,
+          "fullness": 0,
           "join": "smooth"
         }
       }

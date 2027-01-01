@@ -9,6 +9,14 @@ import type { Shape } from '../src/shape/nodes.ts';
 
 const shapeOf = (wanted: string) =>
   STARTING_SHAPES.find(({ id }) => id === wanted)!.content.design.shape;
+/** The mushroom hat with a wall below its crown, which can go without changing the other parts. */
+const WALLED_HAT: Shape = (() => {
+  const { segments, ...shape } = shapeOf('mushroom-hat');
+  const { to } = segments[2];
+  const placement = { kind: 'rise', mm: 12 } as const;
+  const wall = { name: 'Wall', placement, curve: { kind: 'straight' } as const, to };
+  return { ...shape, segments: segments.toSpliced(3, 0, wall) };
+})();
 const { design } = STARTING_SHAPES.find(({ id }) => id === 'vase')!.content;
 const { shape } = design;
 const planned = (changed: Shape): Planned => {
@@ -65,13 +73,13 @@ describe('what a new plan changes', () => {
     expect(split.map(({ part }) => part)).not.toContain('Rim');
   });
 
-  const hat = shapeOf('mushroom-hat');
+  const hat = WALLED_HAT;
   const names = hat.segments.map(({ name }) => name);
-  const edge = names.indexOf('Edge');
+  const brim = names.indexOf('Brim');
 
   it('tells a part that is pulled closed or left open by its stitches', () => {
     expect(between(hat, { ...hat, end: 'closed' })).toEqual([
-      expect.objectContaining({ part: 'Edge', counts: 'stitches', before: expect.any(Number) }),
+      expect.objectContaining({ part: 'Brim', counts: 'stitches', before: expect.any(Number) }),
     ]);
     const ball = shapeOf('ball');
     const open = between(ball, { ...resizeNode(ball, 2, 60), end: 'open' })!;
@@ -92,13 +100,11 @@ describe('what a new plan changes', () => {
   });
 
   it('keeps parts apart where one was removed and another was added', () => {
-    const cylinder = names.indexOf('Cylinder');
-    const changes = between(hat, addPart(removePart(hat, cylinder)))!;
-    expect(changes.filter(({ after }) => after === null).map(({ part }) => part)).toEqual([
-      'Cylinder',
-    ]);
+    const wall = names.indexOf('Wall');
+    const changes = between(hat, addPart(removePart(hat, wall)))!;
+    expect(changes.filter(({ after }) => after === null).map(({ part }) => part)).toEqual(['Wall']);
     expect(changes.filter(({ before: then }) => then === null)).toHaveLength(1);
-    expect(changes.map(({ part }) => part)).not.toContain('Edge');
+    expect(changes.map(({ part }) => part)).not.toContain('Brim');
   });
 
   it('leaves the part alone that another is added after', () => {
@@ -109,29 +115,30 @@ describe('what a new plan changes', () => {
   });
 
   it('names no parts where it is not certain which is which', () => {
-    const brim = names.indexOf('Brim');
-    const wide = renamed(hat, brim, 'Wide brim');
-    expect(between(hat, resizeNode(wide, brim + 1, 660))).toBeNull();
-    const last = renamed(hat, edge, 'Wide brim');
+    const crown = names.indexOf('Crown');
+    const wide = renamed(hat, crown, 'Wide crown');
+    expect(between(hat, resizeNode(wide, crown + 1, 526))).toBeNull();
+    const last = renamed(hat, brim, 'Wide brim');
     expect(between(hat, addPart(last))).toBeNull();
-    const twice = renamed(renamed(hat, brim, 'Edge'), edge, 'Edge');
-    expect(between(twice, addPart(resizeNode(twice, brim + 1, 660)))).toBeNull();
+    const twice = renamed(hat, crown, 'Brim');
+    expect(between(twice, addPart(resizeNode(twice, crown + 1, 526)))).toBeNull();
   });
 
   it('knows a part again that only got another name', () => {
-    const last = renamed(hat, edge, 'Wide brim');
+    const last = renamed(hat, brim, 'Wide brim');
     expect(between(hat, last)).toEqual([]);
   });
 });
 
 describe('a followed plan by the names of now', () => {
-  const { content } = STARTING_SHAPES.find(({ id }) => id === 'mushroom-hat')!;
-  const hat = content.design.shape;
+  const starting = STARTING_SHAPES.find(({ id }) => id === 'mushroom-hat')!.content;
+  const hat = WALLED_HAT;
   const at = (name: string) => hat.segments.findIndex((segment) => segment.name === name);
   const drawn = (next: Shape): ProjectContent => ({
-    ...content,
-    design: { ...content.design, shape: next },
+    ...starting,
+    design: { ...starting.design, shape: next },
   });
+  const content = drawn(hat);
   const worked = (one: ProjectContent) => workOut(one).pattern!;
   /** The headings of the pattern that is followed, and what a change does to it. */
   const followedWith = (next: Shape) => {
@@ -153,17 +160,17 @@ describe('a followed plan by the names of now', () => {
   });
 
   it('keeps its own where a part was removed and another was added', () => {
-    const { headings: own, changes } = followedWith(addPart(removePart(hat, at('Cylinder'))));
+    const { headings: own, changes } = followedWith(addPart(removePart(hat, at('Wall'))));
     expect(own).toEqual(headings);
     expect(changes?.filter(({ before }) => before === null)).toHaveLength(1);
     expect(changes?.filter(({ after }) => after === null)).toEqual([
-      expect.objectContaining({ part: 'Cylinder' }),
+      expect.objectContaining({ part: 'Wall' }),
     ]);
-    expect(changes?.map(({ part }) => part)).not.toContain('Edge');
+    expect(changes?.map(({ part }) => part)).not.toContain('Brim');
   });
 
   it('keeps its own where another part came in the place of one', () => {
-    const next = followedWith(addPart(removePart(hat, at('Edge'))));
+    const next = followedWith(addPart(removePart(hat, at('Brim'))));
     expect(next).toEqual({ headings, changes: null });
   });
 });

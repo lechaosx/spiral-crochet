@@ -17,6 +17,7 @@ interface DrawnNode extends Omit<DesignNode, 'join'> {
 type Placement = Design['shape']['segments'][number]['placement'];
 
 export const radius = (mm: number): Size => ({ kind: 'radius', mm });
+const around = (mm: number): Size => ({ kind: 'circumference', mm });
 export const rise = (mm: number): Placement => ({ kind: 'rise', mm });
 export const fabric = (mm: number): Placement => ({
   kind: 'fabricLength',
@@ -45,10 +46,7 @@ export function node(size: Size, tangent: Tangent = corner, options: NodeOptions
 export const GAUGE: Gauge = { stitchWidth: 5.2, rowHeight: 6, thickness: 4 };
 
 /** The size of a row that the given number of stitches fits at `GAUGE`. */
-export const stitches = (count: number): Size => ({
-  kind: 'circumference',
-  mm: count * GAUGE.stitchWidth,
-});
+export const stitches = (count: number): Size => around(count * GAUGE.stitchWidth);
 
 export interface DesignOptions {
   readonly end?: Design['shape']['end'];
@@ -175,6 +173,21 @@ export const crown = (count: number, options: DesignOptions = {}): Design =>
     ],
     options,
   );
+
+/** A hat whose opening stays as wide for two rows, with a brim that has extra fabric at its edge. */
+export const WALLED_HAT: Design = design(
+  'hat with a wall',
+  node(around(25.8), smooth(0.6, 0.4)),
+  [
+    [fabric(300), node(around(62), smooth(3, 0.35))],
+    [rise(34), node(around(227), smooth(62, 0.35))],
+    [rise(62), node(around(516), smooth(0, 0.5, 1 / 3))],
+    [fabric(12), node(around(516), smooth(0))],
+    [fabric(36), node(around(650), smooth(55))],
+    [fabric(24), node(around(789), smooth(76), { fullness: 0.06 })],
+  ],
+  { gauge: { stitchWidth: 5.16, rowHeight: 6.01, thickness: 3.9 }, ridgeAvoidance: 1 },
+);
 
 /** A tube that swells and narrows again every `period` mm. */
 export const wavyTube = (low: number, high: number, period: number, waves: number): Design =>

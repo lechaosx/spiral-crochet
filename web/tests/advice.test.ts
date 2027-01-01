@@ -104,8 +104,9 @@ describe('a named length', () => {
 });
 
 it('names the part whose extra fabric makes the hat wave', () => {
-  expect(find(hat, 'ruffle').help).toContain('extra fabric at the end of Edge.');
-  expect(findings(edited(hat, (shape) => setFullness(shape, 6, 0)))).toEqual([]);
+  const waved = edited(hat, (shape) => setFullness(shape, 4, 0.2));
+  expect(find(waved, 'ruffle').help).toContain('extra fabric at the end of Brim.');
+  expect(findings(hat)).toEqual([]);
 });
 
 it.each([

@@ -16,13 +16,13 @@ import {
   type Worked,
   workedSoFar,
 } from '../src/index.ts';
-import { MUSHROOM_HAT as HAT } from '../validation/examples.ts';
 import { columnFrom, replay } from '../validation/replay.ts';
 import {
   crown,
   cylinder,
   design,
   ellipsoid,
+  WALLED_HAT as HAT,
   node,
   radius,
   rise,
@@ -199,7 +199,7 @@ describe('a gauge that has changed', () => {
   it.each([0.9, 1.1])('gives the length of the shape where it can, height x %d', (height) => {
     for (const [shape, length] of [
       [tube, 300],
-      [HAT, 508.58],
+      [HAT, 499.64],
     ] as const) {
       const { resumed, target } = resume(shape, 0.05, { height });
       expect(Math.abs(byMarker(resumed).rows * target.gauge.rowHeight - length)).toBeLessThan(2);
@@ -213,7 +213,7 @@ describe('a gauge that has changed', () => {
     expect(found.lengthMm).toBeGreaterThan(20);
     expect(found.lengthMm).toBeLessThan(74 * 0.1 * HAT.gauge.rowHeight);
     const length = byMarker(resumed).rows * target.gauge.rowHeight;
-    expect(Math.abs(length - 508.58 - found.lengthMm)).toBeLessThan(2);
+    expect(Math.abs(length - 499.64 - found.lengthMm)).toBeLessThan(2);
     expect(found.stitches).toBe(0);
   });
 
@@ -323,7 +323,7 @@ describe('a wrong number of live stitches', () => {
         one.kind === 'size-missed' ? [one] : [],
       );
     // The opening is straight from node 3 to node 4, two rounds on.
-    const [begins, ends] = missed(72);
+    const [begins, ends] = missed(70.5);
     expect([begins.node, ends.node]).toEqual([3, 4]);
     expect(begins.circumferenceMm * Math.sign(off)).toBeGreaterThan(20);
     expect(begins.circumferenceMm * Math.sign(off)).toBeLessThan(33);
@@ -397,7 +397,7 @@ describe('a review of the plan', () => {
     const { circumference, length } = review(learned(1.03, 0.97, 0.02));
     expect(circumference.plannedMm).toBeCloseTo(162 * 5.16, 6);
     expect(circumference.expected.mm).toBeCloseTo(1.03 * 162 * 5.16, 6);
-    expect(length.plannedMm).toBeCloseTo(508.58, 1);
+    expect(length.plannedMm).toBeCloseTo(499.64, 1);
   });
 
   it('has nothing to change on a finished piece', () => {

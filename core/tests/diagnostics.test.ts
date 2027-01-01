@@ -18,6 +18,7 @@ import {
   SHAPES,
   smooth,
   stitches,
+  WALLED_HAT,
 } from '../validation/shapes.ts';
 
 function made(shape: Design) {
@@ -126,7 +127,7 @@ describe('even rounds', () => {
 
   // The taller the stitches, the more of them a round adds, and the further it is off half way.
   it.each([6, 12, 20])('are right by their ends, with rows of %d mm', (rowHeight) => {
-    for (const shape of [...SHAPES, MUSHROOM_HAT, cone(90, 150)]) {
+    for (const shape of [...SHAPES, MUSHROOM_HAT, WALLED_HAT, cone(90, 150)]) {
       const design = inEvenRounds(shape, rowHeight);
       expect(find(design, 'count-given-up'), shape.name).toEqual([]);
       expect(find(design, 'shaping-too-fast'), shape.name).toEqual([]);
@@ -318,6 +319,7 @@ describe('layers of fabric', () => {
   it.each([
     ...SHAPES,
     MUSHROOM_HAT,
+    WALLED_HAT,
     cylinder(5, 200),
     cylinder(40, 100, { gauge: THICK }),
     ellipsoid(60, 60, { gauge: THICK }),

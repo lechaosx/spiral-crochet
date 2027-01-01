@@ -7,7 +7,7 @@ import { stackedShare } from '../src/measures.ts';
 import type { Pattern, WorkedOperation } from '../src/pattern.ts';
 import { MUSHROOM_HAT } from '../validation/examples.ts';
 import { replay } from '../validation/replay.ts';
-import { cone, cylinder, GAUGE, SHAPES } from '../validation/shapes.ts';
+import { cone, cylinder, GAUGE, SHAPES, WALLED_HAT } from '../validation/shapes.ts';
 import { anySmallDesign } from './any-design.ts';
 
 const inEvenRounds = (shape: Design): Design => ({
@@ -69,7 +69,7 @@ function expectEvenShaping(pattern: Pattern) {
   }
 }
 
-describe.each([...SHAPES, MUSHROOM_HAT].map((shape) => [shape.name, shape] as const))(
+describe.each([...SHAPES, MUSHROOM_HAT, WALLED_HAT].map((shape) => [shape.name, shape] as const))(
   'even rounds of %s',
   (_, shape) => {
     it('can be worked, with evenly spread shaping and counts that fit', () => {

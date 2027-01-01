@@ -30,6 +30,7 @@ import {
   resizeNode,
   setCurve,
   setFabricLength,
+  setFullness,
   setJoin,
   setOffset,
   setSection,
@@ -108,10 +109,20 @@ it.each(STARTING_SHAPES)(
     const generation = generate(content.design);
     const kinds = generation.diagnostics.map(({ kind }) => kind);
     expect(generation.ok).toBe(true);
-    // Soft edges of a flat bottom and the wave of the brim are meant.
-    expect(kinds.filter((kind) => kind !== 'crease' && kind !== 'ruffle')).toEqual([]);
+    // Soft edges of a flat bottom are meant.
+    expect(kinds.filter((kind) => kind !== 'crease')).toEqual([]);
   },
 );
+
+it.each([
+  ['crown', 3, 560],
+  ['shoulder', 2, 240],
+  ['antenna', 1, 80],
+])('keeps the opening of the hat upright when its %s ends wider', (_, node, mm) => {
+  const wider = resizeNode(HAT, node, mm);
+  expect(Math.abs(directionAt(wider, 3, 'in'))).toBeLessThan(2);
+  expect(joinsOf(wider).slice(0, 3)).toEqual(['smooth', 'smooth', 'smooth']);
+});
 
 describe('moving a point', () => {
   it('takes what follows along and leaves what comes before', () => {
@@ -155,11 +166,15 @@ describe('moving a point', () => {
   });
 
   it('sets a new fabric length where that is what is fixed', () => {
-    const crown = positionsOf(HAT)[4];
-    const moved = moveNode(HAT, 4, { r: crown.r, z: crown.z + 20 });
-    expect(moved.segments[3].placement.kind).toBe('fabricLength');
-    expect(moved.segments[3].placement.mm).toBeCloseTo(32, 1);
-    expect(moved.segments[4].placement).toEqual(HAT.segments[4].placement);
+    const walled = [0, 1].reduce(
+      (shape, part) => measurePlacement(shape, part, 'fabricLength'),
+      addPart(shapeOf('round-hat')),
+    );
+    const wall = positionsOf(walled)[2];
+    const moved = moveNode(walled, 2, { r: wall.r, z: wall.z + 20 });
+    expect(moved.segments[1].placement.kind).toBe('fabricLength');
+    expect(moved.segments[1].placement.mm).toBeCloseTo(100, 1);
+    expect(moved.segments[2].placement).toEqual(walled.segments[2].placement);
   });
 
   it('keeps the rest where it is when the first point moves', () => {
@@ -218,12 +233,13 @@ describe('moving a point', () => {
 
 describe('typing sizes', () => {
   it('moves everything behind along when a distance changes', () => {
-    const longer = spaceNodes(HAT, 0, 350);
-    const [before, after] = [positionsOf(HAT), positionsOf(longer)];
+    const hat = measurePlacement(HAT, 0, 'fabricLength');
+    const longer = spaceNodes(hat, 0, 350);
+    const [before, after] = [positionsOf(hat), positionsOf(longer)];
     expect(sketchOf(longer)[0].fabricMm).toBeCloseTo(350, 0);
     const shift = after[1].z - before[1].z;
     expect(shift).toBeGreaterThan(45);
-    expect(after[6].z - before[6].z).toBeCloseTo(shift, 1);
+    expect(after[4].z - before[4].z).toBeCloseTo(shift, 1);
   });
 
   it('changes the size alone', () => {
@@ -243,7 +259,9 @@ describe('typing sizes', () => {
     const measured = measurePlacement(shapeOf('ball'), 0, 'fabricLength');
     expect(measured.segments[0].placement.mm).toBeCloseTo((50 * Math.PI) / 2, 1);
     expectSamePlaces(measured, shapeOf('ball'));
-    expectSamePlaces(measurePlacement(HAT, 0, 'rise'), HAT);
+    const back = measurePlacement(measured, 0, 'rise');
+    expect(back.segments[0].placement).toEqual({ kind: 'rise', mm: expect.closeTo(50, 1) });
+    expectSamePlaces(back, measured);
   });
 });
 
@@ -720,8 +738,9 @@ describe('adding a part at the end', () => {
   });
 
   it('ends without the extra fabric of the part before', () => {
-    expect(nodesOf(HAT).at(-1)?.fullness).toBeGreaterThan(0);
-    expect(nodesOf(addPart(HAT)).at(-1)?.fullness).toBe(0);
+    const waved = setFullness(HAT, 4, 0.06);
+    expect(nodesOf(waved).at(-1)?.fullness).toBe(0.06);
+    expect(nodesOf(addPart(waved)).at(-1)?.fullness).toBe(0);
   });
 
   it('does not close an object that narrows', () => {

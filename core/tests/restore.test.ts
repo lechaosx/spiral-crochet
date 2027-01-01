@@ -10,8 +10,8 @@ import {
   type Worked,
   workedSoFar,
 } from '../src/index.ts';
-import { MUSHROOM_HAT as HAT } from '../validation/examples.ts';
-import { SHAPES } from '../validation/shapes.ts';
+import { MUSHROOM_HAT } from '../validation/examples.ts';
+import { WALLED_HAT as HAT, SHAPES } from '../validation/shapes.ts';
 
 const METHODS: readonly Method[] = ['spiral', 'even-rounds'];
 
@@ -28,7 +28,7 @@ function possible(generation: Generation) {
 const saved = (worked: Worked): Worked => JSON.parse(JSON.stringify(worked));
 
 describe.each(METHODS)('a recorded pattern, %s', (method) => {
-  const shapes = [HAT, ...SHAPES.filter(({ name }) => !/horn|waving|750/.test(name))];
+  const shapes = [MUSHROOM_HAT, HAT, ...SHAPES.filter(({ name }) => !/horn|waving|750/.test(name))];
 
   it.each(shapes.map((shape) => [shape.name, shape] as const))(
     'comes back as it was: %s',

@@ -14,6 +14,7 @@ import {
   settled,
   startCrocheting,
   startWith,
+  startWithWalledHat,
   test,
   type,
 } from './helpers.ts';
@@ -106,7 +107,7 @@ test('points are taken where sizes stand, and sizes where they are free', async 
 });
 
 test('of two points close together the one under the pointer is taken', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   for (const number of [4, 5, 4]) {
     await dragPoint(page, number, { x: -15, y: 0 });
     await expect(page.getByTestId(`point-${number}`)).toHaveAttribute('aria-pressed', 'true');
@@ -115,7 +116,7 @@ test('of two points close together the one under the pointer is taken', async ({
 });
 
 test('a side is chosen as well as the point at its end, however short it is', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await draw(page);
   const [from, to] = [await pointAt(page, 4), await pointAt(page, 5)];
   const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
@@ -147,11 +148,11 @@ test('a side is chosen as well as the point at its end, however short it is', as
 test('a side after what is crocheted becomes another curve', async ({ page }) => {
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
-  await goOnAt(page, '21\u00a0HDC, INC');
+  await goOnAt(page, '30\u00a0HDC, INC');
   await goTo(page, 'Design');
   await draw(page);
-  await expect(page.getByTestId('point-6')).toHaveAccessibleName(/crocheted already/);
-  await page.getByTestId('side-6').focus();
+  await expect(page.getByTestId('point-4')).toHaveAccessibleName(/crocheted already/);
+  await page.getByTestId('side-4').focus();
   await page.getByLabel('Straight').check();
   await expect(page.getByLabel('Straight')).toBeChecked();
   await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
@@ -160,7 +161,7 @@ test('a side after what is crocheted becomes another curve', async ({ page }) =>
 test('a part after what is crocheted is resized, also if it was as wide as that', async ({
   page,
 }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await startCrocheting(page);
   await goOnAt(page, '41\u00a0HDC, INC');
   await goTo(page, 'Design');
@@ -176,7 +177,7 @@ test('a part after what is crocheted is resized, also if it was as wide as that'
 test('what is crocheted stays as drawn when the part after it is resized, also while dragging', async ({
   page,
 }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await startCrocheting(page);
   await goOnAt(page, '54\u00a0HDC, INC');
   await goTo(page, 'Design');
@@ -249,10 +250,11 @@ test('a side becomes another curve and leaves the points and the other sides', a
   await page.getByLabel('Straight').check();
   await expect.poll(async () => (await drawn())[1]).not.toEqual(before[1]);
   const after = await drawn();
-  for (const other of [0, 2, 3, 4, 5]) {
-    after[other]?.forEach((at, i) => {
-      expect(Math.abs(Number(at) - Number(before[other]?.[i]))).toBeLessThan(0.3);
-    });
+  expect(after).toHaveLength(4);
+  for (const other of [0, 2, 3]) {
+    expect(after[other]?.map(Number)).toEqual(
+      before[other]?.map((at) => expect.closeTo(Number(at), 1)),
+    );
   }
   await expect(page.getByTestId('point-2')).toHaveAccessibleName(/with a corner/);
 });
@@ -681,7 +683,7 @@ test('an outline is stretched and shifted from above, and keeps its size around'
 });
 
 test('a shape that cannot be made is drawn, explained and can be put right', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   const pattern = await patternLines(page);
   await choosePoint(page, 6);
   await type(page, 'Along the fabric', '1.5');
@@ -741,7 +743,7 @@ test('marks of a low point stay within the drawing', async ({ page }) => {
 });
 
 test('sizes cover neither each other nor points nor buttons', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await draw(page);
   for (const size of [
     { width: 1280, height: 720 },
@@ -767,7 +769,7 @@ test('sizes cover neither each other nor points nor buttons', async ({ page }) =
 });
 
 test('the missing fabric is previewed and added with one press', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await choosePoint(page, 7);
   await type(page, 'Across', '40');
   await expect(page.locator('.findings')).toContainText('Not enough fabric');
@@ -787,7 +789,7 @@ test('the missing fabric is previewed and added with one press', async ({ page }
 test('an outline that takes too much fabric is drawn, and is there after a reload', async ({
   page,
 }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await choosePoint(page, 4);
   await page.getByText('Outline').click();
   await type(page, 'Lobes', '40');

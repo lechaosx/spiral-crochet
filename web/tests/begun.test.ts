@@ -36,6 +36,7 @@ import { positionsOf, type Shape, sketchOf } from '../src/shape/nodes.ts';
 const shapeOf = (id: string): Shape =>
   STARTING_SHAPES.find((shape) => shape.id === id)!.content.design.shape;
 const HAT = shapeOf('mushroom-hat');
+const ROUND_HAT = shapeOf('round-hat');
 
 /** Repeatable numbers, evenly spread between two limits. */
 function randomFrom(seed: number) {
@@ -222,28 +223,29 @@ describe('parts that are begun', () => {
   });
 
   it('do not follow a side that is tilted behind them', () => {
-    const wider = withPartsOf(HAT, resizeEven(letGo(HAT, 3), 4, 540), 3)!;
-    expect(sizeOf(wider, 4)).toBeCloseTo(540, 6);
-    expect(changeOf(HAT, wider, 3).mm).toBeLessThan(0.01);
-    expect(sketchOf(wider)[2].join).toBe('corner');
+    const wider = withPartsOf(ROUND_HAT, resizeEven(letGo(ROUND_HAT, 1), 2, 560), 1)!;
+    expect(sizeOf(wider, 2)).toBeCloseTo(560, 6);
+    expect(changeOf(ROUND_HAT, wider, 1).mm).toBeLessThan(0.01);
+    expect(sketchOf(wider)[0].join).toBe('corner');
   });
 
   it('still run on smoothly into a free side, which takes its direction from them', () => {
-    const { to } = drawnHandle(HAT, 5, 'out')!;
-    const pulled = moveHandle(HAT, 5, 'out', { r: to.r + 15, z: to.z });
-    expect(changeOf(HAT, pulled, 5).mm).toBeGreaterThan(0.5);
-    const kept = withPartsOf(HAT, pulled, 5)!;
-    expect(changeOf(HAT, kept, 5).mm).toBeLessThan(0.01);
-    expect(sketchOf(kept)[4].join).toBe('smooth');
+    const vase = shapeOf('vase');
+    const { to } = drawnHandle(vase, 3, 'out')!;
+    const pulled = moveHandle(vase, 3, 'out', { r: to.r + 15, z: to.z });
+    expect(changeOf(vase, pulled, 3).mm).toBeGreaterThan(0.5);
+    const kept = withPartsOf(vase, pulled, 3)!;
+    expect(changeOf(vase, kept, 3).mm).toBeLessThan(0.01);
+    expect(sketchOf(kept)[2].join).toBe('smooth');
   });
 
   it('do not creep, however often what follows is changed a little', () => {
-    let shape = HAT;
+    let shape = ROUND_HAT;
     for (let i = 0; i < 30; i++) {
-      shape = withPartsOf(HAT, resizeEven(letGo(shape, 3), 4, sizeOf(shape, 4) + 0.8), 3)!;
+      shape = withPartsOf(ROUND_HAT, resizeEven(letGo(shape, 1), 2, sizeOf(shape, 2) + 0.8), 1)!;
     }
-    expect(sizeOf(shape, 4)).toBeCloseTo(sizeOf(HAT, 4) + 24, 6);
-    expect(changeOf(HAT, shape, 3).mm).toBeLessThan(0.51);
+    expect(sizeOf(shape, 2)).toBeCloseTo(sizeOf(ROUND_HAT, 2) + 24, 6);
+    expect(changeOf(ROUND_HAT, shape, 1).mm).toBeLessThan(0.51);
   });
 
   it('are kept by refusing what would spread the extra fabric anew over them', () => {

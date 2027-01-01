@@ -16,6 +16,7 @@ import {
   show,
   startCrocheting,
   startWith,
+  startWithWalledHat,
   test,
   type,
 } from './helpers.ts';
@@ -43,7 +44,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.keyboard.type('30');
     await page.keyboard.press('Enter');
     await check('a new object');
-    await startWith(page, 'Mushroom hat');
+    await startWithWalledHat(page);
     await check('the whole object');
     await page.locator('.yarn').click();
     await check('the yarn');
@@ -87,9 +88,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Share' }).click();
     await check('what can be done with the pattern');
     await page.goto('/');
-    await expect(page.getByRole('link', { name: /^Mushroom hat/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Walled hat/ })).toBeVisible();
     await check('objects');
-    await openMenu(page, 'Mushroom hat');
+    await openMenu(page, 'Walled hat');
     await check('the menu of an object');
   });
 

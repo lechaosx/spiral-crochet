@@ -1,8 +1,8 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { generate, parseDesign, partNames, sketchShape } from '../src/index.ts';
+import { generate, liveStitchesAt, parseDesign, partNames, sketchShape } from '../src/index.ts';
 import { MUSHROOM_HAT } from '../validation/examples.ts';
-import { cylinder, GAUGE } from '../validation/shapes.ts';
+import { cylinder, GAUGE, WALLED_HAT } from '../validation/shapes.ts';
 
 it('reads back a saved design', () => {
   const design = cylinder(12, 100);
@@ -55,10 +55,17 @@ describe('the stitch of a design', () => {
 it('makes the mushroom hat with 5 stitches in its ring and 100 at its opening', () => {
   const generation = generate(MUSHROOM_HAT);
   if (!generation.ok) throw new Error(JSON.stringify(generation.diagnostics));
-  const { pattern, surface, diagnostics } = generation;
+  const { pattern, diagnostics } = generation;
 
   expect(pattern.ringStitches).toBe(5);
-  // The crown opening is the straight part between these nodes.
+  expect(liveStitchesAt(MUSHROOM_HAT, generation, 3)).toBe(100);
+  expect(diagnostics).toEqual([]);
+});
+
+it('keeps the count of an opening that goes on straight, and says that extra fabric waves', () => {
+  const generation = generate(WALLED_HAT);
+  if (!generation.ok) throw new Error(JSON.stringify(generation.diagnostics));
+  const { pattern, surface, diagnostics } = generation;
   const [from, to] = [surface.nodeDistances[3], surface.nodeDistances[4]];
   const atOpening = pattern.operations.filter(({ firstParent, live }) => {
     const { distance } = pattern.stitches[firstParent + Math.floor(live / 2)];

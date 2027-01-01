@@ -12,13 +12,13 @@ import {
   type WorkedOperation,
   workedSoFar,
 } from '../src/index.ts';
-import { MUSHROOM_HAT } from '../validation/examples.ts';
 import { replay } from '../validation/replay.ts';
 import {
   cone,
   cylinder,
   design,
   ellipsoid,
+  WALLED_HAT as HAT,
   node,
   radius,
   rise,
@@ -26,31 +26,6 @@ import {
 } from '../validation/shapes.ts';
 
 const METHODS: readonly Method[] = ['spiral', 'even-rounds'];
-
-/**
- * The mushroom hat with an antenna and a crown of free curves, which slope into each other. The shipped
- * example does not pass here, which is a known weakness: after a miscount in even rounds, its brim can lag
- * the drawing by more than the limit below, by several stitches at worst.
- */
-const HAT: Design = (() => {
-  const { tip, segments, ...shape } = MUSHROOM_HAT.shape;
-  const [antenna, shoulder, crown, ...rest] = segments;
-  const [first, second, third] = [
-    { out: { angle: 0.6, reach: 0.4 }, in: { angle: 3, reach: 0.35 } },
-    { out: { angle: 3, reach: 0.35 }, in: { angle: 62, reach: 0.35 } },
-    { out: { angle: 62, reach: 0.35 }, in: { angle: 0, reach: 0.5 } },
-  ].map((ends) => ({ kind: 'free', ...ends }) as const);
-  const sloping = [
-    { ...antenna, curve: first },
-    {
-      ...shoulder,
-      ...{ placement: rise(34), curve: second },
-      to: { ...shoulder.to, size: { kind: 'circumference', mm: 227 } as const },
-    },
-    { ...crown, placement: rise(62), curve: third },
-  ];
-  return { ...MUSHROOM_HAT, shape: { ...shape, tip, segments: [...sloping, ...rest] } };
-})();
 
 const workedBy = (shape: Design, method: Method): Design => ({
   ...shape,
@@ -168,7 +143,9 @@ describe('a rest in even rounds', () => {
         const next = rounds.findIndex(({ from }) => from >= done);
         expectWorkable(pattern);
         expectEvenRest(pattern, done + 1);
-        // What is off is gone after ten rounds at most, unless the shape comes to it earlier.
+        // What is off is gone after ten rounds at most, unless the shape comes to it earlier. A
+        // known weakness: with more runs, places are found where it is still off, by several stitches
+        // at worst.
         for (const { operations, isWhole } of rounds.slice(next + 11)) {
           if (!isWhole) continue;
           const { live: count, target } = operations.at(-1)!;

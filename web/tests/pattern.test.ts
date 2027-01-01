@@ -4,7 +4,13 @@ import { partOfStitch } from '../src/object/parts.ts';
 import { type Line, workOut } from '../src/pattern/summary.ts';
 import { patternSheet, unbroken } from '../src/pattern/text.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
-import { resizeNode, setOffset, spaceNodes } from '../src/shape/edits.ts';
+import {
+  measurePlacement,
+  resizeNode,
+  setFullness,
+  setOffset,
+  spaceNodes,
+} from '../src/shape/edits.ts';
 
 const designOf = (id: string): Design =>
   STARTING_SHAPES.find((shape) => shape.id === id)!.content.design;
@@ -60,21 +66,21 @@ describe.each(STARTING_SHAPES)('the lines of $id', ({ content: { design } }) => 
 });
 
 it('tells the stitches around at each point of the hat', () => {
-  expect(patternOf(designOf('mushroom-hat')).around).toEqual([5, 12, 37, 100, 100, 126, 162]);
+  expect(patternOf(designOf('mushroom-hat')).around).toEqual([5, 12, 37, 100, 153]);
 });
 
 it('writes the pattern with and without rounds', () => {
   const design = designOf('mushroom-hat');
   const pattern = patternOf(design);
   const plain = patternSheet(design, pattern, { hasRounds: false, unit: 'cm' });
-  expect(plain).toMatch(/^Antenna:\nMagic ring: 5 HDC\n39 HDC, INC {2}\(6\)$/m);
+  expect(plain).toMatch(/^Antenna:\nMagic ring: 5 HDC\n61 HDC, INC {2}\(6\)$/m);
   expect(plain).toMatch(/^\[.*INC\] × \d {2}\(\d+\)$/m);
   expect(plain).toMatch(/^Crown:$/m);
   expect(plain).not.toContain('Round 1');
   const split = patternSheet(design, pattern, { hasRounds: true, unit: 'cm' });
   expect(split).toMatch(/^Antenna:\nRound 1: Magic ring: 5 HDC {2}\(5\)$/m);
-  expect(split).toMatch(/^Rounds 2–8: \[5 HDC\] × 7 {2}\(5\)$/m);
-  expect(split).toMatch(/^Round 9: 4 HDC, INC {2}\(6\)$/m);
+  expect(split).toMatch(/^Rounds 2–13: \[5 HDC\] × 12 {2}\(5\)$/m);
+  expect(split).toMatch(/^Round 14: HDC, INC, 3 HDC {2}\(6\)$/m);
   expect(split).toMatch(/HDC {2}\(\d+, not a full round\)$/m);
 });
 
@@ -163,20 +169,23 @@ describe('findings', () => {
     expect(findings.map(({ diagnostic }) => diagnostic.kind)).toContain('crease');
     const crease = findings.find(({ diagnostic }) => diagnostic.kind === 'crease');
     expect(crease?.spots).toEqual([{ segment: 0, at: 1 }]);
-    const wave = workOut({ design: designOf('mushroom-hat'), startsAt: 'top' }).findings[0];
-    expect(wave.stretch?.from.segment).toBe(5);
-    expect(wave.stretch?.to).toEqual({ segment: 5, at: 1 });
+    const hat = designOf('mushroom-hat');
+    const waved = { ...hat, shape: setFullness(hat.shape, 4, 0.2) };
+    const wave = workOut({ design: waved, startsAt: 'top' }).findings[0];
+    expect(wave.diagnostic.kind).toBe('ruffle');
+    expect(wave.stretch?.from.segment).toBe(3);
+    expect(wave.stretch?.to).toEqual({ segment: 3, at: 1 });
   });
 
   it('are located on a design that is refused', () => {
     const hat = designOf('mushroom-hat');
     const refused = workOut({
-      design: { ...hat, shape: spaceNodes(hat.shape, 4, 5) },
+      design: { ...hat, shape: spaceNodes(measurePlacement(hat.shape, 3, 'fabricLength'), 3, 5) },
       startsAt: 'top',
     });
     expect(refused.pattern).toBeNull();
     expect(refused.findings).toMatchObject([
-      { diagnostic: { problem: 'fabric-length-too-short' }, spots: [{ segment: 4 }] },
+      { diagnostic: { problem: 'fabric-length-too-short' }, spots: [{ segment: 3 }] },
     ]);
   });
 });

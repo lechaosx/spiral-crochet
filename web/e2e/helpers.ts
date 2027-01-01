@@ -1,4 +1,5 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import walledHat from './walled-hat.json' with { type: 'json' };
 
 /**
  * On a busy machine Chromium can take up to a minute after its start before it draws anything, even
@@ -22,6 +23,25 @@ export async function startWith(page: Page, name: string, address = '/'): Promis
   await page.goto(address);
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
   await expect(page.getByRole('heading', { name, level: 1 })).toBeAttached();
+  await settled(page);
+}
+
+export async function openFile(page: Page, file: unknown): Promise<void> {
+  await page.goto('/');
+  await page.getByLabel('Project file').setInputFiles({
+    name: 'object.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await expect(page.getByRole('navigation', { name: 'Stages' })).toBeVisible();
+}
+
+/**
+ * A hat of seven points that lie close together in places: with a wall of two rows between crown and
+ * brim, lengths that are fixed along the fabric, and an edge that waves with extra fabric.
+ */
+export async function startWithWalledHat(page: Page): Promise<void> {
+  await openFile(page, walledHat);
   await settled(page);
 }
 

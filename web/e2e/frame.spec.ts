@@ -16,6 +16,7 @@ import {
   settled,
   show,
   startWith,
+  startWithWalledHat,
   stitchNumber,
   test,
   type,
@@ -30,7 +31,7 @@ const withoutLinks = (places: Record<string, string>) =>
   );
 
 test('no control moves while an object is changed', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   await choosePoint(page, 4);
   await settled(page);
   const before = await controls(page);
@@ -426,7 +427,7 @@ test('the side and the join of a part are in view beside a problem', async ({ pa
 test('what is good to know about another part takes a line until it is asked for', async ({
   page,
 }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   const note = page.locator('.findings').getByRole('button', { name: 'The fabric will wave' });
   await expect(note).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('.chip')).toBeEmpty();
@@ -436,7 +437,7 @@ test('what is good to know about another part takes a line until it is asked for
 });
 
 test('panels keep their places whatever is chosen, wrong or seen', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWithWalledHat(page);
   const frame = () =>
     page.locator('.top, .left, .right, .bottom, .mode-bar, .mat, .findings').evaluateAll((all) =>
       all.map((element) => {
