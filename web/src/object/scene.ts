@@ -28,9 +28,12 @@ import { createViewpoint, type Seen } from './viewpoint.ts';
 /** Everything that decides what is seen, apart from where it is seen from. */
 export interface Sight {
   readonly model: ObjectModel;
-  readonly chosen: { readonly stitch: number; readonly stretch: Stretch } | null;
-  /** The last stitch before what is shown only faintly; null if all of it is shown alike. */
-  readonly upTo: number | null;
+  /** The step that is to do, or looked at. */
+  readonly step: Stretch | null;
+  /** Stitches that are made, if the others are shown only faintly. Null if all are shown alike. */
+  readonly made: number | null;
+  /** Stitches that are set off, because no change of the object reaches them. */
+  readonly kept: number;
   readonly selection: Selection | null;
   /** The stitches of each part, if a press chooses one of those and not a stitch. */
   readonly parts: readonly Stretch[] | null;
@@ -42,9 +45,8 @@ export interface Sight {
   readonly startsAt: StartsAt;
 }
 
-/** Elements that are kept over a place of the object, or around a shape. */
+/** Elements that are kept beside the object, or around a shape. */
 export interface Tags {
-  readonly chosen: HTMLElement;
   readonly wanted: SVGPathElement;
   /** Sizes, which are told where the object is, and the end of the part that is chosen. */
   readonly sizes: RefObject<HTMLElement | null>;
@@ -97,6 +99,7 @@ export function createScene(
     Object.keys(COLOURS).map((name) => [name, new Color()]),
   ) as unknown as Colours;
   const uniforms = tileUniforms(colours);
+  uniforms.pixelRatio.value = renderer.getPixelRatio();
   const fabric = new Mesh(new BufferGeometry(), tileMaterial(uniforms, false));
   const toCome = new Mesh(fabric.geometry, tileMaterial(uniforms, true));
   const markerLine = ({ isBehind }: { isBehind: boolean }) => {
@@ -129,26 +132,11 @@ export function createScene(
     probe.remove();
   };
 
-  const markStitch = (mark: ReturnType<typeof markOf> | null) => {
-    const element = tags.chosen;
-    element.hidden = mark === null;
-    if (mark === null) return;
-    const { place, outward } = mark;
-    const isBehind = outward.dot(view.camera.position.clone().sub(place)) < 0;
-    element.classList.toggle('is-behind', isBehind);
-    place.project(view.camera);
-    const x = ((place.x + 1) / 2) * canvas.clientWidth;
-    const y = ((1 - place.y) / 2) * canvas.clientHeight;
-    element.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
-  };
-
   const draw = () => {
     frame = 0;
     if (sight === null || canvas.clientWidth === 0) return;
     renderer.render(scene, view.camera);
     onSeen(view.seen());
-    const { model, chosen, isOld } = sight;
-    markStitch(chosen === null || isOld ? null : markOf(model, chosen.stitch));
     placeSizes();
     const { clientWidth: width, clientHeight: height } = canvas;
     const line = wanted === null ? '' : outlineOf(wanted, view.camera, width, height);
@@ -228,27 +216,27 @@ export function createScene(
     const before = sight;
     sight = next;
     const isNew = before?.model !== next.model;
-    const { model, chosen } = next;
+    const { model, isOld, made } = next;
     if (isNew) layModel(model);
     if (isNew || before?.selection !== next.selection) layPoint(next);
 
-    uniforms.isOld.value = next.isOld;
-    const { firstParent, parents, count: all } = model.stitches;
-    const mark = next.isOld ? null : chosen;
-    uniforms.chosen.value = mark?.stitch ?? -1;
+    uniforms.isOld.value = isOld;
+    const step = isOld ? null : next.step;
     const { parts, selection } = next;
     // A point is a row between two parts, and is shown as that alone.
     const part = selection?.kind === 'section' ? parts?.[selection.index] : undefined;
-    const { first, count } = mark?.stretch ?? part ?? { first: -1, count: 0 };
+    const { first, count } = step ?? part ?? { first: -1, count: 0 };
     uniforms.stretch.value.set(first, first + count);
+    uniforms.isStep.value = step !== null;
+    uniforms.kept.value = next.kept;
     if (parts !== before?.parts) lightUp(null);
-    const below = mark === null ? -1 : firstParent[mark.stitch];
-    uniforms.below.value.set(below, below < 0 || mark === null ? -1 : below + parents[mark.stitch]);
-    const worked = next.isOld ? null : next.upTo;
-    toCome.visible = worked !== null;
-    uniforms.worked.value = worked ?? all;
+    const { count: all } = model.stitches;
+    const isPartly = made !== null && made < all && !isOld;
+    toCome.visible = isPartly;
+    // The fabric that closes an end is of no stitch, and comes after the last one.
+    uniforms.made.value = isPartly ? made : all + 1;
 
-    const { startsAt, isOld } = next;
+    const { startsAt } = next;
     const isOther = before?.wanted !== next.wanted;
     if (isOther) wanted = next.wanted && ringsOf(next.wanted, startsAt);
     // A shape that cannot be crocheted is in view as well, however much larger it is.
@@ -349,8 +337,8 @@ export function createScene(
   return {
     show,
     zoom: (factor) => {
-      const chosen = sight === null || sight.isOld ? null : sight.chosen;
-      view.zoom(factor, sight && chosen && markOf(sight.model, chosen.stitch).place);
+      const step = sight === null || sight.isOld ? null : sight.step;
+      view.zoom(factor, sight && step && markOf(sight.model, step.first).place);
     },
     turn: view.turn,
     move: view.move,
@@ -392,7 +380,7 @@ function leftmostOf(row: Float32Array, camera: Camera): Vector3 {
   return places.reduce((a, b) => (b.x < a.x ? b : a));
 }
 
-/** Where a stitch is marked. */
+/** Where a stitch is, and which way it faces. */
 const markOf = (model: ObjectModel, stitch: number) => {
   const { x, y, z } = middleOf(model, stitch);
   return {

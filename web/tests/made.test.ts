@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { howFar } from '../src/crochet/steps.ts';
 import { workOut } from '../src/pattern/summary.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
-import { take, type Work } from '../src/projects/work.ts';
+import { begin, goTo, movesIn } from '../src/projects/work.ts';
 import { distanceMade } from '../src/shape/made.ts';
 
 describe('how far a piece is', () => {
@@ -21,13 +21,13 @@ describe('how far a piece is', () => {
 
   it('is told by the stitches that are made, and it is finished once nothing is left to do', () => {
     const { content } = STARTING_SHAPES.find(({ id }) => id === 'ball')!;
-    const { offer, pattern } = workOut(content);
-    const work: Work = take(null, { content, record: offer!.record, kept: null }, 0);
+    const { plan, pattern } = workOut(content);
+    const work = begin({ content, ...plan! });
     expect(howFar(work)).toEqual({ share: 0, isDone: false });
     const { stitches } = pattern!;
-    const later = howFar({ ...work, made: 40 });
+    const later = howFar(goTo(work, 40));
     expect(later.share).toBeGreaterThan(40 / stitches);
     expect(later.share).toBeLessThan(80 / stitches);
-    expect(howFar({ ...work, made: 1e6 })).toEqual({ share: 1, isDone: true });
+    expect(howFar(goTo(work, movesIn(plan!.record)))).toEqual({ share: 1, isDone: true });
   });
 });

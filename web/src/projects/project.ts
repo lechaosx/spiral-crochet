@@ -6,7 +6,7 @@ import type { Work } from './work.ts';
  * Of what is saved, in files as in the browser. Goes up with every change that another version of the
  * app would drop or misread. What an earlier one has saved is not opened.
  */
-export const VERSION = 7;
+export const VERSION = 8;
 
 /** What the user designs. It is undone as one. */
 export interface ProjectContent {
@@ -24,11 +24,17 @@ export interface ProjectContent {
 
 /** A design together with what is crocheted of it, which is saved and exported as one. */
 export interface Creation extends ProjectContent {
-  /** Null until a pattern is accepted. */
+  /** Null until it is begun. */
   readonly work: Work | null;
 }
 
-export interface Project extends Creation {
+/** A creation as it is edited, with what undo and redo lead to. That stays in this browser. */
+export interface Edited extends Creation {
+  readonly past: readonly ProjectContent[];
+  readonly future: readonly ProjectContent[];
+}
+
+export interface Project extends Edited {
   readonly id: string;
   /** Milliseconds since 1970. */
   readonly editedAt: number;
@@ -47,7 +53,11 @@ export function newProject(content: ProjectContent, work: Work | null = null): P
   // `crypto.randomUUID` is missing where the page comes over plain HTTP.
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-  return { ...contentOf(content), work, id, editedAt: Date.now(), deletedAt: null };
+  return {
+    ...contentOf(content),
+    ...{ work, past: [], future: [] },
+    ...{ id, editedAt: Date.now(), deletedAt: null },
+  };
 }
 
 export const renamed = <T extends ProjectContent>(content: T, name: string): T => ({

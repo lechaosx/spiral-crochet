@@ -480,24 +480,6 @@ input[type="radio"] {
   background: var(--hover);
 }
 
-.check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: var(--control);
-}
-
-.check input {
-  width: 17px;
-  height: 17px;
-  margin: 0;
-  flex: none;
-}
-
-.check:has(input:disabled) {
-  color: var(--ink-faint);
-}
-
 details > summary {
   display: flex;
   align-items: center;

@@ -14,8 +14,8 @@ import {
   openShare,
   patternLines,
   placeBy,
+  setStep,
   settled,
-  splitByRound,
   startCrocheting,
   startWith,
   test,
@@ -132,7 +132,7 @@ test('an exported project opens in a browser that has never seen it', async ({ p
   const pattern = await patternLines(page);
   const download = page.waitForEvent('download');
   const share = await openShare(page);
-  await share.getByRole('button', { name: 'Save a copy' }).click();
+  await share.getByRole('button', { name: 'Save as file' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('cepice.crochet.json');
 
@@ -271,7 +271,7 @@ test('the pattern can be copied and printed, with what one needs to work from it
   expect(await copied()).toMatch(/^Cone\n.* high, .* wide\nhalf double crochet/);
   expect(await copied()).not.toContain('Round 1');
 
-  await splitByRound(page);
+  await setStep(page, 'One round');
   await share.click();
   // It is another pattern, which has not been copied.
   await copy.click();
@@ -282,7 +282,7 @@ test('the pattern can be copied and printed, with what one needs to work from it
   await page.evaluate(() => {
     window.print = () => window.dispatchEvent(new Event('beforeprint'));
   });
-  await page.getByRole('button', { name: 'Print or save as PDF' }).click();
+  await page.getByRole('button', { name: 'Print or PDF' }).click();
   await expect(page.locator('.print-sheet')).toHaveText(text);
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.editor')).toBeHidden();
@@ -298,8 +298,8 @@ test('the pattern is handed to other apps where the device can do that', async (
   await startCrocheting(page);
   const share = await openShare(page);
   await expect(share.getByRole('button', { name: 'Copy as text' })).toHaveCount(0);
-  await share.getByRole('button', { name: 'Send as text' }).click();
-  await expect.poll(() => page.title()).toContain('Begin with');
+  await share.getByRole('button', { name: 'Send' }).click();
+  await expect.poll(() => page.title()).toMatch(/\d HDC, INC/);
   expect(JSON.parse(await page.title()).title).toBe('Cone');
 });
 
@@ -321,11 +321,11 @@ test('work that could not be saved stays until the page is closed, which is aske
   await fillStorage(page);
   await choosePoint(page, 3);
   await type(page, 'Across', '14.3');
-  await expect(page.getByText('Not saved in this browser. Save a copy')).toBeVisible();
+  await expect(page.getByText('Not saved in this browser. Save it as a file')).toBeVisible();
   await page.getByRole('link', { name: 'All objects' }).click();
   await expect(objects(page)).toContainText('Not saved in this browser');
   await page.getByRole('link', { name: /^Vase/ }).click();
-  await expect(page.getByText('Not saved in this browser. Save a copy')).toBeVisible();
+  await expect(page.getByText('Not saved in this browser. Save it as a file')).toBeVisible();
   await choosePoint(page, 3);
   await expect(field(page, 'Across')).toHaveValue('14.3');
 
@@ -362,7 +362,7 @@ test('objects can be made and copying is explained over plain HTTP', async ({ pa
   const selected = await byHand.evaluate((area: HTMLTextAreaElement) =>
     area.value.slice(area.selectionStart, area.selectionEnd),
   );
-  expect(selected).toMatch(/^Cone\n[\s\S]*Begin with/);
+  expect(selected).toMatch(/^Cone\n[\s\S]*\d HDC, INC/);
 });
 
 test('an object deleted in another window can be brought back', async ({ page, context }) => {
@@ -447,6 +447,7 @@ const tapQuickly = (button: import('@playwright/test').Locator, times: number) =
 test('two windows with the same piece do not lose a step', async ({ page, context }) => {
   await startWith(page, 'Vase');
   await startCrocheting(page);
+  const first = await toDo(page);
   const other = await context.newPage();
   await other.goto(page.url());
   await expect(done(other)).toBeVisible();
@@ -457,8 +458,8 @@ test('two windows with the same piece do not lose a step', async ({ page, contex
   await expect.poll(() => toDo(other)).toBe(place);
   const back = page.getByRole('button', { name: 'Back', exact: true });
   await tapQuickly(back, steps);
-  await expect(back).toBeDisabled();
-  await expect(other.getByRole('button', { name: 'Back', exact: true })).toBeDisabled();
+  await expect.poll(() => toDo(page)).toBe(first);
+  await expect.poll(() => toDo(other)).toBe(first);
 });
 
 test('a step that the browser gives up storing is said to be unsaved', async ({ page }) => {
@@ -473,6 +474,6 @@ test('a step that the browser gives up storing is said to be unsaved', async ({ 
     };
   });
   await done(page).click();
-  await expect(page.getByText('Not saved in this browser. Save a copy')).toBeVisible();
+  await expect(page.getByText('Not saved in this browser. Save it as a file')).toBeVisible();
   expect(errors).toEqual([]);
 });

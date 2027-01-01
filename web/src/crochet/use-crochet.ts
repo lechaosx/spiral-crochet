@@ -1,88 +1,88 @@
-import { partNames } from '@spiral-crochet/core';
 import { useMemo } from 'react';
-import { partOfStitch } from '../object/parts.ts';
-import { type Asked, partStartsOf } from '../pattern/rest.ts';
 import type { PatternState } from '../pattern/summary.ts';
 import { useResult } from '../pattern/use-result.ts';
 import type { ProjectContent } from '../projects/project.ts';
-import { followed, isSameObject, type Work, withNamesOf } from '../projects/work.ts';
+import {
+  followed,
+  isAlike,
+  movesIn,
+  movesMade,
+  partsBegun,
+  stitchesAfter,
+  take,
+  type Work,
+} from '../projects/work.ts';
 import { usePreferences } from '../ui/preferences.ts';
-import { placeAfter, stepsOf } from './steps.ts';
+import { stepsIn, stepsOf } from './steps.ts';
 
 /**
- * What is crocheted of an object and the pattern for it as it is drawn now, which can be another one
- * than the plan that is followed.
+ * The pattern of an object, and how far it is crocheted. Of one that is begun, what is made and the
+ * step that is shown stay as they are, and whatever changes is planned at once from there on.
  */
-export function useCrochet(content: ProjectContent, work: Work | null) {
-  const [{ hasRounds, piece }] = usePreferences();
+export function useCrochet(
+  content: ProjectContent,
+  /** An edit is under way, which nothing is planned by yet. */
+  isHeld: boolean,
+  work: Work | null,
+  onPlan: (work: Work) => void,
+) {
+  const [{ step: size }] = usePreferences();
   const { design, startsAt } = content;
   const plan = work && followed(work);
+  const own = useMemo(() => work && stepsIn(work, size), [work, size]);
+  const made = work === null ? 0 : movesMade(work);
+  const index = own?.findIndex(({ first }) => first === made) ?? -1;
+  const step = own?.[index];
+  /** Moves that stay whatever is changed. */
+  const locked = step ? step.first + step.moves : made;
+
+  const isApart = useMemo(() => plan !== null && !isAlike(content, plan.content), [content, plan]);
   const plans = work?.plans ?? null;
-  const isApart = useMemo(
-    () => plan !== null && !isSameObject(content, plan.content),
-    [content, plan],
-  );
   // Without a change, how far the piece is makes no difference to its pattern.
-  const from = isApart && work ? work.made : 0;
+  const from = isApart ? locked : 0;
   const asked = useMemo(
-    (): Asked => ({ design, startsAt, work: plans && { plans, made: from } }),
+    () => ({ design, startsAt, work: plans && { plans, locked: from } }),
     [design, startsAt, plans, from],
   );
   const latest = useResult(asked);
-  const { result, isCurrent, pattern } = latest;
-  const state: PatternState = !isCurrent ? 'updating' : result?.pattern ? 'current' : 'old';
+  const { result, of } = latest;
+  const offer = latest.isCurrent ? (result?.plan ?? null) : null;
+  if (work && isApart && !isHeld && offer) onPlan(take(work, { content, ...offer }, locked));
 
-  const named = plan && withNamesOf(plan, content);
-  const namesText = named && JSON.stringify(partNames(named.design.shape));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only what things are called is taken over
-  const planned = useMemo(() => named, [plan, design.generation.stitch, namesText]);
-  const planAsked = useMemo(
-    (): Asked | null =>
-      planned &&
-      plans && {
-        ...{ design: planned.design, startsAt: planned.startsAt },
-        work: { plans, made: 0 },
-      },
-    [planned, plans],
+  const isRefused = of?.design === design && of.startsAt === startsAt && !result?.plan;
+  // The pattern that was just taken is at hand before it is worked out again as the one to follow.
+  const isAtHand = plan !== null && !isApart && result?.plan?.record === plan.record;
+  const state: PatternState = isRefused
+    ? 'old'
+    : latest.isCurrent || isAtHand
+      ? 'current'
+      : 'updating';
+
+  const free = useMemo(
+    () => (plan === null && result?.plan ? stepsOf(result.plan, { size, ends: [] }) : null),
+    [plan, result, size],
   );
-  const planResult = useResult(planAsked);
-
-  const starts = useMemo(() => (plan ? partStartsOf(plan) : []), [plan]);
-  const steps = useMemo(
-    () => plan && stepsOf(plan.record, { piece: Number(piece), hasRounds, starts }),
-    [plan, piece, hasRounds, starts],
-  );
-  if (work === null || planned === null || steps === null)
-    return { asked, latest, state, now: null };
-
-  const place = placeAfter(steps, work.made);
-  const total = placeAfter(steps, Number.POSITIVE_INFINITY).stitches;
-  // Once a new plan is taken, its pattern is at hand before it is worked out again.
-  const drawn = planResult.isCurrent
-    ? planResult.pattern
-    : ([pattern, planResult.pattern].find((one) => one?.stitches === total) ?? null);
-  const parts = planned.design.shape.segments.length;
   return {
-    asked,
     latest,
     state,
-    now: {
-      work,
-      /** The object of the plan that is followed, and its pattern once that is worked out. */
-      planned,
-      pattern: drawn,
-      steps,
-      place,
-      total,
-      /** There is another plan for the rest, or there is going to be one. */
-      hasProposal: isApart && !(isCurrent && result?.offer?.isOther === false),
-      /** Parts of the object that are begun. */
-      begun:
-        work.made === 0
-          ? 0
-          : drawn === null
-            ? parts
-            : partOfStitch(drawn.object, Math.max(0, place.stitches - 1), parts) + 1,
-    },
+    steps: own ?? free,
+    now: work &&
+      plan &&
+      own && {
+        work,
+        plan,
+        steps: own,
+        /** Of the step to do, one behind the last if everything is made. */
+        index: index < 0 ? own.length : index,
+        made: stitchesAfter(plan.record, made),
+        /** Stitches that stay. */
+        kept: stitchesAfter(plan.record, locked),
+        total: stitchesAfter(plan.record, Number.POSITIVE_INFINITY),
+        /** Parts of the object that they are in. */
+        begun: partsBegun(plan, locked),
+        isAllKept: locked === movesIn(plan.record),
+        /** What follows the step is about to be another one. */
+        isPlanning: isApart && state === 'updating',
+      },
   };
 }

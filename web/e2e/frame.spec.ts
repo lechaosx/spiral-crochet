@@ -1,7 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import {
   choosePoint,
-  chooseStitch,
   controls,
   details,
   draw,
@@ -11,28 +10,19 @@ import {
   nameField,
   objectShown,
   openRest,
-  openSetting,
   openSettings,
   openStart,
+  openYarn,
   placeBy,
   pointAt,
+  setStep,
   settled,
-  splitByRound,
   startWith,
   startWithWalledHat,
-  stitchNumber,
   test,
   toWhole,
   type,
 } from './helpers.ts';
-
-/** Without the stitches that the chosen one is worked into. */
-const withoutLinks = (places: Record<string, string>) =>
-  Object.fromEntries(
-    Object.entries(places)
-      .filter(([name]) => !name.includes('.link'))
-      .map(([name, place], i) => [name.replace(/ \d+$/, ` ${i}`), place]),
-  );
 
 test('no control moves while an object is changed', async ({ page }) => {
   await startWithWalledHat(page);
@@ -96,7 +86,7 @@ test('no control moves when a value is refused', async ({ page }) => {
     ...['Around', 'Across', 'In height', 'More stitches than lie flat', 'Width to depth'],
     ...['Square', 'To the right', 'To the back'],
   ]);
-  await openSetting(page, 'Yarn and stitch');
+  await openYarn(page);
   await refuse(['Hook', 'Width of 10 stitches']);
 });
 
@@ -111,7 +101,7 @@ test('only a panel of another kind starts at its top', async ({ page }) => {
   await panel.evaluate((element) => element.scrollTo(0, 150));
   await row('Belly').click();
   expect(await top()).toBe(150);
-  await openSetting(page, 'Yarn and stitch');
+  await openYarn(page);
   expect(await top()).toBe(0);
   await panel.evaluate((element) => element.scrollTo(0, 100));
   await row('Belly').click();
@@ -141,7 +131,7 @@ test('a second click on a button never meets another one', async ({ page }) => {
   ]) {
     await page.setViewportSize({ width, height });
     await startWith(page, 'Vase');
-    await page.getByRole('button', { name: 'Add a part at the end' }).dblclick();
+    await page.getByRole('button', { name: 'Add a part' }).dblclick();
     await expect(field(page, 'Name of the part')).toHaveValue('Part 5');
     await expect(parts).toHaveCount(5);
     await expect(page.getByRole('button', { name: 'Edit drawing' })).toBeVisible();
@@ -171,20 +161,17 @@ test('no control moves while the pattern is looked through', async ({ page }) =>
   await startWith(page, 'Vase');
   await goTo(page, 'Crochet');
   await settled(page);
-  await chooseStitch(page, 700);
   const lines = page.locator('.lines').getByRole('option');
+  await lines.nth(12).click();
   const steps: Record<string, () => Promise<void>> = {
-    'the next stitch': () => page.keyboard.press('ArrowRight'),
-    'a stitch once around': () => page.keyboard.press('ArrowUp'),
-    'the first stitches': () => lines.first().click(),
+    'the next step': () => page.keyboard.press('ArrowRight'),
+    'the first step': () => lines.first().click(),
     'the last line': () => lines.last().click(),
   };
   for (const [what, step] of Object.entries(steps)) {
     const before = await controls(page);
     await step();
-    // What it is worked into are one or two buttons in a line of text, or none.
-    const now = withoutLinks(await controls(page));
-    expect(now, what).toEqual(withoutLinks(before));
+    expect(await controls(page), what).toEqual(before);
   }
 });
 
@@ -197,7 +184,7 @@ test('choosing the other pattern moves nothing', async ({ page }) => {
     [600, 440],
   ]) {
     await page.setViewportSize({ width, height });
-    await placeBy(page, 'Stitch by stitch');
+    await placeBy(page, 'Where needed');
     const other = page.getByRole('radio', { name: 'Even rounds' });
     await other.scrollIntoViewIfNeeded();
     const before = await controls(page);
@@ -219,24 +206,25 @@ test('the pattern is split by round only once that is asked for', async ({ page 
     await settled(page);
     const before = await controls(page);
     await expect(page.locator('.lines .round')).toHaveCount(0);
-    await splitByRound(page);
+    await setStep(page, 'One round');
     await expect(page.locator('.lines .round').first()).toBeVisible();
     expect(await controls(page)).toEqual(before);
-    await splitByRound(page, false);
+    await setStep(page, '50 st');
     await goTo(page, 'Design');
   }
 });
 
-test('what opens over the rest moves nothing, and closing it leaves the chosen stitch', async ({
+test('what opens over the rest moves nothing, and closing it leaves the chosen step', async ({
   page,
 }) => {
   await startWith(page, 'Vase');
   await goTo(page, 'Crochet');
   await settled(page);
-  await chooseStitch(page, 700);
+  await page.locator('.lines').getByRole('option').nth(12).click();
+  const own = await details(page).innerText();
   const before = await controls(page);
   const share = page.getByRole('button', { name: 'Share' });
-  const print = page.getByRole('button', { name: 'Print or save as PDF' });
+  const print = page.getByRole('button', { name: 'Print or PDF' });
   for (const open of [() => share.click(), () => share.press('Enter')]) {
     await open();
     await expect(print).toBeInViewport({ ratio: 1 });
@@ -244,7 +232,7 @@ test('what opens over the rest moves nothing, and closing it leaves the chosen s
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Escape');
     await expect(print).toBeHidden();
-    expect(await stitchNumber(page)).toBe(700);
+    expect(await details(page).innerText()).toBe(own);
     await expect(share).toBeFocused();
   }
   await share.press('Escape');
@@ -263,10 +251,8 @@ test('a second click while the pattern is looked through meets nothing else', as
     await page.setViewportSize({ width, height });
     await goTo(page, 'Crochet');
     await settled(page);
-    await chooseStitch(page, 700);
-    const place = page.locator('.place-card');
-    if (await place.isVisible()) await place.dblclick();
-    await expect(details(page).getByText('Worked into')).toBeVisible();
+    await page.locator('.lines').getByRole('option').nth(12).dblclick();
+    await expect(details(page).getByText('of fabric')).toBeVisible();
     await details(page).getByRole('button', { name: 'Close' }).dblclick();
     await expect(details(page)).toHaveCount(0);
     await expect(line).toHaveCount(0);
@@ -421,8 +407,7 @@ test('what is beside the object changes with what is chosen, and nothing else mo
   const ways: Record<string, () => Promise<unknown>> = {
     'a part': () => row('Crown').click(),
     'the start': () => openStart(page, 'Antenna'),
-    yarn: () => openSetting(page, 'Yarn and stitch'),
-    increases: () => openSetting(page, 'Increases'),
+    yarn: () => openYarn(page),
   };
   for (const [width, height] of [
     [1280, 720],
@@ -446,7 +431,7 @@ test('with no part chosen the panel is about the whole object, and every way lea
 }) => {
   await startWith(page, 'Vase');
   await objectShown(page);
-  const whole = page.getByRole('region', { name: 'Whole object' });
+  const whole = page.locator('.whole-panel');
   const row = page.locator('.parts').getByRole('button', { name: 'Neck' });
   const object = page.getByRole('application');
   await expect(whole).toBeVisible();
@@ -475,14 +460,14 @@ test('with no part chosen the panel is about the whole object, and every way lea
   await page.mouse.up();
   await expect(row).toHaveAttribute('aria-pressed', 'true');
 
-  // The way back from a setting gives the focus to the line that led there.
+  // The way back from the yarn gives the focus to the line that led there.
   await row.click();
-  const line = whole.getByRole('button', { name: /^Increases/ });
+  const line = whole.getByRole('button', { name: /^Yarn and stitch/ });
   for (const leave of ['Enter', 'Escape']) {
     await line.press('Enter');
-    await expect(page.getByRole('region', { name: 'Increases', exact: true })).toBeFocused();
+    await expect(page.getByRole('region', { name: 'Yarn and stitch' })).toBeFocused();
     await expect(whole).toHaveCount(0);
-    if (leave === 'Enter') await page.getByRole('button', { name: 'Whole object' }).press('Enter');
+    if (leave === 'Enter') await page.getByRole('button', { name: 'Back' }).press('Enter');
     else await page.keyboard.press('Escape');
     await expect(line).toBeFocused();
   }
@@ -734,8 +719,9 @@ test('no choice changes its size with what is chosen', async ({ page }) => {
   await page.getByRole('button', { name: 'Done' }).click();
   await toWhole(page);
   await expectStill(page.getByRole('group', { name: 'Work starts at the' }));
+  await expectStill(page.getByRole('group', { name: 'Increases' }));
   await openSettings(page);
-  for (const name of ['Sizes in', 'Colours', 'Stitches in a step, at most']) {
+  for (const name of ['Sizes in', 'Colours', 'Longest step']) {
     await expectStill(page.getByRole('group', { name }));
   }
 });

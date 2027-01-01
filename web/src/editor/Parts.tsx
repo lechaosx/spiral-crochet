@@ -1,5 +1,5 @@
 import { partNames } from '@spiral-crochet/core';
-import { CornerDownRight, Lock } from 'lucide-react';
+import { Lock, Plus } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { ProjectContent } from '../projects/project.ts';
 import { addPart, canAddPart, fabricOf } from '../shape/edits.ts';
@@ -25,6 +25,8 @@ interface PartsProps {
   readonly isBusy: boolean;
   /** Parts that are crocheted, or begun. */
   readonly begun: number;
+  /** All of it is, so nothing can be changed any more. */
+  readonly isAllKept: boolean;
   /** Closes the list, where it is opened. */
   readonly onClose: () => void;
 }
@@ -32,10 +34,11 @@ interface PartsProps {
 /** The object in the order in which it is worked. */
 export function Parts(props: PartsProps) {
   const { content, topic, onTopic, onEdit, onCommit, around, findings, isBusy } = props;
-  const { begun, onClose } = props;
+  const { begun, isAllKept, onClose } = props;
   const [{ unit }] = usePreferences();
   const { shape } = content.design;
   const names = partNames(shape);
+  const canAdd = canAddPart(shape);
   const nodes = nodesOf(shape);
   const chosen = partIn(topic);
   const list = useRef<HTMLElement>(null);
@@ -56,14 +59,13 @@ export function Parts(props: PartsProps) {
       }}
     >
       <div className="list-head">
-        <h2>Parts</h2>
-        <small aria-hidden="true">around</small>
         <CloseButton onClose={onClose} />
       </div>
       <ol>
         {names.map((name, part) => {
           const extra = Math.round(100 * nodes[part + 1].fullness);
           const length = formatLength(fabricOf(shape, part), unit);
+          const stitches = around?.[part + 1]?.toLocaleString('en');
           // The first part has what is found where it begins.
           const finding = findings.find(({ finding: one }) => {
             const about = partIn(topicOf(one));
@@ -85,24 +87,25 @@ export function Parts(props: PartsProps) {
               >
                 <PartPicture shape={shape} part={part} isUpright={content.startsAt === 'top'} />
                 <span className="row-text">
-                  <span className="row-name">{name}</span>
+                  <span className="row-name">
+                    <span>{name}</span>
+                    {extra > 0 && (
+                      <small title="Extra fabric">
+                        +{extra} %<span className="visually-hidden"> extra fabric</span>
+                      </small>
+                    )}
+                  </span>
                   <small>
-                    {extra > 0 ? (
-                      <>
-                        {length}, <span title="Extra fabric">+{extra} %</span>
-                        <span className="visually-hidden"> extra fabric</span>
-                      </>
-                    ) : (
-                      `${length} long`
+                    {`${length}\u00a0long`}
+                    {stitches && (
+                      <span className={isBusy ? 'busy' : undefined}>
+                        {`, ${stitches}\u00a0st\u00a0around`}
+                      </span>
                     )}
                   </small>
                 </span>
                 {finding && <WeightIcon weight={finding.weight} />}
                 {part < begun && <Lock className="locked" aria-label="Crocheted" />}
-                <span className={`count ${isBusy ? 'busy' : ''}`}>
-                  {around?.[part + 1]?.toLocaleString('en') ?? '–'}
-                  <span className="visually-hidden"> stitches around</span>
-                </span>
               </button>
             </li>
           );
@@ -110,15 +113,16 @@ export function Parts(props: PartsProps) {
       </ol>
       <button
         type="button"
-        className="quiet add"
-        disabled={!canAddPart(shape)}
+        className="row add"
+        title={canAdd ? 'Add a part' : 'Nothing can follow a closed end'}
+        disabled={!canAdd || isAllKept}
         onClick={() => {
           onCommit(addPart(shape));
           onTopic({ kind: 'point', index: names.length + 1 });
         }}
       >
-        <CornerDownRight aria-hidden="true" />
-        {canAddPart(shape) ? 'Add a part at the end' : 'Nothing can follow a closed end'}
+        <Plus aria-hidden="true" />
+        <span className="visually-hidden">Add a part</span>
       </button>
     </nav>
   );

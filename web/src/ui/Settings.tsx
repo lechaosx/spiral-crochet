@@ -6,7 +6,7 @@ import { useShownTheme } from './theme.ts';
 
 /** What holds for the whole app, in the same place on every page. */
 export function Settings() {
-  const [{ unit, theme, piece, hasRounds }, setPreferences] = usePreferences();
+  const [{ unit, theme, step }, setPreferences] = usePreferences();
   const shown = useShownTheme(theme);
   return (
     <Popup
@@ -39,23 +39,17 @@ export function Settings() {
         onChange={(theme) => setPreferences({ theme })}
         onConfirm={() => setPreferences({ theme: shown })}
       />
-      <section>
-        <h2>Crocheting</h2>
-        <Choice
-          label="Stitches in a step, at most"
-          value={piece}
-          options={(['10', '20', '50'] as const).map((value) => ({ value, label: value }))}
-          onChange={(piece) => setPreferences({ piece })}
-        />
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={hasRounds}
-            onChange={(event) => setPreferences({ hasRounds: event.target.checked })}
-          />
-          Split by round
-        </label>
-      </section>
+      <Choice
+        label="Longest step"
+        value={step}
+        options={[
+          { value: '10', label: '10 st' },
+          { value: '20', label: '20 st' },
+          { value: '50', label: '50 st' },
+          { value: 'round', label: 'One round' },
+        ]}
+        onChange={(step) => setPreferences({ step })}
+      />
     </Popup>
   );
 }

@@ -1,4 +1,4 @@
-/* What stands beside the object: parts, fields, findings, stitches and the pattern */
+/* What stands beside the object: parts, fields, findings and the pattern */
 
 h2 {
   font-size: 19px;
@@ -38,7 +38,8 @@ h2 {
   min-width: 0;
 }
 
-.row-text > * {
+.row-text > small,
+.row-name > span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -46,16 +47,14 @@ h2 {
 }
 
 .row-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-weight: 550;
 }
 
-.row .count {
+.row-name > small {
   flex: none;
-  min-width: 46px;
-  font-size: 14.5px;
-  font-weight: 550;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 .part-picture {
@@ -71,48 +70,30 @@ h2 {
   stroke-linejoin: round;
 }
 
-.add {
-  width: 100%;
-  justify-content: flex-start;
-  min-height: 40px;
-  padding: 0 4px 0 17px;
-  text-align: left;
+/* In the column of the pictures above it */
+.add svg.lucide {
+  width: 30px;
 }
 
 .parts {
   min-height: 0;
+  padding-block: 4px;
   overflow-y: auto;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
 }
 
-.list-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 42px;
-  padding: 0 14px 0 16px;
-}
-
 .to-parts,
-.list-head .icon {
+.list-head {
   display: none;
-}
-
-.list-head h2 {
-  font-size: 16px;
-}
-
-.list-head small {
-  margin-left: auto;
 }
 
 /* Settings are words without a picture, which tells them from the parts. */
 .whole-panel {
-  padding-inline: 0;
+  padding: 4px 0;
 }
 
-.whole-panel > :is(h2, .head) {
+.whole-panel > .head {
   padding-inline: 16px;
 }
 
@@ -140,8 +121,8 @@ h2 {
   font-weight: 550;
 }
 
-.whole-panel > ul {
-  margin-top: 4px;
+.panel.whole-panel > ul {
+  margin-top: 0;
 }
 
 .opening {
@@ -187,12 +168,6 @@ h2 {
   padding-inline: 10px;
 }
 
-.add span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* The panel of what is chosen */
 
 .panel > :not(.visually-hidden) ~ * {
@@ -219,7 +194,7 @@ h2 {
 
 /* As high as the name of a part, which is a field. */
 .part-panel > .heading,
-.whole-panel > h2 {
+.sheet > .heading {
   min-height: 36px;
   line-height: 36px;
 }
@@ -227,42 +202,6 @@ h2 {
 .panel > .settled {
   margin-top: 0;
   color: var(--ink-soft);
-}
-
-.step-now {
-  padding: 10px 12px;
-  border-radius: 3px;
-  background: var(--well);
-}
-
-.step-now strong {
-  display: block;
-  font-size: 19px;
-  font-weight: 650;
-  line-height: 24px;
-}
-
-.step-now p {
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-
-/* One line for every fact, so that they stay where they are from stitch to stitch */
-.facts > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  line-height: 24px;
-  white-space: nowrap;
-}
-
-.facts dt {
-  color: var(--ink-soft);
-}
-
-.facts dd {
-  font-weight: 550;
-  font-variant-numeric: tabular-nums;
 }
 
 .panel .name:hover {
@@ -377,8 +316,6 @@ h2 {
   }
 }
 
-/* The chosen stitch */
-
 .panel .heading .icon {
   margin: -4px -6px -4px auto;
 }
@@ -395,50 +332,12 @@ h2 {
   color: var(--ink-soft);
 }
 
-.back + .heading {
-  margin-top: 4px;
+.sheet .heading .back {
+  margin: -4px 4px -4px -8px;
 }
 
 .panel .heading small {
   font-size: 13px;
-}
-
-/* Where the increases go */
-
-/* As far to the right as the panel has room beside what scrolls it */
-.ways {
-  margin: 0 -6px 0 -8px;
-}
-
-.ways label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 4px 8px;
-  border-radius: 3px;
-  font-weight: 550;
-  cursor: pointer;
-}
-
-.ways label:hover {
-  background: var(--hover);
-}
-
-.ways label:has(:checked) {
-  background: var(--well);
-}
-
-.ways .brief {
-  display: block;
-  font-weight: 400;
-}
-
-.ways input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  flex: none;
 }
 
 /* Pattern */
@@ -525,49 +424,47 @@ h2 {
 }
 
 .lines .instruction {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 10px;
-  padding: 3px 16px;
+  --above: 3px;
+  --beside: 16px;
+  position: relative;
+  padding: var(--above) calc(var(--beside) + 20px) var(--above) 16px;
   line-height: 22px;
   cursor: pointer;
 }
 
-.lines .around {
-  color: var(--ink-soft);
-}
-
 .lines .instruction > small {
+  display: block;
   grid-column: 1 / -1;
   text-align: right;
 }
 
-.lines:not(.by-round) .part-made > small {
+.lines .part-made > small {
   margin-left: auto;
 }
 
 .lines.by-round .instruction {
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-  column-gap: 0;
+  display: grid;
+  grid-template-columns: var(--longest-number) minmax(0, 1fr);
+  column-gap: 10px;
 }
 
-.lines.by-round .around {
-  margin-left: 10px;
-}
-
-.lines .inc {
+.inc {
   color: var(--inc);
 }
 
-.lines .dec {
+.dec {
   color: var(--dec);
 }
 
+/* A ruler beside the text */
 .lines .round {
   color: var(--ink-soft);
-  /* Two rounds of a long pattern fit beside each other. */
-  font-family: var(--font-narrow);
+  text-align: right;
   white-space: nowrap;
+}
+
+.lines .now .round {
+  color: inherit;
 }
 
 .lines.old .instruction {
@@ -591,7 +488,7 @@ h2 {
 
 @media (pointer: coarse) {
   .lines .instruction {
-    padding-block: 11px;
+    --above: 11px;
   }
 }
 
@@ -614,17 +511,22 @@ h2 {
     display: none;
   }
 
-  [data-topic="parts"] .list-head .icon {
-    display: inline-flex;
+  /* Beside the first row, and there wherever the list is scrolled to */
+  [data-topic="parts"] .list-head {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    display: flex;
+    justify-content: flex-end;
+    height: 0;
+  }
+
+  .parts .row {
+    padding-right: 62px;
   }
 
   .whole-panel {
     padding-block: 8px;
-  }
-
-  .whole-panel > h2 {
-    position: absolute;
-    clip-path: inset(50%);
   }
 
   .panel.whole-panel > .head {
@@ -640,6 +542,10 @@ h2 {
 
   .panel.whole-panel > .field {
     margin-top: 0;
+  }
+
+  .panel.whole-panel > .field + .field {
+    margin-top: 4px;
   }
 
   .opening .value {
@@ -660,7 +566,7 @@ h2 {
     display: contents;
   }
 
-  [data-mode="3d"] .brief .part-panel :is(h3, .details, .hint, .check),
+  [data-mode="3d"] .brief .part-panel :is(h3, .details, .hint),
   [data-mode="3d"] .brief .part-panel section:not(.sizes-of-part),
   [data-mode="3d"] .brief .part-panel .pair > :nth-child(2) {
     display: none;
@@ -716,9 +622,22 @@ h2 {
   .part-picture {
     display: none;
   }
+}
 
-  .row .count {
-    min-width: 28px;
+/* Where that is a narrow column, so does what is chosen. */
+@media (760px <= width < 940px), (560px <= width < 940px) and (height < 480px) {
+  .row {
+    gap: 4px;
+    padding-right: 6px;
+  }
+
+  .whole-panel > .field {
+    display: block;
+  }
+
+  .whole-panel > .field > legend {
+    float: none;
+    margin-bottom: 4px;
   }
 }
 

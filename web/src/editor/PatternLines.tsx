@@ -1,6 +1,7 @@
-import { formatCount, formatInstruction, type Instruction, wordsOf } from '@spiral-crochet/core';
+import { formatCount, partsOf, stepAt } from '@spiral-crochet/core';
 import { Check } from 'lucide-react';
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   memo,
@@ -12,115 +13,125 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { StitchTable } from '../object/model.ts';
-import { lineOf, stepOf, stitchOfStep } from '../pattern/chosen.ts';
+import { flushSync } from 'react-dom';
+import type { Step } from '../crochet/steps.ts';
 import type { Line, Section } from '../pattern/summary.ts';
-import { leftText, NOT_FULL, roundName, unbroken } from '../pattern/text.ts';
+import { NOT_FULL, roundName } from '../pattern/text.ts';
+import { Words } from '../pattern/Words.tsx';
 import { leaveField } from '../ui/leave-field.ts';
 
+/** What was crocheted is told apart from what is to come. */
 export interface Made {
-  /** Index of the line that is worked now, one behind the last if all are done. */
-  readonly line: number;
-  /** The next stitch to make. */
-  readonly stitch: number;
-}
-
-/** A word before a line, about everything from there on. */
-export interface LineMark {
-  readonly line: number;
-  readonly text: string;
+  /** The step to do, or null if all are done. */
+  readonly next: Step | null;
 }
 
 interface PatternLinesProps {
   readonly sections: readonly Section[];
-  /** They are split by round, and say how many stitches each has. */
+  /** They are split by round. */
   readonly hasRounds: boolean;
-  readonly stitches: StitchTable;
-  /** How many are left on the edge at the end. */
-  readonly stitchesLeft: number;
   /** What the plain stitch is called. */
   readonly abbreviation: string;
-  /** Null where none can be chosen, because the pattern is an old one. */
-  readonly onChoose: ((stitch: number | null) => void) | null;
-  /** Goes on from the chosen stitch in the direction of an arrow key. */
+  /**
+   * Chooses the step that begins with a move or has it, and with null goes back to the step to do.
+   * Null where none can be chosen, because the pattern is an old one.
+   */
+  readonly onChoose: ((move: number | null) => void) | null;
+  /** Goes on to another step by a key. */
   readonly onWalk: (key: string) => void;
-  readonly chosen: number | null;
-  /** How far it is crocheted; null where that is not shown. */
+  readonly chosen: Step | null;
+  /** Null where nothing is begun. */
   readonly made: Made | null;
-  readonly mark: LineMark | null;
   /** Whether the list is in view, which on a phone it may not be. */
   readonly isShown: boolean;
+}
+
+/** The move that a line begins with. */
+const moveOf = ({ instruction }: Line) =>
+  instruction.kind === 'begin' ? 0 : instruction.firstOperation + 1;
+
+const numbersOf = ({ from, to }: NonNullable<Line['rounds']>): string =>
+  from === to ? `${from}` : `${from}–${to}`;
+
+/** Index of the line that a step is in. */
+const lineOf = (lines: readonly Line[], { first }: Step) =>
+  lines.findLastIndex((line) => moveOf(line) <= first);
+
+/**
+ * The part of a line that a step is in, by its first operation as the words count them. Null if it is
+ * more than one of them.
+ */
+function partOf({ instruction }: Line, { first, instruction: own }: Step): number | null {
+  if (instruction.kind === 'begin' || own.kind === 'begin') return null;
+  const [part, ...more] = partsOf(own.phrases);
+  if (more.length > 0 || 'body' in part) return null;
+  const { phrases, firstOperation, operations } = instruction;
+  return stepAt(phrases, (first - 1 - firstOperation) % operations);
 }
 
 /** Lines shown at once. Huge objects have thousands, which take long to lay out. */
 const PAGE = 1500;
 
 export const PatternLines = memo(function PatternLines(props: PatternLinesProps) {
-  const { sections, hasRounds, stitches, abbreviation, onChoose, onWalk, chosen, isShown } = props;
-  const { made, mark, stitchesLeft } = props;
+  const { sections, hasRounds, abbreviation, onChoose, onWalk, chosen, isShown } = props;
+  const { made } = props;
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const lines = useMemo(() => sections.flatMap((section) => section.lines), [sections]);
+  const longestNumber = useMemo(
+    () => Math.max(...lines.map(({ rounds }) => (rounds ? numbersOf(rounds).length : 0))),
+    [lines],
+  );
+  const next = made?.next ?? null;
   const current = chosen === null ? -1 : lineOf(lines, chosen);
+  const now = made === null ? -1 : next === null ? lines.length : lineOf(lines, next);
 
   const pages = Math.ceil(lines.length / PAGE);
   const [turned, setTurned] = useState(0);
   const page = Math.min(turned, pages - 1);
-  // The line of a stitch that was chosen elsewhere is brought into view.
-  const inView = current < 0 ? (made?.line ?? -1) : current;
+  // The line of a step that was chosen elsewhere is brought into view.
+  const inView = current < 0 ? now : current;
   const pageOfCurrent = inView < 0 ? null : Math.min(pages - 1, Math.floor(inView / PAGE));
   useEffect(() => {
     if (pageOfCurrent !== null) setTurned(pageOfCurrent);
   }, [pageOfCurrent]);
-  /** What was chosen by pointing at it here stays under the pointer. */
-  const pointedAt = useRef<number | null | undefined>(undefined);
-  const isPressing = useRef(false);
+  /** A line that is pressed stays under the pointer, unless what opens for it takes room from them. */
+  const roomPressed = useRef<number | null>(null);
+  const pressing = useCallback((act: () => void) => {
+    roomPressed.current = roomOf(list.current);
+    flushSync(act);
+    roomPressed.current = null;
+  }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page or form moves it as well, and nothing out of view can be scrolled to
   useLayoutEffect(() => {
-    if (inView < 0 || isPressing.current) return;
-    const isPointedAt = pointedAt.current === chosen;
-    pointedAt.current = undefined;
+    if (inView < 0 || roomPressed.current === roomOf(list.current)) return;
     const line = list.current?.querySelector<HTMLElement>(
       chosen === null ? '.now' : '[aria-selected="true"]',
     );
-    if (line && !isPointedAt) bringIntoView(line);
-  }, [chosen, made?.line, isShown, page, sections]);
-  const latest = useRef({ chosen, made });
-  latest.current = { chosen, made };
+    if (line) bringIntoView(line, roomPressed.current === null ? SPARE : 0);
+  }, [chosen, now, isShown, page, sections]);
+  const latest = useRef(next);
+  latest.current = next;
   const point = useCallback(
-    (line: Line, step: number | null) => {
-      const { chosen: before, made: own } = latest.current;
+    (line: Line, operation: number | null) => {
+      const own = latest.current;
+      // The step to do is found again by its line, also in the middle of it.
+      const part = own && partOf(line, own);
       const isOwn =
         own !== null &&
-        line === lines[own.line] &&
-        (step === null || step === stepOf(line, own.stitch, stitches));
-      // The line and the step that are worked on lead back to there, and not to where they begin.
-      const chosenHere = step === null ? line.stitches.first : stitchOfStep(line, step, stitches);
-      const next = isOwn ? null : chosenHere;
-      if (next !== before) pointedAt.current = next;
-      onChoose?.(next);
+        line === lines[lineOf(lines, own)] &&
+        (operation === null || part === null || operation === part);
+      pressing(() => onChoose?.(isOwn ? null : moveOf(line) + (operation ?? 0)));
     },
-    [onChoose, stitches, lines],
+    [onChoose, lines, pressing],
   );
 
   const press = (event: KeyboardEvent) => {
     if (onChoose === null || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Escape') return onChoose(null);
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      event.preventDefault();
-      return onWalk(event.key);
-    }
-    const last = lines.length - 1;
-    const targets: Record<string, number> = {
-      ArrowDown: Math.min(last, current + 1),
-      ArrowUp: Math.max(0, current - 1),
-      Home: 0,
-      End: last,
-    };
-    const target = targets[event.key];
-    if (target === undefined) return;
+    if (!event.key.startsWith('Arrow') && event.key !== 'Home' && event.key !== 'End') return;
     event.preventDefault();
-    onChoose(lines[target].stitches.first);
+    onWalk(event.key);
   };
 
   let from = 0;
@@ -142,18 +153,14 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
       <div
         ref={list}
         role="listbox"
+        style={{ '--longest-number': `${longestNumber}ch` } as CSSProperties}
         tabIndex={0}
         aria-label="Instructions"
         aria-activedescendant={
           current >= 0 && page === pageOfCurrent ? `${id}-${current}` : undefined
         }
         onKeyDown={press}
-        onPointerDown={() => {
-          // Taking what is typed must not move the line that is pressed.
-          isPressing.current = true;
-          leaveField();
-          isPressing.current = false;
-        }}
+        onPointerDown={() => pressing(leaveField)}
       >
         {shown.map(({ name, count, lines: own }, i) => (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset cannot be part of a list box
@@ -163,7 +170,6 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
                 <span>{name}</span>
                 <small>{formatCount(count)} stitches</small>
               </span>
-              {hasRounds && <small>around</small>}
             </div>
             {own.map(({ line, index }) => (
               <Option
@@ -171,11 +177,16 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
                 id={`${id}-${index}`}
                 line={line}
                 isChosen={index === current}
-                step={index === current && chosen !== null ? stepOf(line, chosen, stitches) : null}
-                progress={made === null ? null : progressOf(index, made.line)}
-                next={index === made?.line ? stepOf(line, made.stitch, stitches) : null}
-                mark={index === mark?.line ? mark.text : null}
-                hasRounds={hasRounds}
+                marked={
+                  hasRounds
+                    ? null
+                    : index === current && chosen !== null
+                      ? partOf(line, chosen)
+                      : index === now && next !== null
+                        ? partOf(line, next)
+                        : null
+                }
+                progress={index < now ? 'made' : index === now ? 'now' : null}
                 abbreviation={abbreviation}
                 onPoint={point}
               />
@@ -183,24 +194,21 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
           </div>
         ))}
       </div>
-      {page + 1 < pages ? (
+      {page + 1 < pages && (
         <button type="button" onClick={() => setTurned(page + 1)}>
           Show the next {formatCount(Math.min(PAGE, lines.length - (page + 1) * PAGE))}
         </button>
-      ) : (
-        <p>{leftText(stitchesLeft)}</p>
       )}
     </>
   );
 });
 
-const progressOf = (index: number, now: number) =>
-  index < now ? 'made' : index === now ? 'now' : null;
-
 /** Room that is left before and after a line which is brought into view, if there is as much. */
 const SPARE = 60;
 
-function bringIntoView(line: HTMLElement) {
+const roomOf = (list: HTMLElement | null) => list?.closest('.lines')?.clientHeight ?? 0;
+
+function bringIntoView(line: HTMLElement, atMost: number) {
   const scrolled = line.closest('.lines');
   const title = line.parentElement?.querySelector('.part-title');
   if (!scrolled || !title) return;
@@ -209,34 +217,32 @@ function bringIntoView(line: HTMLElement) {
   const top = edge + title.getBoundingClientRect().height;
   const bottom = edge + scrolled.clientHeight;
   const isTooLong = line.getBoundingClientRect().height > bottom - top;
-  const target = (isTooLong && line.querySelector('[aria-current]')) || line;
+  const target = (isTooLong && line.querySelector('.marked')) || line;
   const box = target.getBoundingClientRect();
-  const spare = Math.min(SPARE, Math.max(0, (bottom - top - box.height) / 2));
+  const spare = Math.min(atMost, Math.max(0, (bottom - top - box.height) / 2));
   if (box.top < top + spare) scrolled.scrollTop += box.top - top - spare;
-  else if (box.bottom > bottom - spare) scrolled.scrollTop += box.bottom - bottom + spare;
+  else if (box.bottom > bottom - spare) {
+    // Of what is higher than there is room for, the beginning is seen.
+    scrolled.scrollTop += Math.min(box.bottom - bottom, box.top - top) + spare;
+  }
 }
 
 interface OptionProps {
   readonly id: string;
   readonly line: Line;
   readonly isChosen: boolean;
-  /** The step that makes the chosen stitch, if it is one of this line. */
-  readonly step: number | null;
+  /** The part of it that is chosen or worked now. */
+  readonly marked: number | null;
   readonly progress: 'made' | 'now' | null;
-  /** The step that is worked now, if it is one of this line. */
-  readonly next: number | null;
-  readonly mark: string | null;
-  readonly hasRounds: boolean;
   readonly abbreviation: string;
-  readonly onPoint: (line: Line, step: number | null) => void;
+  readonly onPoint: (line: Line, operation: number | null) => void;
 }
 
 const Option = memo(function Option(props: OptionProps) {
-  const { id, line, isChosen, step, hasRounds, abbreviation, onPoint } = props;
-  const { progress, next, mark } = props;
-  const { instruction, rounds, around, isCutShort } = line;
+  const { id, line, isChosen, marked, progress, abbreviation, onPoint } = props;
+  const { instruction, rounds, isCutShort } = line;
   const click = ({ target }: MouseEvent) => {
-    const at = (target as Element).closest<HTMLElement>('[data-step]')?.dataset.step;
+    const at = (target as Element).closest<HTMLElement>('[data-operation]')?.dataset.operation;
     onPoint(line, at === undefined ? null : Number(at));
   };
   return (
@@ -249,64 +255,18 @@ const Option = memo(function Option(props: OptionProps) {
       className={`instruction ${instruction.kind === 'work' ? '' : 'other'} ${progress ?? ''}`}
       onClick={click}
     >
-      {mark !== null && <span className="mark">{mark}</span>}
       {rounds && (
         <span className="round">
           <span className="visually-hidden">{roundName(rounds)}: </span>
-          <span aria-hidden="true">
-            {rounds.from === rounds.to ? rounds.from : `${rounds.from}–${rounds.to}`}
-          </span>
+          <span aria-hidden="true">{numbersOf(rounds)}</span>
         </span>
       )}
       <span className="text">
-        {progress === 'made' && <Check className="tick" aria-label="Made" />}
         {progress === 'now' && <span className="visually-hidden">You are here: </span>}
-        <Words instruction={instruction} step={step} next={next} abbreviation={abbreviation} />
+        <Words instruction={instruction} abbreviation={abbreviation} marked={marked} />
       </span>
-      {hasRounds && around !== null && (
-        <span className="around">
-          {formatCount(around)}
-          <span className="visually-hidden"> around</span>
-        </span>
-      )}
+      {progress === 'made' && <Check className="tick" aria-label="Made" />}
       {isCutShort && <small>{NOT_FULL}</small>}
     </div>
   );
 });
-
-function Words(
-  props: Pick<OptionProps, 'step' | 'next' | 'abbreviation'> & { instruction: Instruction },
-) {
-  const { instruction, step, next, abbreviation } = props;
-  if (instruction.kind !== 'work') return unbroken(formatInstruction(instruction, abbreviation));
-  const words = wordsOf(instruction.phrases, abbreviation);
-  // Where there is one only, the mark of the line says as much.
-  const hasSeveral = words.filter(({ operation }) => operation !== null).length > 1;
-  const marked = hasSeveral ? (step ?? next) : null;
-  return words.map(({ text, operation }, i) =>
-    operation === null ? (
-      unbroken(text)
-    ) : (
-      <span
-        key={i}
-        className={operation === marked ? 'phrase marked' : 'phrase'}
-        data-step={operation}
-        aria-current={operation === step ? 'step' : undefined}
-      >
-        <Coloured text={unbroken(text)} />
-      </span>
-    ),
-  );
-}
-
-/** Increases and decreases have the colours that they have on the object. */
-const Coloured = ({ text }: { readonly text: string }) =>
-  text.split(/((?:\d+\u00a0)?(?:INC|DEC))$/).map((words, i) =>
-    i === 1 ? (
-      <span key={i} className={words.endsWith('INC') ? 'inc' : 'dec'}>
-        {words}
-      </span>
-    ) : (
-      words
-    ),
-  );

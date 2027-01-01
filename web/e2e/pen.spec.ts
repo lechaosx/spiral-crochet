@@ -27,7 +27,7 @@ test('a hat is drawn with clicks and ended with a double click', async ({ page }
   await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
   await expect(parts(page)).toHaveCount(3);
   await expect(parts(page).nth(2)).toContainText('Part 3');
-  expect(await patternLines(page)).toMatch(/^.*Begin with \d stitches/);
+  expect(await patternLines(page)).toMatch(/stitches\d\sHDC/);
   await page.goto('/');
   await expect(page.getByRole('link', { name: /^New object .*\d{4}/ })).toBeVisible();
 });
@@ -47,7 +47,7 @@ test('a tube is typed from the keyboard alone', async ({ page }) => {
   await parts(page).first().getByRole('button').click();
   await expect(field(page, 'Around')).toHaveValue('30');
   await expect(field(page, 'Along the fabric')).toHaveValue('12.5');
-  expect(await patternLines(page)).toMatch(/Begin with \d\d stitches/);
+  expect(await patternLines(page)).toMatch(/stitches\d\d\sHDC/);
 });
 
 test('a size can be typed right after choosing the kind of side', async ({ page }) => {
@@ -66,7 +66,7 @@ test('a click on the centre line closes the object', async ({ page }) => {
   await click(1, 300);
   await settled(page);
   await expect(parts(page)).toHaveCount(2);
-  await expect(page.getByRole('button', { name: /closed end/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Add a part' })).toBeDisabled();
 });
 
 for (const [way, end] of [

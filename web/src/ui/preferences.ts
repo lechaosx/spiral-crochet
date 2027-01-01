@@ -6,10 +6,9 @@ export interface Preferences {
   readonly unit: 'cm' | 'mm' | 'in';
   /** How the drawing says how large a row is. */
   readonly measure: 'across' | 'around';
-  readonly hasRounds: boolean;
   readonly isSnapping: boolean;
-  /** The most stitches of a kind that are one step while crocheting. */
-  readonly piece: '10' | '20' | '50';
+  /** What one step is while crocheting: at most so many stitches of a kind, or a round. */
+  readonly step: '10' | '20' | '50' | 'round';
   /** Null follows the system. */
   readonly theme: 'light' | 'dark' | null;
 }
@@ -18,9 +17,8 @@ const KEY = 'spiral-crochet-preferences';
 const DEFAULTS: Preferences = {
   unit: 'cm',
   measure: 'around',
-  hasRounds: false,
   isSnapping: true,
-  piece: '50',
+  step: '50',
   theme: null,
 };
 

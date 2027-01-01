@@ -21,7 +21,7 @@ export function AcceptPanel(props: AcceptPanelProps) {
   // The first one is what the button leads to.
   const urgent = findings.filter(isUrgent).slice(isReady ? 0 : 1);
   return (
-    <section className="accept" aria-label="Start crocheting">
+    <section className="accept" aria-label="Start crocheting" tabIndex={-1}>
       {isReady ? (
         <>
           <button type="button" className="solid" disabled={state !== 'current'} onClick={onAccept}>
@@ -29,10 +29,10 @@ export function AcceptPanel(props: AcceptPanelProps) {
           </button>
           {stitches !== null && (
             <p className={`hint ${state === 'current' ? '' : 'busy'}`}>
-              <strong>{stitches.toLocaleString('en')} stitches</strong> in one spiral
+              <strong>{stitches.toLocaleString('en')} stitches</strong>
             </p>
           )}
-          <p className="hint">{workedBy}</p>
+          <p className="hint worked-by">{workedBy}</p>
         </>
       ) : (
         <>
@@ -60,13 +60,11 @@ export function AcceptPanel(props: AcceptPanelProps) {
   );
 }
 
-type ReasonProps = Pick<AcceptPanelProps, 'findings' | 'onFinding'>;
-
 const reasonIn = (findings: readonly FindingEntry[]) =>
   findings.find(({ weight }) => weight === 'stop') ?? null;
 
 /** What stands in the way of crocheting. */
-export function Reason({ findings }: Pick<ReasonProps, 'findings'>) {
+function Reason({ findings }: Pick<AcceptPanelProps, 'findings'>) {
   const reason = reasonIn(findings);
   return (
     <div className="reason">
@@ -86,7 +84,10 @@ export function Reason({ findings }: Pick<ReasonProps, 'findings'>) {
 }
 
 /** The way to where that is changed. */
-export function ToReason({ findings, onFinding }: ReasonProps) {
+export function ToReason({
+  findings,
+  onFinding,
+}: Pick<AcceptPanelProps, 'findings' | 'onFinding'>) {
   const reason = reasonIn(findings);
   return (
     <button type="button" className="solid" onClick={() => onFinding(reason?.finding ?? null)}>

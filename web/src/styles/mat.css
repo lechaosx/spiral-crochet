@@ -25,8 +25,7 @@
 
 /* What can be pressed on the picture, as the button is that the drawing ends with */
 .over-mat .way,
-.way-back,
-.place-card {
+.way-back {
   border-color: var(--rule-strong);
   background: var(--panel);
   color: var(--ink);
@@ -39,26 +38,6 @@
   z-index: 1;
   right: var(--gap);
   bottom: var(--gap);
-}
-
-/* Where the chosen stitch is. A desktop has room to say it beside the object. */
-.place-card {
-  display: none;
-  position: absolute;
-  z-index: 1;
-  left: var(--gap);
-  bottom: var(--gap);
-  max-width: calc(100% - 2 * var(--gap));
-  border-left: 4px solid var(--marker);
-}
-
-.place-card span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.place-card[aria-expanded="true"] .lucide {
-  rotate: 90deg;
 }
 
 .mat-note {
@@ -74,11 +53,12 @@
   pointer-events: none;
 }
 
-/* The object stands near the lower edge. */
+/* The object stands near the lower edge, and the way into the drawing in the other corner. */
 .mat-note.old-note,
 .mat-note.refusal {
   top: 12px;
   bottom: auto;
+  max-width: min(420px, 100% - 168px);
 }
 
 /* It is about what was just done, whatever else there is to say. */
@@ -121,27 +101,6 @@
   position: absolute;
   inset: 0;
   touch-action: none;
-}
-
-/* A ring around the stitch, so that it is found at any size */
-.stitch-flag {
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  width: 28px;
-  height: 28px;
-  margin: -14px;
-  border: 3px solid var(--marker);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 2px #fff,
-    inset 0 0 0 2px #fff;
-}
-
-.stitch-flag.is-behind {
-  border-style: dashed;
-  opacity: 0.6;
 }
 
 /* As a flat sheet */

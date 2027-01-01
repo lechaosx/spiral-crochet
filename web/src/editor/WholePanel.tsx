@@ -1,4 +1,4 @@
-import { partNames } from '@spiral-crochet/core';
+import { type Method, partNames } from '@spiral-crochet/core';
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { METHOD_NAMES } from '../pattern/text.ts';
@@ -13,13 +13,22 @@ interface WholePanelProps {
   readonly onOpen: (opened: Opened) => void;
   /** Some of it is crocheted, so where the work starts is settled. */
   readonly isBegun: boolean;
+  /** All of it is, so nothing can be changed any more. */
+  readonly isAllKept: boolean;
   readonly onCommit: (content: ProjectContent) => void;
   /** Its name and the ways to share it, where the top of the window has no room for them. */
   readonly head: ReactNode;
 }
 
 /** What is set for all of the object. */
-export function WholePanel({ content, onOpen, isBegun, onCommit, head }: WholePanelProps) {
+export function WholePanel({
+  content,
+  onOpen,
+  isBegun,
+  isAllKept,
+  onCommit,
+  head,
+}: WholePanelProps) {
   const [{ unit }] = usePreferences();
   const { startsAt, design } = content;
   const line = (opened: Opened, name: string, value: string) => (
@@ -32,14 +41,26 @@ export function WholePanel({ content, onOpen, isBegun, onCommit, head }: WholePa
     </li>
   );
   return (
-    <section className="panel whole-panel" aria-labelledby="whole-title">
-      <h2 id="whole-title">Whole object</h2>
+    <div className="panel whole-panel">
       <div className="head">{head}</div>
       <ul>
         {line('parts', 'Parts', partNames(design.shape).join(', '))}
         {line('yarn', 'Yarn and stitch', workedWith(content, unit))}
-        {line('increases', 'Increases', METHOD_NAMES[design.generation.method])}
       </ul>
+      <Choice<Method>
+        label="Increases"
+        value={design.generation.method}
+        options={[
+          { value: 'spiral', label: METHOD_NAMES.spiral, isDisabled: isAllKept },
+          { value: 'even-rounds', label: METHOD_NAMES['even-rounds'], isDisabled: isAllKept },
+        ]}
+        onChange={(method) =>
+          onCommit({
+            ...content,
+            design: { ...design, generation: { ...design.generation, method } },
+          })
+        }
+      />
       <Choice
         label="Work starts at the"
         value={startsAt}
@@ -49,6 +70,6 @@ export function WholePanel({ content, onOpen, isBegun, onCommit, head }: WholePa
         ]}
         onChange={(startsAt) => onCommit({ ...content, startsAt })}
       />
-    </section>
+    </div>
   );
 }

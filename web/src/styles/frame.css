@@ -270,7 +270,7 @@
 [data-led] > :is(.left, .right) > *,
 [data-led] :is(.mode-bar, .over-mat) > *,
 .whole-panel,
-.panel:has(> .back),
+.sheet,
 .mat:not(:has(.way-back)) .turntable {
   animation: arrive 0.6s;
 }
@@ -285,23 +285,28 @@
 }
 
 .share + .popup button {
-  width: 100%;
+  width: calc(100% + 16px);
   justify-content: flex-start;
+  margin: 0 -8px;
   padding: 4px 8px;
+  border-color: transparent;
+  background: none;
   text-align: left;
 }
 
-.share + .popup small {
-  display: block;
+.share + .popup button:hover:not(:disabled) {
+  background: var(--hover);
 }
 
-.settings + .popup h2 {
-  margin-top: 16px;
-  font-size: 16px;
+/* What the rows below it take out */
+.share + .popup h2 {
+  color: var(--ink-soft);
+  font-size: 13px;
 }
 
-.settings + .popup section > * + * {
-  margin-top: 8px;
+.share + .popup button + h2 {
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
 }
 
 .saving p {

@@ -10,15 +10,10 @@ import { isMirrorSymmetric, sizesOf } from '../shape/view.ts';
 import { formatLength, type Unit } from '../units.ts';
 import type { Line, PatternSummary } from './summary.ts';
 
+/** Where the increases and decreases go. */
 export const METHOD_NAMES: Readonly<Record<Method, string>> = {
-  spiral: 'Stitch by stitch',
+  spiral: 'Where needed',
   'even-rounds': 'Even rounds',
-};
-
-/** What tells one from the other at a glance. */
-export const METHOD_BRIEFS: Readonly<Record<Method, string>> = {
-  spiral: 'Each goes where the shape needs it',
-  'even-rounds': 'Spread evenly over every round',
 };
 
 /** How to work a shape so that it does not come out as its mirror image; null if that is the same. */
@@ -34,7 +29,7 @@ export const OWN_FIRST =
 /** Lines then only break between steps, and never between a count and what it counts. */
 export const unbroken = (text: string): string =>
   text
-    .replace(/(?<=\d|×|Rounds?| ) | (?=×| \()/g, '\u00a0')
+    .replace(/(?<=\d|×|Rounds?) | (?=×)/g, '\u00a0')
     .replace(/, (?=(\d+\u00a0)?(INC|DEC)\b)/g, ',\u00a0');
 
 export const NOT_FULL = 'not a full round';
@@ -42,18 +37,14 @@ export const NOT_FULL = 'not a full round';
 export const roundName = ({ from, to }: NonNullable<Line['rounds']>): string =>
   from === to ? `Round ${from}` : `Rounds ${from}–${to}`;
 
-function lineText({ instruction, rounds, around, isCutShort }: Line, stitch: StitchLabel): string {
-  const text = formatInstruction(instruction, stitch.abbreviation);
-  // The first stitches are the ones that it names.
-  const count =
-    around === null || instruction.kind === 'begin'
-      ? ''
-      : `  (${formatCount(around)} around${isCutShort ? `, ${NOT_FULL}` : ''})`;
-  return `${rounds === null ? '' : `${roundName(rounds)}: `}${text}${count}`;
+function lineText(
+  { instruction, rounds, isCutShort }: Line,
+  { abbreviation }: StitchLabel,
+): string {
+  const text = formatInstruction(instruction, abbreviation);
+  if (rounds === null) return text;
+  return `${roundName(rounds)}: ${text}${isCutShort ? ` (${NOT_FULL})` : ''}`;
 }
-
-/** What there is once the pattern has ended, to finish it with. */
-export const leftText = (stitches: number): string => `${formatCount(stitches)} stitches are left.`;
 
 export const hookText = (mm: number): string => `${Number(mm.toFixed(2))} mm hook`;
 
@@ -86,7 +77,7 @@ export function patternSheet(
   { hasRounds, unit }: { readonly hasRounds: boolean; readonly unit: Unit },
 ): string {
   const { name, shape } = made.design;
-  const { sections, byRound, stitch, stitches, stitchesLeft, takesOwnFirst } = pattern;
+  const { sections, byRound, stitch, stitches, takesOwnFirst } = pattern;
   const { height, width, depth } = sizesOf(shape);
   const [high, wide, deep] = [height, width, depth].map((mm) => formatLength(mm, unit));
   const handedness = handednessOf(shape);
@@ -104,5 +95,5 @@ export function patternSheet(
     `${part}, ${formatCount(count)} stitches:`,
     ...lines.map((line) => lineText(line, stitch)),
   ]);
-  return `${[...head, ...body, '', leftText(stitchesLeft)].join('\n')}\n`;
+  return `${[...head, ...body].join('\n')}\n`;
 }

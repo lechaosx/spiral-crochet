@@ -1,13 +1,10 @@
-import { ChevronLeft, X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from 'react';
 
 interface SheetProps {
-  readonly title: ReactNode;
-  readonly className?: string;
-  /** What it was opened from, if closing it leads back there. */
-  readonly from?: string;
+  readonly title: string;
   readonly onClose: () => void;
-  readonly children?: ReactNode;
+  readonly children: ReactNode;
 }
 
 /**
@@ -30,7 +27,7 @@ export function useOpened(onClose: () => void) {
 }
 
 /** Stays open beside the object, or on a phone below it, so that the object is seen and used on. */
-export function Sheet({ title, className = '', from, onClose, children }: SheetProps) {
+export function Sheet({ title, onClose, children }: SheetProps) {
   const id = useId();
   const sheet = useRef<HTMLElement>(null);
   const press = useOpened(onClose);
@@ -38,20 +35,17 @@ export function Sheet({ title, className = '', from, onClose, children }: SheetP
   return (
     <section
       ref={sheet}
-      className={`panel sheet ${className}`}
+      className="panel sheet"
       aria-labelledby={id}
       tabIndex={-1}
       onKeyDown={press}
     >
-      {from && (
-        <button type="button" className="quiet back" title="Back (Esc)" onClick={onClose}>
-          <ChevronLeft aria-hidden="true" />
-          {from}
-        </button>
-      )}
       <div className="heading">
+        <button type="button" className="icon quiet back" title="Back (Esc)" onClick={onClose}>
+          <ArrowLeft aria-hidden="true" />
+          <span className="visually-hidden">Back</span>
+        </button>
         <h2 id={id}>{title}</h2>
-        {!from && <CloseButton onClose={onClose} />}
       </div>
       {children}
     </section>

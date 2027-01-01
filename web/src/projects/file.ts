@@ -61,26 +61,32 @@ function readContent({
 const isCount = (value: unknown, most: number): value is number =>
   Number.isInteger(value) && Number(value) >= 0 && Number(value) <= most;
 
+const areCounts = (value: unknown, most: number): value is number[] =>
+  Array.isArray(value) && value.every((one) => isCount(one, most));
+
 /** Undefined if it makes no sense. */
 function readWork(value: unknown): Work | null | undefined {
   if (value === null) return null;
-  if (!isObject(value) || !Array.isArray(value.plans) || value.plans.length === 0) return undefined;
+  if (!isObject(value) || !Array.isArray(value.plans)) return undefined;
   const plans = value.plans.flatMap((one: unknown): Plan[] => {
     if (!isObject(one) || !isObject(one.content)) return [];
-    const { kept } = one;
+    const { starts, kept } = one;
     const content = readContent(one.content);
     const record = parseRecord(one.record);
     if (content === null || record === null) return [];
-    if (kept !== null && !isCount(kept, operationsIn(record))) return [];
-    return [{ content, record, kept }];
+    const most = operationsIn(record);
+    if (!areCounts(starts, most) || !(kept === null || isCount(kept, most))) return [];
+    return [{ content, record, starts, kept }];
   });
-  if (plans.length < value.plans.length) return undefined;
-  const { made, jump } = value;
+  if (plans.length === 0 || plans.length < value.plans.length) return undefined;
+  const { places, held } = value;
   const most = movesIn(plans[plans.length - 1].record);
-  if (!isCount(made, most)) return undefined;
-  if (jump === null) return { plans, made, jump };
-  if (!isObject(jump) || !isCount(jump.from, most) || !isCount(jump.to, most)) return undefined;
-  return { plans, made, jump: { from: jump.from, to: jump.to } };
+  if (!areCounts(places, most) || places.length === 0) return undefined;
+  if (held === null) return { plans, places, held };
+  if (!isObject(held) || !isCount(held.until, most) || !isCount(held.from, held.until)) {
+    return undefined;
+  }
+  return { plans, places, held: { from: held.from, until: held.until } };
 }
 
 export const fileNameOf = (name: string): string =>

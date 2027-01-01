@@ -210,7 +210,7 @@ describe('the parts of an object', () => {
     const parts = stitchesOfParts(model, 3);
     expect(parts.map(({ count }) => count)).toEqual(counts);
     parts.forEach(({ first, count }, part) => {
-      for (let i = first; i < first + count; i++) expect(partOfStitch(model, i, 3)).toBe(part);
+      for (let i = first; i < first + count; i++) expect(partOfStitch(parts, i)).toBe(part);
     });
   });
 
@@ -220,6 +220,6 @@ describe('the parts of an object', () => {
     const model = { stitches: { ...stitches, operation: Int32Array.from([-1, 0, 1, 1, 2]) } };
     const parts = stitchesOfParts(model as unknown as ObjectModel, 2);
     expect(parts.map(({ first }) => first)).toEqual([0, 4]);
-    expect(partOfStitch(model as unknown as ObjectModel, 3, 2)).toBe(0);
+    expect(partOfStitch(parts, 3)).toBe(0);
   });
 });

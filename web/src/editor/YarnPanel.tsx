@@ -50,7 +50,7 @@ export function YarnPanel({ content, onCommit, onClose }: YarnPanelProps) {
   const setGauge = (part: Partial<Gauge>, joins?: string) =>
     onCommit(withSetGauge(content, part), joins);
   return (
-    <Sheet title="Yarn and stitch" from="Whole object" onClose={onClose}>
+    <Sheet title="Yarn and stitch" onClose={onClose}>
       <TextField
         label="Yarn"
         text={material.yarn}

@@ -1,29 +1,21 @@
 /* Following a pattern, on a phone that stands beside the work or on a desktop */
 
-/* What is said about a chosen stitch can be longer than the window. */
+/* A step can be longer than the window. */
 [data-stage="crochet"] > .right {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-gutter: stable;
 }
 
-.right > :is(.crochet, .accept, .looking, .new-plan) {
+.right > :is(.crochet, .accept, .chosen-step) {
   flex: none;
   display: flex;
   flex-direction: column;
   padding: 12px 6px 16px 16px;
 }
 
-.right > .crochet {
+.right > :is(.crochet, .accept) {
   outline: none;
-}
-
-/* What is chosen is said below what is to be done, which stays where it is. */
-.right > .stitch {
-  flex: 1 0 auto;
-  /* The column scrolls it, and has the room for that. */
-  scrollbar-gutter: auto;
-  border-top: 1px solid var(--rule);
 }
 
 .progress {
@@ -87,34 +79,44 @@
   }
 }
 
-.last,
-.then,
-.round-now {
+.crochet h2 {
+  height: 28px;
   overflow: hidden;
+  line-height: 28px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.last {
-  height: 22px;
-  color: var(--ink-soft);
-}
-
-.last .tick {
-  width: 15px;
-  height: 15px;
-  margin-right: 6px;
-  vertical-align: -2px;
-}
-
-/* A run of stitches, and the increase or decrease after it */
+/* A run of stitches, and the increase or decrease after it, or a whole round */
 .step {
   --to-do: 46px;
+  --height: calc(2 * var(--to-do) * 1.12);
   display: flex;
   flex-direction: column;
   justify-content: center;
-  height: calc(2 * var(--to-do) * 1.12);
+  height: var(--height);
   margin: 4px 0;
+}
+
+h2 + .step {
+  --height: 168px;
+  justify-content: flex-start;
+}
+
+.step:has(> .long) {
+  justify-content: flex-start;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.long {
+  margin-block: auto;
+  font: 650 var(--long) / 1.2 var(--font-narrow);
+}
+
+/* It stands right below its heading. */
+h2 + .step > .long {
+  margin-block: 0;
 }
 
 .to-do {
@@ -129,22 +131,19 @@
   font: 700 var(--to-do) / 1.12 var(--font-narrow);
 }
 
+.step small {
+  display: block;
+  font: 400 15px / 1.12 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
 .to-do small {
   align-self: center;
   margin-left: 10px;
-  font-size: 15px;
-  line-height: 1.12;
   white-space: normal;
 }
 
-/* The one row of its step, which goes on in a second line. */
-.to-do.begin {
-  height: auto;
-  white-space: normal;
-}
-
-/* Which piece of a long run it is. */
-.to-do .run {
+.step .run {
   position: relative;
   display: inline-block;
   width: 44px;
@@ -152,7 +151,7 @@
   border: 1px solid var(--stitch);
 }
 
-.to-do .run i {
+.step .run i {
   position: absolute;
   inset-block: 0;
   background: var(--stitch);
@@ -175,54 +174,6 @@
 .to-do.decrease :is(strong, svg) {
   color: var(--dec);
   fill: var(--dec);
-}
-
-/* Empty once all is done, and the buttons below stay where they are. */
-.then {
-  min-height: 1lh;
-  color: var(--ink-soft);
-  font-size: 16px;
-}
-
-/* Narrow, so that one line holds all of it */
-.round-now {
-  height: 24px;
-  color: var(--ink-soft);
-  font: 600 17px / 24px var(--font-narrow);
-}
-
-.around-now {
-  margin-top: 6px;
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-
-.tools {
-  display: flex;
-  margin-top: 6px;
-}
-
-.tools button {
-  gap: 5px;
-  margin-inline: -8px;
-  padding: 0 8px;
-  white-space: nowrap;
-}
-
-.tools svg.lucide {
-  width: 17px;
-}
-
-.tools [aria-expanded="true"] svg {
-  rotate: 90deg;
-}
-
-.within .number {
-  flex: 0 1 150px;
-}
-
-.within .number input[type="text"] {
-  text-align: center;
 }
 
 /* On a desktop the pattern is always in view. */
@@ -275,78 +226,59 @@
   font-size: 14px;
 }
 
-/* The list has its place at the end, whether or not anything stands before it. */
-.tools .list-button {
-  margin-left: auto;
-}
-
-/* Another plan, in the place of the step */
-.right > .new-plan {
-  gap: 10px;
-  outline: none;
-}
-
-.new-plan > .heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.new-plan > .heading > h2 {
-  margin-right: auto;
-}
-
 /* Another place, where the way back is the one thing to press */
 
-.right > .looking {
-  display: grid;
-  grid-template-columns: 1fr 1.6fr;
-  align-content: start;
-  gap: 10px 8px;
+.chosen-step .heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
 }
 
-.looking button {
-  min-height: 52px;
-  padding-inline: 6px;
+.chosen-step .heading .icon {
+  margin: -4px -6px -4px auto;
 }
 
-.looking .return {
-  grid-column: 2;
-  font-size: 17px;
-}
-
-.new-plan .actions {
-  flex-wrap: nowrap;
-}
-
-.new-plan .actions > * {
-  flex: 1 1 0;
-  padding-inline: 6px;
-  min-height: 52px;
-}
-
-.new-plan table {
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-
-.new-plan :is(td, th) {
-  padding: 2px 0;
-  text-align: right;
-  font-weight: 400;
-}
-
-.new-plan :is(th:first-child) {
-  text-align: left;
-}
-
-.new-plan th {
-  padding-right: 10px;
-  color: var(--ink-soft);
+.chosen-step h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Before anything is accepted */
+.chosen-step .leads-on {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 8px;
+  margin: 6px 0 14px;
+}
+
+.leads-on button {
+  min-height: 52px;
+  padding-inline: 6px;
+}
+
+.leads-on .return {
+  font-size: 17px;
+}
+
+.instruction-of-step {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.chosen-step .facts {
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.facts > span {
+  display: block;
+}
+
+/* Before anything is begun */
 
 .accept {
   gap: 10px;
@@ -358,11 +290,11 @@
   font-size: 17px;
 }
 
-:is(.accept, .new-plan) .reason {
+.accept .reason {
   line-height: 1.4;
 }
 
-:is(.accept, .new-plan) .reason .title {
+.accept .reason .title {
   display: flex;
   gap: 8px;
   margin-bottom: 4px;
@@ -376,8 +308,7 @@
   text-align: left;
 }
 
-.plan-card,
-.plan-notice {
+.plan-card {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -388,15 +319,11 @@
   line-height: 1.2;
 }
 
-.over-mat > :is(.plan-card, .plan-notice) {
+.over-mat > .plan-card {
   min-height: var(--control);
   border-radius: 3px;
   background: var(--panel);
   color: var(--ink);
-}
-
-.look {
-  flex: none;
 }
 
 /* Nobody has to know that it is saved, and that it is not stands over the object. */
@@ -419,63 +346,15 @@
   clip-path: inset(50%);
 }
 
-.plan-notice .short {
-  display: none;
-}
-
-@container middle (width < 720px) {
-  /* The tools of the drawing take all of the bar. */
-  [data-mode="drawing"] .plan-notice {
-    display: none;
-  }
-}
-
-@container middle (width < 560px) {
-  .plan-notice .long {
-    display: none;
-  }
-
-  .plan-notice .short {
-    display: inline;
-  }
-
-  :is(.plan-notice, .plan-card) {
-    gap: 6px;
-    padding-left: 6px;
-    font: 600 16px / 1 var(--font-narrow);
-  }
-
-  .look {
-    padding: 0 7px;
-  }
-}
-
-.waits {
-  position: absolute;
-  top: 9px;
-  right: 3px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--marker);
-}
-
 /* The list */
 
+/* In room that every line leaves, so that no text gets another width by it. */
 .instruction .tick {
+  position: absolute;
+  top: var(--above);
+  right: var(--beside);
   width: 14px;
-  height: 14px;
-  margin-right: 6px;
-  vertical-align: -2px;
-}
-
-/* What goes on in a second row does so below the text. */
-.instruction.made .text {
-  padding-left: 20px;
-}
-
-.instruction.made .tick {
-  margin-left: -20px;
+  height: 22px;
 }
 
 .instruction.made {
@@ -485,17 +364,6 @@
 .instruction.now {
   box-shadow: inset 4px 0 var(--marker);
   font-weight: 550;
-}
-
-.instruction .mark {
-  grid-column: 1 / -1;
-  margin: 2px 0 1px;
-  padding-top: 3px;
-  border-top: 2px solid var(--marker);
-  color: var(--on-pick);
-  font-size: 13px;
-  font-weight: 550;
-  line-height: 18px;
 }
 
 /* What is crocheted, on the stage where the shape is drawn */
@@ -552,32 +420,30 @@ button.tag.locked:not(.chosen) {
 }
 
 @media (width < 760px), (height < 480px) {
+  /* What is known of a step stands over some of the lines, and a second press would meet them. */
+  .editor:not(:has(.chosen-step)) .lines {
+    animation: arrive 0.6s;
+  }
+
   .right .list-button {
     display: inline-flex;
   }
 
-  .place-card {
-    display: inline-flex;
+  /* What is said about a step grows away from the buttons. */
+  .chosen-step .leads-on {
+    order: 1;
+    margin: 8px 0 0;
   }
 
-  /* What is said about a chosen line lies below the object, so that it hides nothing of it. */
-  .editor:has(> .right > .accept) .turntable {
-    bottom: var(--bar-height);
+  .instruction-of-step {
+    font-size: 17px;
   }
 
-  .right > .stitch {
+  .right > .accept + .chosen-step {
     order: -1;
-    flex: 1 1 0;
-    scrollbar-gutter: stable;
-    border: 0;
   }
 
-  /* A second press on what closes it would meet the list. */
-  .editor:not([data-detailed]) .lines {
-    animation: arrive 0.6s;
-  }
-
-  .right > :is(.crochet, .new-plan) {
+  .right > .crochet {
     flex: 1;
     min-height: 0;
   }
@@ -588,76 +454,41 @@ button.tag.locked:not(.chosen) {
     grid-template:
       "progress" auto
       "now" minmax(0, 1fr)
-      "around" auto
-      "tools" auto
+      "list" auto
       "move" auto
       / minmax(0, 1fr);
     overflow: visible;
   }
 
-  /* The stitch has the room of the list or of the step, and the buttons below stay. */
-  .editor:not([data-detailed]) .right > .stitch,
-  [data-detailed] .right > .crochet {
-    display: none;
-  }
-
   .crochet > .now {
     grid-area: now;
-    --beside: 56px;
+    --heading: 0px;
     container-type: size;
     display: flex;
     flex-direction: column;
     justify-content: center;
   }
 
-  .crochet > .now:has(.round-now) {
-    --beside: 80px;
+  .crochet > .now:has(h2) {
+    --heading: 28px;
   }
 
-  .step {
-    --to-do: clamp(24px, (100cqh - var(--beside)) / 2.24, min(19cqw, 84px));
+  .step,
+  h2 + .step {
+    --to-do: clamp(24px, (100cqh - var(--heading)) / 2.24, min(19cqw, 84px));
+    --height: calc(100cqh - var(--heading));
     margin: 0;
   }
 
-  .around-now {
-    grid-area: around;
-    margin-top: 0;
-  }
-
-  .tools {
-    grid-area: tools;
+  .right .list-button {
+    grid-area: list;
+    justify-self: end;
+    margin-right: -8px;
+    padding: 0 8px;
   }
 
   .move {
     grid-area: move;
-  }
-
-  /* It stands below the step, which makes room for it. */
-  .within {
-    grid-area: now;
-    position: relative;
-    align-self: end;
-  }
-
-  .within .field {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .within label {
-    margin: 0;
-  }
-
-  .crochet:has(> .within) > .now {
-    padding-bottom: calc(var(--control) + 6px);
-  }
-
-  .new-plan .actions {
-    position: sticky;
-    bottom: 0;
-    margin-top: auto;
-    background: var(--panel);
   }
 
   /* The list and what to do take turns. */
@@ -667,11 +498,7 @@ button.tag.locked:not(.chosen) {
 }
 
 @media (760px <= width < 940px) and (height >= 480px) {
-  .round-now {
-    font-size: 16px;
-  }
-
-  .looking .return {
+  .leads-on .return {
     font-size: 15px;
   }
 }
@@ -696,16 +523,15 @@ button.tag.locked:not(.chosen) {
     border: 0;
   }
 
-  [data-stage="crochet"]:is([data-tab="step"], [data-detailed]) .right {
+  [data-stage="crochet"][data-tab="step"] .right {
     grid-row: 3 / -1;
   }
 
-  .right > :is(.crochet, .accept, .looking, .new-plan) {
+  .right > :is(.crochet, .accept, .chosen-step) {
     padding: 8px 16px 12px;
   }
 
-  .right > .looking,
-  .right > .accept {
+  .right > :is(.chosen-step, .accept) {
     border-top: 1px solid var(--rule);
   }
 
@@ -719,7 +545,7 @@ button.tag.locked:not(.chosen) {
     grid-template-rows: var(--header) 32dvh minmax(0, 1fr) auto;
   }
 
-  .right > :is(.crochet, .accept, .looking, .new-plan) {
+  .right > :is(.crochet, .accept, .chosen-step) {
     padding-block: 6px 8px;
   }
 
@@ -727,13 +553,9 @@ button.tag.locked:not(.chosen) {
     margin-bottom: 4px;
   }
 
-  .tools,
-  .move {
-    margin-top: 2px;
-  }
-
   .move {
     --done: 64px;
+    margin-top: 2px;
   }
 
   .move .done {
@@ -741,11 +563,12 @@ button.tag.locked:not(.chosen) {
   }
 }
 
-/* All that there is to decide on is in view, however low the window is. */
+/* Where the list would have no room, it is there that all of a long step is said. */
 @media (width < 760px) and (height < 700px), (height < 480px) {
-  .right > .new-plan {
-    gap: 4px;
-    line-height: 1.3;
+  .instruction-of-step {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
@@ -759,7 +582,7 @@ button.tag.locked:not(.chosen) {
       / minmax(0, 1fr) clamp(300px, 46vw, 420px);
   }
 
-  [data-stage="crochet"]:is([data-tab="step"], [data-detailed]) .right {
+  [data-stage="crochet"][data-tab="step"] .right {
     grid-row: 2 / -1;
   }
 
@@ -768,7 +591,11 @@ button.tag.locked:not(.chosen) {
     border-left: 1px solid var(--rule);
   }
 
-  .right > :is(.crochet, .accept, .looking, .new-plan) {
+  .right > .chosen-step {
+    border-top: 1px solid var(--rule);
+  }
+
+  .right > :is(.crochet, .accept, .chosen-step) {
     padding: 4px 12px 8px;
   }
 
@@ -780,30 +607,14 @@ button.tag.locked:not(.chosen) {
     margin-top: 2px;
   }
 
-  .crochet:has(> .within) > .now {
-    --beside: 0px;
-  }
-
-  .crochet:has(> .within) :is(.last, .then, .round-now) {
-    display: none;
-  }
-
-  .looking {
-    gap: 4px 8px;
-  }
-
-  .looking button,
+  .leads-on button,
   .accept .solid {
     min-height: var(--control);
   }
 
-  .tools,
-  .move {
-    margin-top: 2px;
-  }
-
   .move {
     --done: 60px;
+    margin-top: 2px;
   }
 
   .move .done {
@@ -811,19 +622,18 @@ button.tag.locked:not(.chosen) {
   }
 }
 
-/* Where even that does not fit, a shadow says that there is more. */
 @media (height < 340px) {
-  .new-plan {
-    background:
-      linear-gradient(var(--panel), var(--panel)) bottom / 100% 14px local no-repeat,
-      linear-gradient(transparent, var(--rule-strong)) bottom / 100% 10px scroll no-repeat;
-  }
-
   .move {
     --done: 46px;
   }
 
-  .new-plan .actions > * {
-    min-height: 40px;
+  .accept {
+    gap: 6px;
+  }
+
+  /* Without them there is room for a line of the pattern. */
+  .accept .worked-by,
+  .facts > span + span {
+    display: none;
   }
 }

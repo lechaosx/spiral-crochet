@@ -1,17 +1,16 @@
 import { expect, type Page } from '@playwright/test';
 import {
   choosePart,
-  chooseStitch,
   details,
   draw,
   goTo,
   openRest,
-  openSetting,
   openSettings,
   openShare,
   openStart,
+  openYarn,
+  setStep,
   settled,
-  splitByRound,
   startCrocheting,
   startWith,
   test,
@@ -66,10 +65,8 @@ test('nothing scrolls sideways, whatever is opened', async ({ page }) => {
     await openShare(page);
     await check('what can be shared');
     await page.keyboard.press('Escape');
-    for (const setting of ['Yarn and stitch', 'Increases'] as const) {
-      await openSetting(page, setting);
-      await check(setting);
-    }
+    await openYarn(page);
+    await check('the yarn');
     await choosePart(page, 'Neck');
     for (const isDrawing of [false, true]) {
       if (isDrawing) await draw(page);
@@ -85,26 +82,21 @@ test('nothing scrolls sideways, whatever is opened', async ({ page }) => {
 
     await goTo(page, 'Crochet');
     await settled(page);
-    await chooseStitch(page, 700);
-    await check('the pattern');
-    const place = page.locator('.place-card');
-    if (await place.isVisible()) await place.click();
+    await page.locator('.lines').getByRole('option').nth(12).click();
     await expect(details(page)).toBeVisible();
-    await check('a stitch');
+    await check('the pattern');
     await page.keyboard.press('Escape');
-    await splitByRound(page);
+    await setStep(page, 'One round');
     await check('the pattern split by round');
-    await splitByRound(page, false);
     await startCrocheting(page);
+    await check('a round');
+    await setStep(page, '50 st');
     await check('a step');
     await goTo(page, 'Design');
     await choosePart(page, 'Neck');
     await type(page, 'Around', '20');
     await settled(page);
     await check('a change ahead');
-    await goTo(page, 'Crochet');
-    await expect(page.getByRole('button', { name: 'Use the new plan' })).toBeEnabled();
-    await check('a new plan');
   }
 });
 

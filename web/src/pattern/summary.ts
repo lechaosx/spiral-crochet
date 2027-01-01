@@ -16,8 +16,9 @@ import {
 } from '@spiral-crochet/core';
 import { asWorked, describeObject, type ObjectModel } from '../object/model.ts';
 import { stitchesOfParts } from '../object/parts.ts';
+import { followed, type Plan } from '../projects/work.ts';
 import type { StartsAt } from '../shape/view.ts';
-import { type Asked, type Offer, patternOf } from './rest.ts';
+import { type Asked, type Held, patternOf, restored } from './rest.ts';
 import { type Spot, spotAt } from './spot.ts';
 
 export interface Finding {
@@ -30,11 +31,9 @@ export interface Finding {
 
 export interface Line {
   readonly instruction: Instruction;
-  /** Rounds that begin with it, where the pattern is split by them. */
+  /** The rounds that are worked so, where the pattern is split by them. */
   readonly rounds: { readonly from: number; readonly to: number } | null;
-  /** Stitches around once it is worked. Split by round it stands where a round ends. */
-  readonly around: number | null;
-  /** The round that ends with it does not go all the way around. */
+  /** It is the last round, and does not go all the way around. */
   readonly isCutShort: boolean;
   /** The stitches that it makes. */
   readonly stitches: Stretch;
@@ -56,6 +55,10 @@ export interface Section {
 
 export interface PatternSummary {
   readonly method: Method;
+  /** Operations that the parts of the object begin with, apart from the first one. */
+  readonly starts: readonly number[];
+  /** The stitches of each part of the object. */
+  readonly parts: readonly Stretch[];
   readonly sections: readonly Section[];
   /** The same split by round. */
   readonly byRound: readonly Section[];
@@ -64,8 +67,6 @@ export interface PatternSummary {
   /** What the instructions call the stitch. */
   readonly stitch: StitchLabel;
   readonly stitches: number;
-  /** Stitches on the edge once all is worked. */
-  readonly stitchesLeft: number;
   /** Stitches in the row at each point of the design; null where no row is worked. */
   readonly around: readonly (number | null)[];
   readonly object: ObjectModel;
@@ -74,26 +75,36 @@ export interface PatternSummary {
 export type PatternState = 'current' | 'updating' | 'old';
 
 export interface Result {
-  /** Null if the design cannot be crocheted. */
+  /** Of an object that is begun and cannot be crocheted as it is drawn, the one that is followed. */
   readonly pattern: PatternSummary | null;
-  /** The pattern as it can be taken. */
-  readonly offer: Offer | null;
+  /** What to follow from now on. Null if the object cannot be crocheted as it is drawn. */
+  readonly plan: Omit<Plan, 'content'> | null;
   readonly findings: readonly Finding[];
 }
 
 export function workOut(asked: Asked): Result {
-  const { design: drawn, startsAt } = asked;
-  const design = asWorked(drawn, startsAt);
-  const { generation, offer } = patternOf(asked);
+  const { design, startsAt, work } = asked;
+  const { generation, plan, held } = patternOf(asked);
   const locate = generation.ok ? locateOn(generation.surface) : locateRefused;
-  return {
-    pattern: generation.ok ? summarise(design, generation, startsAt) : null,
-    offer,
-    findings: generation.diagnostics.map((diagnostic) => ({
-      diagnostic,
-      ...locate(diagnostic),
-    })),
-  };
+  const findings = generation.diagnostics.map((diagnostic) => ({
+    diagnostic,
+    ...locate(diagnostic),
+  }));
+  if (generation.ok && plan !== null) {
+    const pattern = summarise(design, generation, startsAt, held);
+    return { pattern, plan: { ...plan, starts: pattern.starts }, findings };
+  }
+  if (!work) return { pattern: null, plan: null, findings };
+  const current = followed(work);
+  const before = restored(current);
+  const { content } = current;
+  const pattern = before.ok
+    ? summarise(content.design, before, content.startsAt, {
+        plan: current,
+        operations: Number.POSITIVE_INFINITY,
+      })
+    : null;
+  return { pattern, plan: null, findings };
 }
 
 type Location = Omit<Finding, 'diagnostic'>;
@@ -129,21 +140,31 @@ const locateOn =
   };
 
 function summarise(
-  design: Design,
+  drawn: Design,
   generation: Extract<Generation, { ok: true }>,
   startsAt: StartsAt,
+  held: Held | null,
 ): PatternSummary {
+  const design = asWorked(drawn, startsAt);
   const { pattern } = generation;
   const last = design.shape.segments.length;
   const object = describeObject(generation, startsAt);
   const names = partNames(design.shape);
   const rounds = roundsOf(pattern);
-  const parts = stitchesOfParts(object, names.length);
-  const starts = parts
+  const { operations, stitches } = pattern;
+  const drawnStarts = stitchesOfParts(object, names.length)
     .slice(1)
-    .map(({ first }) => pattern.stitches[first]?.operation ?? pattern.operations.length);
+    .map(({ first }) => stitches[first]?.operation ?? operations.length);
+  const starts = held === null ? drawnStarts : keepStarts(drawnStarts, held);
+  const firsts = [0, ...starts.map((start) => operations[start]?.firstChild ?? stitches.length)];
+  const parts = firsts.map((first, i) => ({
+    first,
+    count: (firsts[i + 1] ?? stitches.length) - first,
+  }));
   return {
     method: design.generation.method,
+    starts,
+    parts,
     sections: withNames(names, parts, inSections(pattern, starts), (instruction) =>
       toLine(pattern, instruction),
     ),
@@ -151,7 +172,6 @@ function summarise(
     takesOwnFirst: rounds.some((round) => round.takesOwnFirst),
     stitch: design.generation.stitch,
     stitches: pattern.stitches.length,
-    stitchesLeft: pattern.stitchesLeft,
     around: Array.from({ length: last + 1 }, (_, node) => {
       if (node === 0) return pattern.ringStitches;
       const around = liveStitchesAt(design, generation, node);
@@ -161,28 +181,29 @@ function summarise(
   };
 }
 
+/**
+ * What is made belongs to the parts that it was made for. Its last round can lie beyond their end, and
+ * so in a part that was added since.
+ */
+const keepStarts = (starts: readonly number[], { plan, operations }: Held): readonly number[] =>
+  starts.map((start, i) =>
+    plan.starts[i] < operations ? plan.starts[i] : Math.max(start, operations),
+  );
+
 function withNames<T>(
   names: readonly string[],
   parts: readonly Stretch[],
   contents: readonly (readonly T[])[],
-  toLines: (one: T) => Line | Line[],
+  toLine: (one: T) => Line,
 ): Section[] {
   return contents.flatMap((own, i) =>
-    own.length === 0
-      ? []
-      : [{ name: names[i], count: parts[i].count, lines: own.flatMap(toLines) }],
+    own.length === 0 ? [] : [{ name: names[i], count: parts[i].count, lines: own.map(toLine) }],
   );
 }
-
-const aroundAfter = (instruction: Instruction, { operations }: Pattern): number =>
-  instruction.kind === 'begin'
-    ? instruction.count
-    : operations[instruction.firstOperation + instruction.operations - 1].live;
 
 const toLine = (pattern: Pattern, instruction: Instruction): Line => ({
   instruction,
   rounds: null,
-  around: aroundAfter(instruction, pattern),
   isCutShort: false,
   stitches: stitchesOf(instruction, pattern),
 });
@@ -196,17 +217,12 @@ function toRounds(
 ): Section[] {
   const groups = inRounds(pattern, starts);
   const contents = names.map((_, i) => groups.filter(({ section }) => section === i));
-  return withNames(names, parts, contents, ({ from, to, stitches, instructions }) =>
-    instructions.map((instruction, i) => {
-      const isLast = i === instructions.length - 1;
-      return {
-        ...toLine(pattern, instruction),
-        rounds: i === 0 ? { from, to } : null,
-        around: isLast ? stitches : null,
-        isCutShort: isLast && !rounds[to - 1].isWhole,
-      };
-    }),
-  );
+  return withNames(names, parts, contents, ({ from, to, stitches, instruction }) => ({
+    ...toLine(pattern, instruction),
+    rounds: { from, to },
+    isCutShort: !rounds[to - 1].isWhole,
+    stitches: { first: rounds[from - 1].stitch, count: (to - from + 1) * stitches },
+  }));
 }
 
 function stitchesOf(instruction: Instruction, { operations, stitches }: Pattern): Stretch {

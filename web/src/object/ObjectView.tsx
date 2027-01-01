@@ -1,4 +1,13 @@
-import { type KeyboardEvent, memo, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  memo,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { Step } from '../crochet/steps.ts';
 import type { Selection } from '../editor/selection.ts';
 import type { PatternState, PatternSummary } from '../pattern/summary.ts';
 import type { ProjectContent } from '../projects/project.ts';
@@ -11,8 +20,10 @@ interface ObjectViewProps {
   readonly pattern: PatternSummary | null;
   readonly state: PatternState;
   readonly startsAt: ProjectContent['startsAt'];
-  readonly chosen: Sight['chosen'];
-  readonly upTo: Sight['upTo'];
+  /** The step that is to do, or looked at. */
+  readonly step: Step | null;
+  readonly made: Sight['made'];
+  readonly kept: Sight['kept'];
   /** The stitch at the hook, which is kept in view from close by. */
   readonly hook: number | null;
   readonly selection: Selection | null;
@@ -21,7 +32,7 @@ interface ObjectViewProps {
   /** It keeps the way it is turned while something else is in its place. */
   readonly isHidden: boolean;
   readonly onChoose: (stitch: number | null) => void;
-  /** Goes on from the chosen stitch in the direction of an arrow key. Null where it stays. */
+  /** Goes on from the chosen step in the direction of an arrow key. Null where it stays. */
   readonly onWalk: ((key: string) => void) | null;
   /** For a double click. */
   readonly onOpen: (stitch: number) => void;
@@ -35,20 +46,19 @@ interface ObjectViewProps {
 
 /** The object in 3D. Dragging turns it, and a click chooses. */
 export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
-  const { pattern, state, startsAt, chosen, selection, parts, wanted } = props;
-  const { upTo, hook, isHidden, onChoose, onWalk, onOpen, onSeen, sizes, view } = props;
+  const { pattern, state, startsAt, step, selection, parts, wanted } = props;
+  const { made, kept, hook, isHidden, onChoose, onWalk, onOpen, onSeen, sizes, view } = props;
   const [{ theme }] = usePreferences();
   const model = pattern?.object ?? null;
   const isOld = state === 'old';
 
   const host = useRef<HTMLDivElement>(null);
-  const marker = useRef<HTMLSpanElement>(null);
   const wantedLine = useRef<SVGPathElement>(null);
   /** The stitch that was pointed at on the object, which is in view already. */
   const pointedAt = useRef<number | null>(null);
   const { scene, status } = useScene(
     host,
-    { chosen: marker, wanted: wantedLine },
+    wantedLine,
     {
       onChoose: (stitch) => {
         pointedAt.current = stitch;
@@ -61,17 +71,18 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
   );
   view.current = scene;
 
+  const stretch = useMemo(() => step && { first: step.stitch, count: step.stitches }, [step]);
   useEffect(() => {
     if (scene === null || model === null || isHidden) return;
     scene.show({
-      ...{ model, isOld },
-      ...{ chosen, upTo, selection, parts },
+      ...{ model, isOld, made, kept },
+      ...{ step: stretch, selection, parts },
       ...{ wanted, startsAt },
     });
-  }, [scene, model, isOld, isHidden, chosen, upTo, selection, parts, wanted, startsAt]);
+  }, [scene, model, isOld, isHidden, made, kept, stretch, selection, parts, wanted, startsAt]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the theme decides the colours
   useEffect(() => scene?.repaint(), [scene, theme]);
-  const stitch = chosen?.stitch ?? null;
+  const stitch = step?.stitch ?? null;
   /** Another shape can move the choice, and that is no reason to turn the object under an edit. */
   const stitchOf = useRef(model);
   useEffect(() => {
@@ -85,7 +96,7 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
     pointedAt.current = null;
   }, [scene, stitch, hook, model]);
   const isAtHook = useRef(false);
-  const isLookingAway = stitch !== hook;
+  const isLookingAway = stitch !== null && stitch !== hook;
   useEffect(() => {
     if (scene === null || model === null || isHidden) return;
     if (hook === null) {
@@ -96,17 +107,17 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
 
   const press = (event: KeyboardEvent) => {
     if (scene === null || event.ctrlKey || event.metaKey || event.altKey) return;
-    const steps: Record<string, readonly [number, number]> = {
+    const ways: Record<string, readonly [number, number]> = {
       ArrowLeft: [-1, 0],
       ArrowRight: [1, 0],
       ArrowUp: [0, 1],
       ArrowDown: [0, -1],
     };
-    const step = steps[event.key];
-    if (step !== undefined) {
-      if (event.shiftKey) scene.move(step[0] * 0.08, step[1] * 0.08);
-      else if (stitch !== null && onWalk) onWalk(event.key);
-      else scene.turn(step[0] * 0.2, step[1] * 0.15);
+    const way = ways[event.key];
+    if (way !== undefined) {
+      if (event.shiftKey) scene.move(way[0] * 0.08, way[1] * 0.08);
+      else if (onWalk) onWalk(event.key);
+      else scene.turn(way[0] * 0.2, way[1] * 0.15);
     } else if (event.key === '+' || event.key === '=') scene.zoom(1.25);
     else if (event.key === '-') scene.zoom(0.8);
     else if (event.key === '0') scene.showAll();
@@ -128,10 +139,9 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
         role="application"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: keys turn the object
         tabIndex={0}
-        aria-label="The object in 3D. Arrow keys turn it, or go from the chosen stitch to the next. Together with Shift they move it. Plus and minus zoom, 0 goes back to the front."
+        aria-label="The object in 3D. Arrow keys turn it, or go from the chosen step to the next. Together with Shift they move it. Plus and minus zoom, 0 goes back to the front."
         onKeyDown={press}
       >
-        <span ref={marker} className="stitch-flag" hidden />
         <svg className="outlines" aria-hidden="true">
           <path ref={wantedLine} className="wanted" />
         </svg>
@@ -165,7 +175,7 @@ interface Answers {
  */
 function useScene(
   host: RefObject<HTMLDivElement | null>,
-  over: { readonly [Name in keyof Omit<Tags, 'sizes'>]: RefObject<Tags[Name] | null> },
+  wantedLine: RefObject<SVGPathElement | null>,
   answers: Answers,
   sizes: Tags['sizes'],
 ) {
@@ -173,12 +183,10 @@ function useScene(
   const [status, setStatus] = useState<'fine' | 'missing' | 'impossible'>('fine');
   const latest = useRef(answers);
   latest.current = answers;
-  const places = useRef(over);
   useEffect(() => {
     const element = host.current;
-    const { chosen, wanted } = places.current;
-    if (!element || !chosen.current || !wanted.current) return;
-    const tags: Tags = { chosen: chosen.current, wanted: wanted.current, sizes };
+    const wanted = wantedLine.current;
+    if (!element || !wanted) return;
     let made: ObjectScene | null = null;
     let isGone = false;
     const make = async () => {
@@ -188,7 +196,7 @@ function useScene(
       try {
         made = loaded.createScene(
           element,
-          tags,
+          { wanted, sizes },
           (stitch) => latest.current.onChoose(stitch),
           (stitch) => latest.current.onOpen(stitch),
           (seen) => latest.current.onSeen(seen),
@@ -210,6 +218,6 @@ function useScene(
       made?.dispose();
       setScene(null);
     };
-  }, [host, sizes]);
+  }, [host, wantedLine, sizes]);
   return { scene, status };
 }

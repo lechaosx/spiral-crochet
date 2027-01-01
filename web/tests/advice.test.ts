@@ -207,7 +207,7 @@ describe('even rounds', () => {
     ['ovals', 'basket', (shape: Shape) => setSection(shape, 1, { aspect: 2.5 })],
   ])('are told of %s that they cannot follow, and of what can', (_, id, edit) => {
     const { help } = find(inRounds(edited(designOf(id), edit)), 'misplaced-shaping');
-    expect(help).toContain('Even rounds cannot follow it: choose “Stitch by stitch”');
+    expect(help).toContain('Even rounds cannot follow it: set “Increases” to “Where needed”');
   });
 
   it('do not trouble a starting shape', () => {

@@ -7,88 +7,64 @@ import {
   type Worked,
   workedSoFar,
 } from '@spiral-crochet/core';
-import { asWorked, placesOf } from '../object/model.ts';
-import { stitchesOfParts } from '../object/parts.ts';
+import { asWorked } from '../object/model.ts';
 import type { ProjectContent } from '../projects/project.ts';
-import { isSameObject, operationsIn, type Plan, type Work } from '../projects/work.ts';
+import { followed, isSameObject, type Plan, type Work } from '../projects/work.ts';
 
-/** An object to find the pattern of, and what is crocheted of it. */
+/** An object to find the pattern of, and what stays as it is crocheted. */
 export interface Asked extends Pick<ProjectContent, 'design' | 'startsAt'> {
-  readonly work?: Pick<Work, 'plans' | 'made'> | null;
+  readonly work?: (Pick<Work, 'plans'> & { readonly locked: number }) | null;
 }
 
-/** A pattern that can be taken. */
-export interface Offer extends Pick<Plan, 'record' | 'kept'> {
-  /** Moves that are made once it is taken. */
-  readonly made: number;
-  /** Whether it is worked in another way than the plan that is followed. */
-  readonly isOther: boolean;
+export interface Held {
+  readonly plan: Plan;
+  readonly operations: number;
 }
 
 /** What was worked first, one by one. */
 const firstOf = ({ steps }: Worked, count: number): string[] =>
   steps.flatMap(({ code, times }) => Array<string>(times).fill(code)).slice(0, count);
 
-const isSameWork = (a: Worked, b: Worked, count = Number.POSITIVE_INFINITY): boolean =>
+const isSameWork = (a: Worked, b: Worked, count: number): boolean =>
   a.start === b.start &&
   a.ringStitches === b.ringStitches &&
   firstOf(a, count).join() === firstOf(b, count).join();
 
-const restored = ({ content, record, kept }: Plan): Generation =>
+export const restored = ({ content, record, kept }: Omit<Plan, 'starts'>): Generation =>
   restore(asWorked(content.design, content.startsAt), record, kept);
 
-/** Operations of a plan that the parts of its object begin with, apart from the first one. */
-export function partStartsOf(plan: Plan): readonly number[] {
-  const generation = restored(plan);
-  if (!generation.ok) return [];
-  const { pattern, surface } = generation;
-  const { stitches, operations } = pattern;
-  const table = {
-    count: stitches.length,
-    operation: Int32Array.from(stitches, ({ operation }) => operation ?? -1),
-    place: placesOf(pattern, surface),
-  };
-  return stitchesOfParts({ stitches: table }, plan.content.design.shape.segments.length)
-    .slice(1)
-    .map(({ first }) => stitches[first]?.operation ?? operations.length);
-}
-
 /**
- * The pattern of an object. Of one that is crocheted already, what is worked stays, and a plan that
- * was made for the object as it is now holds. Otherwise the rest is planned again.
+ * The pattern of an object. Of one that is begun, the first moves stay. If a plan was made for the
+ * object as it is now and has them, that holds, and otherwise the rest is planned again.
  */
 export function patternOf({ design: drawn, startsAt, work }: Asked): {
   readonly generation: Generation;
-  readonly offer: Offer | null;
+  /** Null if there is none. */
+  readonly plan: Pick<Plan, 'record' | 'kept'> | null;
+  /** The plan that it holds on to, and how many of the operations. */
+  readonly held: Held | null;
 } {
   const design = asWorked(drawn, startsAt);
-  const offered = (generation: Generation, kept: number | null, made: number) => {
-    const record = generation.ok ? recorded(generation) : null;
-    const before = work?.plans.at(-1)?.record;
-    const isOther = record !== null && (!before || !isSameWork(record, before));
-    return { generation, offer: record && { record, kept, made, isOther } };
-  };
-  const current = work?.plans.at(-1);
-  if (!work || current === undefined) return offered(generate(design), null, 0);
+  const planned = (generation: Generation, held: Held | null) => ({
+    generation,
+    plan: generation.ok ? { record: recorded(generation), kept: held?.operations ?? null } : null,
+    held,
+  });
+  if (!work) return planned(generate(design), null);
 
-  const { made } = work;
-  const { record } = current;
-  const done = Math.max(0, made - 1);
-  const before = restored(current);
-  if (!before.ok) return { generation: before, offer: null };
-
+  const current = followed(work);
+  const done = Math.max(0, work.locked - 1);
   const fitting = work.plans.findLast(
     (plan) =>
       isSameObject(plan.content, { design: drawn, startsAt }) &&
-      isSameWork(plan.record, record, done),
+      isSameWork(plan.record, current.record, done),
   );
-  const kept = fitting ?? (done === operationsIn(record) ? current : undefined);
-  if (kept !== undefined) {
-    const generation = kept === current ? before : restored(kept);
-    const isOther = !isSameWork(kept.record, record);
-    const offer = { record: kept.record, kept: kept.kept, made, isOther };
-    return { generation, offer: generation.ok ? offer : null };
+  const before = restored(fitting ?? current);
+  if (!before.ok) return { generation: before, plan: null, held: null };
+  if (fitting) {
+    const { record, kept } = fitting;
+    const held = { plan: fitting, operations: Number.POSITIVE_INFINITY };
+    return { generation: before, plan: { record, kept }, held };
   }
-  if (made === 0) return offered(generate(design), null, 0);
-  return offered(replan(design, workedSoFar(before, done)), done, 1 + done);
+  return planned(replan(design, workedSoFar(before, done)), { plan: current, operations: done });
 }

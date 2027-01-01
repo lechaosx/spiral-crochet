@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { type Creation, contentOf, type Project } from '../projects/project.ts';
+import { contentOf, type Edited, type Project } from '../projects/project.ts';
 import type { ProjectStorage } from '../projects/storage.ts';
 
 export type Saving = 'saved' | 'saving' | 'failed' | 'deleted';
 
-const isSame = (a: Creation, b: Creation) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const isSame = (a: Edited, b: Edited) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * Saves every finished edit and every step at once, and takes over what another window saves of the
@@ -13,32 +13,32 @@ const isSame = (a: Creation, b: Creation) => a === b || JSON.stringify(a) === JS
  */
 export function useSaving(
   project: Project,
-  creation: Creation,
+  edited: Edited,
   storage: ProjectStorage,
-  onTakeOver: (creation: Creation) => void,
+  onTakeOver: (edited: Edited) => void,
 ) {
   const [saving, setSaving] = useState<Saving>(() =>
     storage.isUnsaved(project.id) ? 'failed' : 'saved',
   );
   /** What the browser holds, or will once the saving under way is done. */
-  const stored = useRef(creation);
+  const stored = useRef(edited);
   const saves = useRef(0);
 
   const save = useCallback(() => {
-    stored.current = creation;
+    stored.current = edited;
     saves.current++;
     setSaving('saving');
     const settle = (outcome: 'saved' | 'failed') => () => {
-      if (stored.current === creation) setSaving(outcome);
+      if (stored.current === edited) setSaving(outcome);
     };
     storage
-      .save({ ...project, ...creation, editedAt: Date.now(), deletedAt: null })
+      .save({ ...project, ...edited, editedAt: Date.now(), deletedAt: null })
       .then(settle('saved'), settle('failed'));
-  }, [creation, project, storage]);
+  }, [edited, project, storage]);
   useEffect(() => {
     // Saving again what another window has just saved would undo what it does in the meantime.
-    if (!isSame(creation, stored.current)) save();
-  }, [creation, save]);
+    if (!isSame(edited, stored.current)) save();
+  }, [edited, save]);
 
   useEffect(
     () =>
@@ -50,7 +50,8 @@ export function useSaving(
         if (saves.current !== savesBefore) return;
         if (found === undefined || found.deletedAt !== null) return setSaving('deleted');
         setSaving(storage.isUnsaved(id) ? 'failed' : 'saved');
-        const saved = { ...contentOf(found), work: found.work };
+        const { work, past, future } = found;
+        const saved = { ...contentOf(found), work, past, future };
         if (isSame(saved, stored.current)) return;
         stored.current = saved;
         // At once, because what comes next would make this look like an edit of this window.

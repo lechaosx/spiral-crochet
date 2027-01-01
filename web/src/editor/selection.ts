@@ -7,7 +7,7 @@ export type Selection =
   | { readonly kind: 'section'; readonly index: number };
 
 /** What is opened about the whole object. `parts` is the list of them, where that is not in view anyway. */
-export type Opened = 'parts' | 'yarn' | 'increases';
+export type Opened = 'parts' | 'yarn';
 
 /** What the panel beside the object is about. Null is the whole object. */
 export type Topic = Selection | { readonly kind: Opened } | null;

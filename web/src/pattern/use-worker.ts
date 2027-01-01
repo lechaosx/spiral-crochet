@@ -13,12 +13,9 @@ const PATIENCE = 1000;
 
 /**
  * Asks a worker that answers one message with one other. While an answer is being worked out only
- * the newest of the questions that come in is kept for afterwards. Null asks nothing.
+ * the newest of the questions that come in is kept for afterwards.
  */
-export function useWorker<Asked, Answer>(
-  asked: Asked | null,
-  open: () => Worker,
-): Latest<Asked, Answer> {
+export function useWorker<Asked, Answer>(asked: Asked, open: () => Worker): Latest<Asked, Answer> {
   const [latest, setLatest] = useState<Latest<Asked, Answer>>({
     of: null,
     answer: null,
@@ -81,7 +78,7 @@ export function useWorker<Asked, Answer>(
   }, [open]);
 
   useEffect(() => {
-    if (asked !== null) request.current?.(asked);
+    request.current?.(asked);
   }, [asked]);
 
   return latest;

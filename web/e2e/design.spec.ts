@@ -1,19 +1,18 @@
 import { expect, type Page } from '@playwright/test';
 import {
   choosePoint,
-  chooseStitch,
   controls,
-  details,
+  done,
   dragPoint,
   draw,
   field,
   goOnAt,
   goTo,
   openRest,
-  openSetting,
   openSettings,
   openShare,
   openStart,
+  openYarn,
   patternLines,
   pointAt,
   settled,
@@ -21,6 +20,7 @@ import {
   startWith,
   startWithWalledHat,
   test,
+  toDo,
   toWhole,
   type,
   zoomIn,
@@ -33,7 +33,7 @@ const partRow = (page: Page, name: string) =>
   });
 /** The stitches around at the end of the only part. */
 const stitchesAround = (page: Page, count: number) =>
-  partRow(page, 'Side').filter({ hasText: `${count} stitches around` });
+  partRow(page, 'Side').filter({ hasText: `${count} st around` });
 
 test('dragging a point changes its size, the stitches and the pattern', async ({ page }) => {
   await startWith(page, 'Cone');
@@ -54,7 +54,7 @@ test('the width of an object takes a part along that is as wide, and its end goe
   await page.keyboard.type('18');
   await page.keyboard.press('Enter');
   const around = (name: string, count: number) =>
-    expect(partRow(page, name)).toContainText(`${count} stitches around`);
+    expect(partRow(page, name)).toContainText(`${count} st around`);
   await around('Crown', 109);
   await around('Wall', 109);
   await partRow(page, 'Wall').click();
@@ -378,7 +378,7 @@ test('sizes are typed in the drawing, one after the other', async ({ page }) => 
 test('an object goes on after its last part, unless its end is closed', async ({ page }) => {
   await startWith(page, 'Round hat');
   await draw(page);
-  const add = page.getByRole('button', { name: 'Add a part at the end' });
+  const add = page.getByRole('button', { name: 'Add a part' });
   await add.click();
   await expect(field(page, 'Name of the part')).toHaveValue('Part 3');
   await expect(page.getByTestId('point-4')).toBeInViewport();
@@ -386,8 +386,8 @@ test('an object goes on after its last part, unless its end is closed', async ({
   await settled(page);
   await choosePoint(page, 4);
   await type(page, 'Across', '0');
-  await expect(add).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /closed end/ })).toBeDisabled();
+  await expect(add).toBeDisabled();
+  await expect(add).toHaveAccessibleDescription('Nothing can follow a closed end');
 });
 
 test('a part is renamed, split and removed', async ({ page }) => {
@@ -410,7 +410,7 @@ test('a new gauge changes the stitches and keeps the sizes', async ({ page }) =>
   await startWith(page, 'Cone');
   await partRow(page, 'Side').click();
   await expect(stitchesAround(page, 60)).toBeVisible();
-  await openSetting(page, 'Yarn and stitch');
+  await openYarn(page);
   await type(page, 'Width of 10 stitches', '26 mm');
   await partRow(page, 'Side').click();
   await expect(stitchesAround(page, 121)).toBeVisible();
@@ -420,7 +420,7 @@ test('a new gauge changes the stitches and keeps the sizes', async ({ page }) =>
 test('the pattern calls the stitch what the user calls it', async ({ page }) => {
   await startWith(page, 'Cone');
   const before = await patternLines(page);
-  await openSetting(page, 'Yarn and stitch');
+  await openYarn(page);
   const stitch = page.getByLabel('Stitch', { exact: true });
   await stitch.fill('inc, half double crochet (US)');
   await stitch.press('Enter');
@@ -434,7 +434,7 @@ test('the pattern calls the stitch what the user calls it', async ({ page }) => 
 test('another stitch starts over from an estimated gauge, and says so', async ({ page }) => {
   await startWith(page, 'Cone');
   const before = await patternLines(page);
-  await openSetting(page, 'Yarn and stitch');
+  await openYarn(page);
   const doubt = page.getByText('with your yarn. Measure a small piece.');
   await expect(doubt).toHaveText(/^Sizes can be off by 7\s%/);
   const kind = page.getByLabel('Stitch', { exact: true });
@@ -448,30 +448,32 @@ test('another stitch starts over from an estimated gauge, and says so', async ({
   await expect(page.locator('.whole-panel')).toContainText('TR, 19.2 stitches in 10 cm');
   await settled(page);
   expect(await patternLines(page)).toMatch(/\d TR/);
-  await openSetting(page, 'Yarn and stitch');
+  await openYarn(page);
   await kind.fill('half double crochet (US)');
   await kind.press('Enter');
   await settled(page);
   expect(await patternLines(page)).toBe(before);
 });
 
-test('a short name of its own keeps the sizes that are set, and the plan', async ({ page }) => {
+test('a short name of its own keeps the sizes that are set, and what to do', async ({ page }) => {
   await startWith(page, 'Cone');
-  await openSetting(page, 'Yarn and stitch');
+  await openYarn(page);
   await type(page, 'Width of 10 stitches', '5');
   await type(page, 'Height of 10 rows', '5.5');
   await startCrocheting(page);
+  await done(page).click();
+  const before = await toDo(page);
+  expect(before).toContain('HDC');
   await goTo(page, 'Design');
-  await openSetting(page, 'Yarn and stitch');
+  await openYarn(page);
   const stitch = page.getByLabel('Stitch', { exact: true });
   await stitch.fill('PS');
   await stitch.press('Enter');
   await settled(page);
   await expect(field(page, 'Width of 10 stitches')).toHaveValue('5');
   await expect(field(page, 'Height of 10 rows')).toHaveValue('5.5');
-  await expect(page.locator('.plan-notice')).toHaveCount(0);
   await goTo(page, 'Crochet');
-  await expect(page.locator('.then')).toContainText('PS');
+  expect(await toDo(page)).toBe(before.replaceAll('HDC', 'PS'));
 });
 
 test('a side keeps its line, and only joins that it can make are offered', async ({ page }) => {
@@ -504,11 +506,7 @@ test('the first part leads to the size that it begins with, and back', async ({ 
   const start = page.locator('.part-panel').getByRole('button', { name: /^Start/ });
   await expect(start).toHaveText('Start31.4 cm around');
   await expect(partRow(page, 'Side')).toHaveAttribute('aria-pressed', 'true');
-  expect(await patternLines(page)).toContain('Begin with 60 stitches');
-  await goTo(page, 'Crochet');
-  await chooseStitch(page, 1);
-  // They are worked into nothing that the pattern knows of.
-  await expect(details(page).locator('.facts')).not.toContainText('Worked into');
+  expect(await patternLines(page)).toMatch(/stitches60\sHDC/);
 });
 
 test('the keys go along to the start of the first part, and back', async ({ page }) => {
@@ -744,7 +742,7 @@ test('a shape that cannot be made is drawn, explained and can be put right', asy
   await expect(page.getByText('from before the change')).toBeVisible();
   const ways = async () => {
     const share = await openShare(page);
-    const names = ['Print or save as PDF', 'Copy as text', 'Save a copy'];
+    const names = ['Print or PDF', 'Copy as text', 'Save as file'];
     const open = names.map((name) => share.getByRole('button', { name }).isEnabled());
     const all = await Promise.all(open);
     await page.keyboard.press('Escape');

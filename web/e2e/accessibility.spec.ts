@@ -2,23 +2,20 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import {
   choosePoint,
-  chooseStitch,
   done,
   draw,
   goOnAt,
   goTo,
   openMenu,
   openRest,
-  openSetting,
   openSettings,
   openShare,
+  openYarn,
   placeBy,
+  setStep,
   settled,
-  splitByRound,
   startCrocheting,
-  startWith,
   startWithWalledHat,
-  stopped,
   test,
   toWhole,
   type,
@@ -49,7 +46,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await check('a new object');
     await startWithWalledHat(page);
     await check('the whole object');
-    await openSetting(page, 'Yarn and stitch');
+    await openYarn(page);
     await check('the yarn');
     await draw(page);
     await page.getByRole('radio', { name: 'Above' }).check();
@@ -73,12 +70,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape');
     await placeBy(page, 'Even rounds');
     await check('increases in even rounds');
-    await placeBy(page, 'Stitch by stitch');
+    await placeBy(page, 'Where needed');
     await goTo(page, 'Crochet');
     await settled(page);
-    await chooseStitch(page, 500);
+    await page.locator('.lines').getByRole('option').nth(12).click();
     await check('a place in the pattern');
-    await splitByRound(page);
+    await setStep(page, 'One round');
     await check('the pattern split by round');
     await openShare(page);
     await check('what can be shared');
@@ -93,33 +90,33 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test.slow();
     await page.emulateMedia({ colorScheme });
     const check = checking(page);
-    await startWith(page, 'Vase');
+    await startWithWalledHat(page);
     await goTo(page, 'Crochet');
     await check('before the start');
     await startCrocheting(page);
     await goOnAt(page, 'INC');
     await check('a step');
     await page.locator('.lines').getByRole('option').nth(9).click();
-    await check('another stitch');
-    await page.getByRole('button', { name: 'Back to my stitch' }).click();
-    while (!(await stopped(page).isVisible())) await done(page).click();
-    await stopped(page).click();
-    await check('a place within a step');
+    await check('another step');
+    await page.getByRole('button', { name: 'Back to my step' }).click();
+    await setStep(page, 'One round');
+    await check('a round');
     await goTo(page, 'Design');
     await page
       .locator('.parts')
-      .getByRole('button', { name: /^Bottom/ })
+      .getByRole('button', { name: /^Antenna/ })
       .click();
     await check('a part that is begun');
-    await page.locator('.parts').getByRole('button', { name: /^Neck/ }).click();
-    await type(page, 'Around', '20');
+    await page.locator('.parts').getByRole('button', { name: /^Brim/ }).click();
+    await type(page, 'Around', '68');
     await settled(page);
     await check('a change ahead');
+    await type(page, 'Along the fabric', '1');
+    await expect(page.locator('.findings')).toContainText('Not enough fabric');
     await goTo(page, 'Crochet');
-    await expect(page.getByText('stitches stay')).toBeVisible();
-    await check('another plan');
+    await expect(page.getByText('cannot be crocheted')).toBeVisible();
+    await check('a shape that cannot be crocheted');
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('button', { name: 'Use the new plan' }).click();
     await done(page).click();
     await check('on a phone');
   });

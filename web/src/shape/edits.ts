@@ -619,9 +619,11 @@ function isDrawnAlike(a: Shape, b: Shape, count: number): boolean {
 /**
  * A shape with its first parts drawn as in another one, whatever an edit of the rest has done to them. A
  * free side after them takes on their direction. Any other that no longer meets them smoothly meets them
- * at a corner. Null if they cannot stay, as extra fabric or an outline eases over the point behind them.
+ * at a corner. Null if they cannot stay, as extra fabric or an outline eases over the point behind them,
+ * or if it has fewer parts.
  */
 export function withPartsOf(from: Shape, shape: Shape, count: number): Shape | null {
+  if (shape.segments.length < count) return null;
   const isKept = (one: Shape) => isDrawnAlike(from, one, count);
   if (count === 0 || isKept(shape)) return shape;
   const keep = keeperOf(from, [...from.segments.keys()].slice(0, count));

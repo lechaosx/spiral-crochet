@@ -7,8 +7,9 @@ import {
   type Instruction,
   inRounds,
   inSections,
-  placeOf,
+  instructionFor,
   roundsOf,
+  stepAt,
   toInstructions,
   wordsOf,
 } from '../src/instructions.ts';
@@ -55,11 +56,16 @@ function workedFrom(text: string): string[] {
 const isWork = (one: Instruction) => one.kind === 'work';
 const workOf = (instructions: readonly Instruction[]) =>
   written(instructions.filter(isWork)).flatMap(workedFrom);
+/** What the rounds say, each as often as it is worked. */
+const roundByRound = (pattern: Pattern) =>
+  inRounds(pattern).flatMap(({ from, to, instruction }) =>
+    Array.from({ length: to - from + 1 }, () => workOf([instruction])).flat(),
+  );
 const codesOf = ({ operations }: Pattern) => operations.map(({ code }) => code);
 
 it.each([
-  ['a tip', cone(90, 12), ['Begin with 7 stitches', '7 INC', '7 DC']],
-  ['an opening', cylinder(12, 30), ['Begin with 12 stitches', '54 DC']],
+  ['a tip', cone(90, 12), ['7 DC', '7 INC', '7 DC']],
+  ['an opening', cylinder(12, 30), ['12 DC', '54 DC']],
 ])('begins with the stitches of the first round at %s', (_, shape, expected) => {
   expect(textOf(shape)).toEqual(expected);
 });
@@ -130,9 +136,7 @@ describe('repeats', () => {
             ).flat(),
           ),
         ).toEqual(codes);
-        expect(inRounds(pattern).flatMap(({ instructions }) => workOf(instructions))).toEqual(
-          codes,
-        );
+        expect(roundByRound(pattern)).toEqual(codes);
       }),
     );
   });
@@ -155,9 +159,7 @@ describe.each(SHAPES.map((shape) => [shape.name, shape] as const))('the text of 
 
   it('says every operation, with and without rounds', () => {
     expect(workOf(toInstructions(pattern))).toEqual(codesOf(pattern));
-    expect(inRounds(pattern).flatMap(({ instructions }) => workOf(instructions))).toEqual(
-      codesOf(pattern),
-    );
+    expect(roundByRound(pattern)).toEqual(codesOf(pattern));
   });
 
   it('names the operations that each instruction covers', () => {
@@ -260,9 +262,9 @@ describe('rounds', () => {
 
 describe('the pattern in rounds', () => {
   const lines = (ringStitches: number, text: string) =>
-    inRounds(handMade(ringStitches, steps(text))).map(({ from, to, stitches, instructions }) => [
+    inRounds(handMade(ringStitches, steps(text))).map(({ from, to, stitches, instruction }) => [
       from === to ? `${from}` : `${from}–${to}`,
-      written(instructions.filter(isWork)).join('; '),
+      written([instruction].filter(isWork)).join(),
       stitches,
     ]);
 
@@ -279,7 +281,7 @@ describe('the pattern in rounds', () => {
     expect(lines(6, 'INC 5 PLAIN 21 PLAIN DEC 5 PLAIN 2 PLAIN')).toEqual([
       ['1', '', 6],
       ['2', 'INC, 5 DC', 7],
-      ['3–5', '[7 DC] × 3', 7],
+      ['3–5', '7 DC', 7],
       ['6', 'DEC, 5 DC', 6],
       ['7', '2 DC', 2],
     ]);
@@ -324,26 +326,13 @@ describe('the pattern in rounds', () => {
   });
 });
 
-it('finds an operation in its repeats, and the step that it belongs to', () => {
-  const pattern = handMade(
-    40,
-    steps('2 PLAIN INC 2 PLAIN INC 3 PLAIN INC 2 PLAIN INC 2 PLAIN INC 3 PLAIN INC'),
-  );
-  const [, work] = toInstructions(pattern);
-  if (work.kind !== 'work') throw new Error('expected work');
-  const text = (nth: number) => {
-    const { run, step, nth: inRun, times } = placeOf(work.phrases, nth);
-    const own = formatInstruction(
-      { kind: 'work', phrases: step, firstOperation: 0, operations: 0 },
-      'DC',
-    );
-    return [own, run.code, inRun, times.map(({ nth, of }) => `${nth}/${of}`).join(' ')];
-  };
-  expect(text(0)).toEqual(['2 DC, INC', 'PLAIN', 1, '1/2 1/2']);
-  expect(text(4)).toEqual(['2 DC, INC', 'PLAIN', 2, '1/2 2/2']);
-  expect(text(5)).toEqual(['2 DC, INC', 'INC', 1, '1/2 2/2']);
-  expect(text(8)).toEqual(['3 DC, INC', 'PLAIN', 3, '1/2']);
-  expect(text(19)).toEqual(['3 DC, INC', 'INC', 1, '2/2']);
+it('writes any operations that follow one another, with the repeats among them', () => {
+  const { operations } = handMade(40, steps('9 PLAIN INC 2 PLAIN INC 2 PLAIN INC 9 PLAIN'));
+  const text = (from: number, until: number) =>
+    formatInstruction(instructionFor(operations, from, until), 'DC');
+  expect(text(0, operations.length)).toBe('9 DC, INC, [2 DC, INC] × 2, 9 DC');
+  expect(text(4, 14)).toBe('5 DC, INC, 2 DC, INC, DC');
+  expect(instructionFor(operations, 4, 14)).toMatchObject({ firstOperation: 4, operations: 10 });
 });
 
 it('writes a line in parts, which lead from a step to its operations and back', () => {
@@ -353,8 +342,7 @@ it('writes a line in parts, which lead from a step to its operations and back', 
       'INC 2 PLAIN DEC 6 PLAIN INC 6 PLAIN INC 3 PLAIN 2 PLAIN INC 3 PLAIN 2 PLAIN INC 4 PLAIN',
     ),
   );
-  const [, { instructions }] = inRounds(pattern);
-  const [work] = instructions;
+  const [, { instruction: work }] = inRounds(pattern);
   if (work.kind !== 'work') throw new Error('expected work');
   const words = wordsOf(work.phrases, 'DC');
   expect(words.map(({ text }) => text).join('')).toBe(formatInstruction(work, 'DC'));
@@ -367,6 +355,15 @@ it('writes a line in parts, which lead from a step to its operations and back', 
     ['4 DC', 30],
   ]);
   // The second time around leads to the same words as the first.
-  expect(placeOf(work.phrases, 12)).toMatchObject({ stepAt: 4, nth: 2, times: [{ nth: 2 }] });
-  expect(placeOf(work.phrases, 29)).toMatchObject({ stepAt: 18, run: { code: 'INC' } });
+  for (const [operation, step] of [
+    [0, 0],
+    [3, 1],
+    [4, 4],
+    [12, 4],
+    [18, 18],
+    [29, 18],
+    [33, 30],
+  ]) {
+    expect(stepAt(work.phrases, operation)).toBe(step);
+  }
 });

@@ -163,15 +163,15 @@ describe('parts that are begun', () => {
       const pick = randomFrom(31 * begun + accepted.segments.length);
       const { content } = STARTING_SHAPES.find((shape) => shape.id === id)!;
       const first = workOut(content);
-      const { record } = first.offer!;
+      const { record } = first.plan!;
       const [stretch] = stitchesOfParts(first.pattern!.object, accepted.segments.length).slice(
         begun - 1,
       );
       const at = stretch.first + Math.floor(stretch.count / 2);
       const kept = first.pattern!.object.stitches.operation[at];
       const work = {
-        plans: [{ content, record, kept: null }],
-        made: 1 + kept,
+        plans: [{ content, ...first.plan! }],
+        locked: 1 + kept,
       };
       for (let run = 0; run < 3; run++) {
         let shape = accepted;
@@ -182,10 +182,10 @@ describe('parts that are begun', () => {
         const asked = { ...content, design: { ...content.design, shape } };
         // An edit can lead to what nobody can crochet, begun or not.
         if (workOut(asked).pattern === null) continue;
-        const { pattern, offer } = workOut({ ...asked, work });
+        const { pattern, plan } = workOut({ ...asked, work });
         const codes = ({ steps }: Worked) =>
           steps.flatMap(({ code, times }) => Array<string>(times).fill(code));
-        expect(codes(offer!.record).slice(0, kept)).toEqual(codes(record).slice(0, kept));
+        expect(codes(plan!.record).slice(0, kept)).toEqual(codes(record).slice(0, kept));
         if (isClosed(shape)) continue;
         const last = shape.segments.length;
         const drawn = sizeOf(shape, last) * (1 + shape.segments[last - 1].to.fullness);

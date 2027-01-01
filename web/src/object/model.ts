@@ -60,8 +60,6 @@ export interface StitchTable {
   /** The stitches it is worked into: the first one, and how many. */
   readonly firstParent: Int32Array<ArrayBuffer>;
   readonly parents: Int32Array<ArrayBuffer>;
-  /** Stitches around the edge after its operation. */
-  readonly around: Int32Array<ArrayBuffer>;
   /** Fabric from the start of the work, in mm. */
   readonly distance: Float32Array<ArrayBuffer>;
   /** Its height on the profile: the section, plus how far along that it is, from 0 to 1. */
@@ -222,7 +220,7 @@ export const placesOf = ({ stitches }: Pattern, surface: Surface): Float32Array<
   });
 
 function describeStitches(pattern: Pattern, surface: Surface): StitchTable {
-  const { stitches, operations, ringStitches } = pattern;
+  const { stitches, operations } = pattern;
   const count = stitches.length;
   const table: StitchTable = {
     count,
@@ -230,7 +228,6 @@ function describeStitches(pattern: Pattern, surface: Surface): StitchTable {
     kind: new Uint8Array(count),
     firstParent: new Int32Array(count),
     parents: new Int32Array(count),
-    around: new Int32Array(count),
     distance: new Float32Array(count),
     place: placesOf(pattern, surface),
   };
@@ -244,7 +241,6 @@ function describeStitches(pattern: Pattern, surface: Surface): StitchTable {
     }
     table.firstParent[i] = parents[0] ?? -1;
     table.parents[i] = parents.length;
-    table.around[i] = operation === null ? ringStitches : operations[operation].live;
     table.distance[i] = distance;
   });
   return table;

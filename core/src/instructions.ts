@@ -10,21 +10,23 @@ export interface Run {
   readonly count: number;
 }
 
-export type Instruction =
-  /** The stitches of the first round. */
-  | { readonly kind: 'begin'; readonly count: number }
-  /** Operations one after another, from the first one on. */
-  | {
-      readonly kind: 'work';
-      readonly phrases: readonly Phrase[];
-      readonly firstOperation: number;
-      readonly operations: number;
-    };
+/** Operations one after another, from the first one on. */
+export interface Work {
+  readonly kind: 'work';
+  readonly phrases: readonly Phrase[];
+  readonly firstOperation: number;
+  readonly operations: number;
+}
+
+/** Work, or the stitches of the first round. */
+export type Instruction = Work | { readonly kind: 'begin'; readonly count: number };
+
+type Codes = readonly Pick<WorkedOperation, 'code'>[];
 
 /** A run of plain stitches and the shaping after it. Either can be missing. */
 type Step = readonly Run[];
 
-type Repeated = Exclude<Phrase, Run>;
+export type Repeated = Exclude<Phrase, Run>;
 
 /** The instructions one below the other, each with one step or with steps that are repeated. */
 export const toInstructions = (pattern: Pattern): Instruction[] => inSections(pattern, []).flat();
@@ -33,38 +35,35 @@ export const toInstructions = (pattern: Pattern): Instruction[] => inSections(pa
  * The instructions of every section of a pattern. All but the first section begin with the given
  * operations, and nothing is repeated from one into the next.
  */
-export const inSections = (pattern: Pattern, starts: readonly number[]): Instruction[][] =>
-  write(pattern, starts, (steps) => foldRepeats(steps).map((folded) => phrasesOf([folded])));
-
-/** `arrange` divides steps that follow one another into lines. */
-function write(
-  pattern: Pattern,
+export const inSections = (
+  { operations, ringStitches }: { operations: Codes; ringStitches: number },
   starts: readonly number[],
-  arrange: (steps: readonly Step[]) => readonly (readonly Phrase[])[],
-): Instruction[][] {
-  const { operations, ringStitches } = pattern;
+): Instruction[][] => {
   const known = new Map<string, Step>();
   return [0, ...starts].map((from, section) => {
-    const instructions: Instruction[] =
-      section === 0 ? [{ kind: 'begin', count: ringStitches }] : [];
-    let written = from;
     const until = Math.min(starts[section] ?? operations.length, operations.length);
-    for (const phrases of arrange(stepsOf(operations, from, until, known))) {
-      const count = operationsIn(phrases);
-      instructions.push({ kind: 'work', phrases, firstOperation: written, operations: count });
-      written += count;
-    }
-    return instructions;
+    let written = from;
+    const work = foldRepeats(stepsOf(operations, from, until, known)).map((folded) => {
+      const phrases = phrasesOf([folded]);
+      const instruction = workOf(phrases, written);
+      written += instruction.operations;
+      return instruction;
+    });
+    return section === 0 ? [{ kind: 'begin', count: ringStitches }, ...work] : work;
   });
-}
+};
+
+const workOf = (phrases: readonly Phrase[], firstOperation: number): Work => ({
+  ...{ kind: 'work', phrases, firstOperation },
+  operations: operationsIn(phrases),
+});
+
+/** One instruction for operations that follow one another, from the first number to before the last. */
+export const instructionFor = (operations: Codes, from: number, until: number): Work =>
+  workOf(phrasesOf(foldRepeats(stepsOf(operations, from, until, new Map()))), from);
 
 /** Equal steps are one and the same object, which is kept in `known`. */
-function stepsOf(
-  operations: readonly WorkedOperation[],
-  from: number,
-  until: number,
-  known: Map<string, Step>,
-): Step[] {
+function stepsOf(operations: Codes, from: number, until: number, known: Map<string, Step>): Step[] {
   const steps: Step[] = [];
   let at = from;
   const readRun = (code: string): Run[] => {
@@ -88,14 +87,14 @@ const phrasesOf = (folded: readonly Folded<Step>[]): Phrase[] =>
     'item' in one ? one.item : [{ body: phrasesOf(one.body), times: one.times }],
   );
 
-const operationsIn = (phrases: readonly Phrase[]): number =>
+export const operationsIn = (phrases: readonly Phrase[]): number =>
   phrases.reduce(
     (sum, one) => sum + ('code' in one ? one.count : one.times * operationsIn(one.body)),
     0,
   );
 
 /** The steps in what is written, and the repeats between them. */
-function partsOf(phrases: readonly Phrase[]): (Step | Repeated)[] {
+export function partsOf(phrases: readonly Phrase[]): (readonly Run[] | Repeated)[] {
   const parts: (Run[] | Repeated)[] = [];
   for (const phrase of phrases) {
     const before = parts.at(-1);
@@ -111,38 +110,19 @@ const isPlain = (step: Step) => step.every(({ code }) => code === PLAIN.code);
 
 const isStep = (part: Step | Repeated): part is Step => Array.isArray(part);
 
-export interface PlaceInPhrases {
-  readonly run: Run;
-  /** Which one of the run it is, from 1. */
-  readonly nth: number;
-  /** The run with the shaping after it, or the shaping with the run before it. */
-  readonly step: Step;
-  /** The first operation that the words of the step stand for, as in `wordsOf`. */
-  readonly stepAt: number;
-  /** Which time every repeat around it is at, from the outermost to the innermost. */
-  readonly times: readonly { readonly nth: number; readonly of: number }[];
-}
-
-/** Finds an operation in what is written, by its number from 0. */
-export function placeOf(phrases: readonly Phrase[], operation: number): PlaceInPhrases {
+/**
+ * Finds the step that an operation belongs to in what is written, both by their numbers from 0. That of
+ * the step is the one that `wordsOf` gives it.
+ */
+export function stepAt(phrases: readonly Phrase[], operation: number): number {
   let from = 0;
   for (const part of partsOf(phrases)) {
     const count = operationsIn(isStep(part) ? part : [part]);
     const within = operation - from;
-    if (within >= count) {
-      from += count;
-      continue;
+    if (within < count) {
+      return isStep(part) ? from : from + stepAt(part.body, within % (count / part.times));
     }
-    if (isStep(part)) {
-      const [first, second] = part;
-      const isFirst = within < first.count;
-      const [run, before] = isFirst ? [first, 0] : [second, first.count];
-      return { run, nth: within - before + 1, step: part, stepAt: from, times: [] };
-    }
-    const once = count / part.times;
-    const inner = placeOf(part.body, within % once);
-    const time = { nth: Math.floor(within / once) + 1, of: part.times };
-    return { ...inner, stepAt: from + inner.stepAt, times: [time, ...inner.times] };
+    from += count;
   }
   throw new Error(`There is no operation ${operation}`);
 }
@@ -181,17 +161,14 @@ function formatRun({ code, count }: Run, stitch: string): string {
 }
 
 /** `stitch` is the abbreviation of the stitch that the piece is worked in. */
-export const formatPhrases = (phrases: readonly Phrase[], stitch: string): string =>
-  wordsOf(phrases, stitch)
-    .map(({ text }) => text)
-    .join('');
-
 export function formatInstruction(instruction: Instruction, stitch: string): string {
   switch (instruction.kind) {
     case 'begin':
-      return `Begin with ${formatCount(instruction.count)} stitches`;
+      return formatRun({ code: PLAIN.code, count: instruction.count }, stitch);
     case 'work':
-      return formatPhrases(instruction.phrases, stitch);
+      return wordsOf(instruction.phrases, stitch)
+        .map(({ text }) => text)
+        .join('');
   }
 }
 
@@ -236,7 +213,7 @@ export function roundsOf({ operations, stitches }: Pattern): Round[] {
   });
 }
 
-/** What is worked between two passes of the marker. Rounds without shaping are taken together. */
+/** A round, or several that are worked alike one after another and have no shaping. */
 export interface RoundInstructions {
   readonly from: number;
   readonly to: number;
@@ -244,7 +221,8 @@ export interface RoundInstructions {
   readonly stitches: number;
   /** The section that they begin in. */
   readonly section: number;
-  readonly instructions: readonly Instruction[];
+  /** What is worked in every one of them, by the operations of the first. */
+  readonly instruction: Instruction;
 }
 
 /**
@@ -252,36 +230,27 @@ export interface RoundInstructions {
  * operations, as in `inSections`, and rounds of different ones are not taken together.
  */
 export function inRounds(pattern: Pattern, sections: readonly number[] = []): RoundInstructions[] {
-  const rounds = roundsOf(pattern);
-  const starts = rounds.flatMap(({ operation }) => operation ?? []);
-  const contents = write(pattern, starts, (steps) =>
-    steps.length === 0 ? [] : [phrasesOf(foldRepeats(steps))],
-  );
+  const { operations, ringStitches } = pattern;
   const groups: RoundInstructions[] = [];
+  const rounds = roundsOf(pattern);
   rounds.forEach(({ round, stitches, operation }, i) => {
-    const instructions = contents[i];
+    const instruction: Instruction =
+      operation === null
+        ? { kind: 'begin', count: ringStitches }
+        : instructionFor(operations, operation, rounds[i + 1]?.operation ?? operations.length);
     const section = operation === null ? 0 : sections.filter((start) => start <= operation).length;
-    const [before, work] = [groups.at(-1), plainWork(instructions)];
-    const isAlike = before?.stitches === stitches && before.section === section;
-    const workBefore = isAlike ? plainWork(before.instructions) : null;
-    if (before === undefined || work === null || workBefore === null) {
-      groups.push({ from: round, to: round, stitches, section, instructions });
-      return;
-    }
-    const joined = {
-      ...workBefore,
-      phrases: [{ body: work.phrases, times: round - before.from + 1 }],
-      operations: workBefore.operations + work.operations,
-    };
-    groups[groups.length - 1] = { ...before, to: round, instructions: [joined] };
+    const before = groups.at(-1);
+    const isAlike =
+      before?.stitches === stitches &&
+      before.section === section &&
+      isWithoutShaping(before.instruction) &&
+      isWithoutShaping(instruction);
+    if (isAlike) groups[groups.length - 1] = { ...before, to: round };
+    else groups.push({ from: round, to: round, stitches, section, instruction });
   });
   return groups;
 }
 
-/** The only instruction of a round, if that has no shaping. */
-function plainWork([one, ...others]: readonly Instruction[]) {
-  if (one?.kind !== 'work' || others.length > 0 || one.phrases.length > 1) return null;
-  const [phrase] = one.phrases;
-  const run = 'code' in phrase ? phrase : phrase.body[0];
-  return 'code' in run && run.code === PLAIN.code ? one : null;
-}
+const isWithoutShaping = (instruction: Instruction): boolean =>
+  instruction.kind === 'work' &&
+  instruction.phrases.every((phrase) => 'code' in phrase && phrase.code === PLAIN.code);

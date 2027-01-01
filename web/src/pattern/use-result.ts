@@ -12,8 +12,8 @@ export interface LatestResult extends Omit<Latest<Asked, Result>, 'answer'> {
 
 const openWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 
-/** Works out the pattern of a design in the background. Null asks for nothing. */
-export function useResult(asked: Asked | null): LatestResult {
+/** Works out the pattern of a design in the background. */
+export function useResult(asked: Asked): LatestResult {
   const { answer, ...latest } = useWorker<Asked, Result>(asked, openWorker);
   const [pattern, setPattern] = useState<PatternSummary | null>(null);
   const made = answer?.pattern ?? pattern;

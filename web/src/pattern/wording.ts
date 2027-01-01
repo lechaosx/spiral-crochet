@@ -69,9 +69,6 @@ function lookAt(stretch: Finding['stretch'], shape: Shape, reach = 0) {
   };
 }
 
-/** Where increases are placed, which is not in view while a part is chosen. */
-const INCREASES = 'under “Increases” in “Whole object”';
-
 /** Explains a finding about a new design in the words of someone who crochets. */
 export function explain(finding: Finding, design: Design, unit: Unit): Explanation {
   const { diagnostic, stretch } = finding;
@@ -153,7 +150,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
         title: isShifted ? 'Straighter than drawn' : 'Rounder than drawn',
         help: `${amount}${
           isInRounds
-            ? `Even rounds cannot follow it: choose “${METHOD_NAMES.spiral}” ${INCREASES}.`
+            ? `Even rounds cannot follow it: set “Increases” to “${METHOD_NAMES.spiral}”.`
             : isShifted
               ? 'Make it wider here, or let it shift sideways over a longer distance.'
               : 'Make the outline rounder, or let the size change over a longer distance.'
@@ -230,7 +227,7 @@ export function explain(finding: Finding, design: Design, unit: Unit): Explanati
       return {
         weight: 'stop',
         title: 'The rest cannot be planned',
-        help: 'That is a fault in the app. Go back a few steps in Crochet, or keep the old plan.',
+        help: 'That is a fault in the app. Go back a few steps in Crochet.',
       };
     case 'size-missed': {
       const { circumferenceMm: mm } = diagnostic;

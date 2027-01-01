@@ -1,5 +1,5 @@
 import { Check, Copy, Download, Printer, Send } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { PatternSummary } from '../pattern/summary.ts';
 import { closePopup } from '../ui/Popup.tsx';
 import { usePreferences } from '../ui/preferences.ts';
@@ -16,10 +16,11 @@ interface ShareWaysProps {
 
 /** The ways to take something out of the app. */
 export function ShareWays({ name, pattern, sheet, onSave }: ShareWaysProps) {
-  const [{ hasRounds }] = usePreferences();
+  const [{ step }] = usePreferences();
+  const id = useId();
   const [copying, setCopying] = useState<'done' | 'refused' | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new pattern has not been copied
-  useEffect(() => setCopying(null), [pattern, hasRounds]);
+  useEffect(() => setCopying(null), [pattern, step]);
   const byHand = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (copying !== 'refused') return;
@@ -46,8 +47,10 @@ export function ShareWays({ name, pattern, sheet, onSave }: ShareWaysProps) {
   };
   return (
     <>
+      <h2 id={`${id}-pattern`}>Pattern</h2>
       <button
         type="button"
+        aria-describedby={`${id}-pattern`}
         disabled={pattern === null}
         onClick={({ currentTarget }) => {
           closePopup(currentTarget);
@@ -55,10 +58,11 @@ export function ShareWays({ name, pattern, sheet, onSave }: ShareWaysProps) {
         }}
       >
         <Printer aria-hidden="true" />
-        Print or save as PDF
+        Print or PDF
       </button>
       <button
         type="button"
+        aria-describedby={`${id}-pattern`}
         disabled={pattern === null}
         onClick={() => (canSend ? send(sheet()) : copy(sheet()))}
       >
@@ -70,7 +74,7 @@ export function ShareWays({ name, pattern, sheet, onSave }: ShareWaysProps) {
           <Copy aria-hidden="true" />
         )}
         <span aria-live="polite">
-          {copying === 'done' ? 'Copied' : canSend ? 'Send as text' : 'Copy as text'}
+          {copying === 'done' ? 'Copied' : canSend ? 'Send' : 'Copy as text'}
         </span>
       </button>
       {copying === 'refused' && (
@@ -79,18 +83,17 @@ export function ShareWays({ name, pattern, sheet, onSave }: ShareWaysProps) {
           <textarea ref={byHand} readOnly rows={6} value={sheet()} />
         </label>
       )}
+      <h2 id={`${id}-object`}>Object</h2>
       <button
         type="button"
+        aria-describedby={`${id}-object`}
         onClick={({ currentTarget }) => {
           closePopup(currentTarget);
           onSave();
         }}
       >
         <Download aria-hidden="true" />
-        <span>
-          Save a copy
-          <small>To open it on another device</small>
-        </span>
+        Save as file
       </button>
     </>
   );

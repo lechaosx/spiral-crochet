@@ -131,8 +131,8 @@ describe('shifting from round to round', () => {
     const oneRepeat = new RegExp(
       `^(\\d* ?ST, )?((INC, )?\\[\\d* ?ST, INC\\] × ${perRow - 1}(, \\d* ?ST)?|\\[\\d* ?ST, INC\\] × ${perRow})$`,
     );
-    for (const { instructions } of rounds) {
-      expect(instructions.map((one) => formatInstruction(one, 'ST')).join(', ')).toMatch(oneRepeat);
+    for (const { instruction } of rounds) {
+      expect(formatInstruction(instruction, 'ST')).toMatch(oneRepeat);
     }
   });
 

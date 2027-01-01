@@ -1,125 +1,88 @@
 import { formatCount } from '@spiral-crochet/core';
-import { Check, ChevronRight, List, Undo2 } from 'lucide-react';
+import { Check, List, Undo2 } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { leftText } from '../pattern/text.ts';
-import { NumberField } from '../ui/fields.tsx';
 import { usePreferences } from '../ui/preferences.ts';
-import { parseCount } from '../units.ts';
 import { StepView } from './StepView.tsx';
-import { type Place, pieceOf, type Step, textOf } from './steps.ts';
+import { roundOf, type Step } from './steps.ts';
 
 interface CrochetPanelProps {
   readonly steps: readonly Step[];
-  readonly place: Place;
-  /** Stitches of the whole piece. */
+  /** Of the step to do, one behind the last if everything is made. */
+  readonly index: number;
+  /** Stitches that are made, and those of the whole piece. */
+  readonly made: number;
   readonly total: number;
-  /** The part of the object that is worked on, once it is known. */
-  readonly part: string | null;
+  /** The part of the object that is worked on. */
+  readonly part: string;
   readonly abbreviation: string;
-  /** The place within the step is asked for. */
-  readonly isWithin: boolean;
-  readonly onAskWithin: (isWithin: boolean) => void;
+  /** What follows the step is being worked out. */
+  readonly isPlanning: boolean;
   /** Opens the list, where it is not in view. */
   readonly onList: () => void;
   readonly onDone: () => void;
-  /** Null if there is nothing to take back. */
-  readonly onBack: (() => void) | null;
-  /** Sets how much of the present step is made. */
-  readonly onWithin: (within: number) => void;
+  readonly onBack: () => void;
 }
-
-/** Steps of no more moves than this are looked over at a glance. */
-const FEW = 5;
 
 /**
  * Leads along the piece step by step. What can grow stands where it grows away from the buttons, so
  * that they are found without looking.
  */
 export function CrochetPanel(props: CrochetPanelProps) {
-  const { steps, place, total, part, abbreviation, isWithin, onAskWithin } = props;
-  const { onList, onDone, onBack, onWithin } = props;
-  const { index, within, stitches, around } = place;
+  const { steps, index, made, total, part, abbreviation, isPlanning } = props;
+  const { onList, onDone, onBack } = props;
+  const [{ step: size }] = usePreferences();
+  const hasRounds = size === 'round';
   const step = steps[index];
-  const isLong = step !== undefined && step.moves > FEW;
   const panel = useRef<HTMLElement>(null);
-  /** At either end the button can be pressed no more, and the focus goes where no key does anything. */
-  const press = (button: HTMLButtonElement, act: () => void) => {
-    flushSync(act);
-    if (button.disabled) panel.current?.focus();
-  };
   return (
     <section ref={panel} className="crochet" aria-label="Crochet" tabIndex={-1}>
-      <Progress made={stitches} total={total} part={part} />
+      <Progress {...{ made, total, part }} />
       <div className="now">
-        <Taken made={step ? step.first + within : null} />
-        <Last step={steps[index - 1]} abbreviation={abbreviation} />
-        <div className="step" aria-live="polite">
-          {step ? (
-            <StepView {...{ step, within, abbreviation }} />
-          ) : (
-            <p className="to-do">
-              <strong>All done</strong>
-            </p>
-          )}
+        <Taken made={made} />
+        <div aria-live="polite">
+          {hasRounds && <h2>{step && roundOf(step)}</h2>}
+          <div className="step">
+            {step ? (
+              <StepView {...{ step, abbreviation }} />
+            ) : (
+              <p className="to-do">
+                <strong>All done</strong>
+              </p>
+            )}
+          </div>
         </div>
-        <Next {...{ steps, place, abbreviation }} />
       </div>
-      <p className="around-now">
-        {step ? `${formatCount(around)} stitches around now` : leftText(around)}
-      </p>
       <div className="move">
-        <button
-          type="button"
-          className="back"
-          disabled={onBack === null}
-          onClick={({ currentTarget }) => press(currentTarget, () => onBack?.())}
-        >
+        <button type="button" className="back" onClick={onBack} onKeyDown={holdBack}>
           <Undo2 aria-hidden="true" />
           Back
         </button>
         <button
           type="button"
           className="solid done"
-          disabled={step === undefined}
-          onClick={({ currentTarget }) => press(currentTarget, onDone)}
+          disabled={step === undefined || isPlanning}
+          onClick={({ currentTarget }) => {
+            flushSync(onDone);
+            // After the last step the focus goes where no key does anything.
+            if (currentTarget.disabled) panel.current?.focus();
+          }}
           onKeyDown={holdBack}
         >
-          <Check aria-hidden="true" />
-          <span>Done {isLong && isWithin && <small>with {textOf(step, abbreviation)}</small>}</span>
+          {isPlanning ? (
+            'Planning…'
+          ) : (
+            <>
+              <Check aria-hidden="true" />
+              Done
+            </>
+          )}
         </button>
       </div>
-      <div className="tools">
-        {isLong && (
-          <button
-            type="button"
-            className="quiet"
-            aria-expanded={isWithin}
-            // The second press of a double click would close what the first one opened.
-            onClick={({ detail }) => detail < 2 && onAskWithin(!isWithin)}
-          >
-            <ChevronRight aria-hidden="true" />
-            Stopped in the middle
-          </button>
-        )}
-        <button type="button" className="quiet list-button" onClick={onList}>
-          <List aria-hidden="true" />
-          Pattern
-        </button>
-      </div>
-      {isLong && isWithin && (
-        <div className="within">
-          <NumberField
-            label={`Made of these ${step.moves}`}
-            value={within}
-            suffix=""
-            min={0}
-            max={step.moves - 1}
-            parse={parseCount}
-            onCommit={onWithin}
-          />
-        </div>
-      )}
+      <button type="button" className="quiet list-button" onClick={onList}>
+        <List aria-hidden="true" />
+        Pattern
+      </button>
     </section>
   );
 }
@@ -131,18 +94,15 @@ function holdBack(event: KeyboardEvent<HTMLElement>) {
   if (event.repeat || isGuarded) event.preventDefault();
 }
 
-const withPiece = (step: Step, abbreviation: string) =>
-  [textOf(step, abbreviation), pieceOf(step)].filter(Boolean).join(', ');
-
 /** Lights up whenever the place changes, which one step and the next may not show by themselves. */
-function Taken({ made }: { readonly made: number | null }) {
+function Taken({ made }: { readonly made: number }) {
   const [first] = useState(made);
   const [isMoved, setMoved] = useState(false);
   if (!isMoved && made !== first) setMoved(true);
   return isMoved && <span key={made} className="taken" aria-hidden="true" />;
 }
 
-type ProgressProps = Pick<CrochetPanelProps, 'total' | 'part'> & { readonly made: number };
+type ProgressProps = Pick<CrochetPanelProps, 'made' | 'total' | 'part'>;
 
 const Progress = ({ made, total, part }: ProgressProps) => (
   <div className="progress">
@@ -156,65 +116,4 @@ const Progress = ({ made, total, part }: ProgressProps) => (
       <span className="part-now">{part}</span>
     </p>
   </div>
-);
-
-/** The step that was marked last, for whoever is not sure any more. */
-const Last = ({ step, abbreviation }: { step: Step | undefined; abbreviation: string }) => (
-  <p className="last">
-    {step && (
-      <>
-        <Check className="tick" aria-hidden="true" />
-        <span className="visually-hidden">Marked last: </span>
-        {withPiece(step, abbreviation)}
-      </>
-    )}
-  </p>
-);
-
-/** What follows the step, and the round that it is part of. */
-function Next({
-  steps,
-  place,
-  abbreviation,
-}: Pick<CrochetPanelProps, 'steps' | 'place' | 'abbreviation'>) {
-  const [{ hasRounds }] = usePreferences();
-  const step = steps[place.index];
-  const next = steps[place.index + 1];
-  return (
-    <>
-      <p className="then">
-        {step && `Then ${next ? withPiece(next, abbreviation) : leftText(step.around)}`}
-      </p>
-      {hasRounds && (
-        <p className="round-now">
-          {step &&
-            (step.round.isEnd
-              ? `Round ${step.round.number} ends: ${formatCount(step.round.stitches)} stitches`
-              : `Round ${step.round.number}, ${formatCount(step.round.stitches)} stitches`)}
-        </p>
-      )}
-    </>
-  );
-}
-
-interface LookingProps {
-  /** Goes on with the work from there. Null as long as no other place is looked at. */
-  readonly onHere: (() => void) | null;
-  /** The new plan is looked through, which settles nothing about the place. */
-  readonly isDeciding: boolean;
-  readonly onReturn: () => void;
-}
-
-/** In the place of the step while something else is in view, where nothing can be marked as made. */
-export const Looking = ({ onHere, isDeciding, onReturn }: LookingProps) => (
-  <section className="looking" aria-label="Another place">
-    {!isDeciding && (
-      <button type="button" disabled={onHere === null} onClick={onHere ?? undefined}>
-        I am here
-      </button>
-    )}
-    <button type="button" className="solid return" onClick={onReturn}>
-      {isDeciding ? 'Back to the new plan' : 'Back to my stitch'}
-    </button>
-  </section>
 );

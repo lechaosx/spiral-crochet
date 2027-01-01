@@ -1,5 +1,5 @@
 import type { Stretch } from '../pattern/summary.ts';
-import type { ObjectModel, StitchTable } from './model.ts';
+import type { StitchTable } from './model.ts';
 
 interface Placed {
   readonly stitches: Pick<StitchTable, 'place' | 'operation' | 'count'>;
@@ -19,5 +19,5 @@ export function stitchesOfParts(
 }
 
 /** The part that a stitch belongs to. */
-export const partOfStitch = (model: ObjectModel, stitch: number, parts: number): number =>
-  stitchesOfParts(model, parts).findLastIndex(({ first }) => first <= stitch);
+export const partOfStitch = (parts: readonly Stretch[], stitch: number): number =>
+  parts.findLastIndex(({ first }) => first <= stitch);

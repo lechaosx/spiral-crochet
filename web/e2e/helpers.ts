@@ -45,10 +45,13 @@ export async function startWithWalledHat(page: Page): Promise<void> {
   await settled(page);
 }
 
+export const expectSaved = (page: Page) =>
+  expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeAttached();
+
 /** Waits for the pattern of the shape as it is, and for it to be saved. */
 export async function settled(page: Page): Promise<void> {
   await expect(page.locator(':is(.stitch-count, .pattern)[aria-busy="false"]')).toBeAttached();
-  await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeAttached();
+  await expectSaved(page);
 }
 
 export const goTo = (page: Page, stage: 'Design' | 'Crochet') =>
@@ -63,22 +66,24 @@ export async function startCrocheting(page: Page): Promise<void> {
 
 export const done = (page: Page) => page.locator('.crochet .done');
 
-export const stopped = (page: Page) => page.getByRole('button', { name: 'Stopped in the middle' });
-
-export async function splitByRound(page: Page, isSplit = true): Promise<void> {
+/** Sets how much is made with one press. */
+export async function setStep(
+  page: Page,
+  step: '10 st' | '20 st' | '50 st' | 'One round',
+): Promise<void> {
   const settings = await openSettings(page);
-  await settings.getByRole('checkbox', { name: 'Split by round' }).setChecked(isSplit);
+  await settings.getByRole('radio', { name: step }).check();
   await page.keyboard.press('Escape');
   await expect(settings).toBeHidden();
 }
 
-/** Goes back to the whole object from whatever is chosen or opened. */
+/** Goes back to what is set for the whole object from whatever is chosen or opened. */
 export async function toWhole(page: Page): Promise<void> {
-  const whole = page.getByRole('region', { name: 'Whole object' });
+  const whole = page.locator('.whole-panel');
   const back = page
     .locator('.left, .right')
-    .getByRole('button', { name: /^(Close|Whole object)$/ })
-    .or(page.locator('.part-panel > .back'))
+    .getByRole('button', { name: /^(Close|Back)$/ })
+    .or(page.locator('.start-panel > .back'))
     .filter({ visible: true });
   while (!(await whole.isVisible())) await back.click();
 }
@@ -109,17 +114,14 @@ export async function openFull(page: Page): Promise<void> {
   if (await more.isVisible()) await more.click();
 }
 
-/** Opens one of the settings of the whole object. */
-export async function openSetting(
-  page: Page,
-  name: 'Yarn and stitch' | 'Increases',
-): Promise<Locator> {
-  const panel = page.getByRole('region', { name, exact: true });
+/** Opens what there is about the yarn and the stitch. */
+export async function openYarn(page: Page): Promise<Locator> {
+  const panel = page.getByRole('region', { name: 'Yarn and stitch', exact: true });
   if (!(await panel.isVisible())) {
     await toWhole(page);
     await page
       .locator('.whole-panel')
-      .getByRole('button', { name: new RegExp(`^${name}`) })
+      .getByRole('button', { name: /^Yarn and stitch/ })
       .click();
   }
   await expect(panel).toBeVisible();
@@ -173,7 +175,7 @@ const options = (page: Page) =>
 
 /** How many stitches a text of the pattern makes, worked out from what it says. */
 export function madeBy(text: string): number {
-  let rest = text.replaceAll('\u00a0', ' ').replace(/^(Begin with \d+) stitches/, '$1 HDC');
+  let rest = text.replaceAll('\u00a0', ' ');
   for (;;) {
     const [whole, body, times] = /\[([^[\]]*)\] × (\d+)/.exec(rest) ?? [];
     if (whole === undefined) break;
@@ -185,46 +187,42 @@ export function madeBy(text: string): number {
   );
 }
 
-/** The stitches of each line. */
-export async function stretches(page: Page) {
-  let made = 0;
-  return (await options(page).locator('.text').allTextContents()).map((text) => {
-    const first = made + 1;
-    made += madeBy(text);
-    return { text, first, last: made };
-  });
-}
-
-/** Where the chosen stitch is, as it is read out. */
-export const placeSaid = (page: Page) =>
-  page.getByRole('status').filter({ hasText: /, stitch [\d,]+$/ });
-
-export const stitchNumber = async (page: Page) =>
-  Number(
-    /stitch ([\d,]+)$/.exec((await placeSaid(page).textContent()) ?? '')?.[1].replace(',', ''),
+/** What the lines of the pattern say. */
+export const listed = async (page: Page) =>
+  (await options(page).locator('.text').allTextContents()).map((text) =>
+    text.replaceAll('\u00a0', ' ').replace('You are here: ', ''),
   );
 
-/** Chooses a stitch by its line in the list, and goes on from there with the arrow keys. */
-export async function chooseStitch(page: Page, stitch: number): Promise<void> {
-  const line = (await stretches(page)).findIndex(({ last }) => stitch <= last);
-  await options(page).nth(line).click();
-  const from = await stitchNumber(page);
-  for (let i = 0; i < Math.abs(stitch - from); i++) {
-    await page.keyboard.press(stitch > from ? 'ArrowRight' : 'ArrowLeft');
-  }
-  expect(await stitchNumber(page)).toBe(stitch);
+/**
+ * How far to the side of the picture the step begins that is lit, from -1 to 1. Null if that is not
+ * in view.
+ */
+export async function beginningSeen(page: Page): Promise<number | null> {
+  const picture = await page.locator('.turntable canvas').screenshot();
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas, { width: image.width, height: image.height });
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+    let [strongest, count, sum] = [0, 0, 0];
+    for (let i = 0; i < pixels.length; i += 4) {
+      const pink = Math.min(pixels[i], pixels[i + 2] * 1.6) - pixels[i + 1];
+      if (pink < 110 || pink < 0.96 * strongest) continue;
+      if (0.96 * pink > strongest) [count, sum] = [0, 0];
+      strongest = Math.max(strongest, pink);
+      count++;
+      sum += (i / 4) % image.width;
+    }
+    return count === 0 ? null : (2 * sum) / count / image.width - 1;
+  }, picture.toString('base64'));
 }
 
-/** What there is to know about the chosen stitch. */
-export const details = (page: Page) => page.getByRole('region', { name: /(^R|, r)ound \d+$/ });
-
-/** Brings that into view, where a phone has no room for it. */
-export async function openDetails(page: Page): Promise<Locator> {
-  const place = page.locator('.place-card');
-  if ((await place.isVisible()) && !(await details(page).isVisible())) await place.click();
-  await expect(details(page)).toBeVisible();
-  return details(page);
-}
+/** What is known about the step that is looked at. */
+export const details = (page: Page) => page.getByRole('region', { name: 'Chosen step' });
 
 /** Stands in for a browser that refuses to store anything more. */
 export const fillStorage = (page: Page) =>
@@ -250,13 +248,14 @@ export async function goOnAt(page: Page, text: string): Promise<void> {
 /** Goes to the last line of the pattern, and makes all but the last step of it. */
 export async function goToLastStep(page: Page): Promise<void> {
   await page.locator('.lines').getByRole('option').last().click();
+  // Its last step, if it is a long one.
+  await page.keyboard.press('End');
   await page.getByRole('button', { name: 'I am here' }).click();
-  while (!(await page.locator('.then').getByText('are left').isVisible())) await done(page).click();
 }
 
 /** Chooses how increases and decreases are placed, and waits for the pattern. */
-export async function placeBy(page: Page, way: 'Stitch by stitch' | 'Even rounds'): Promise<void> {
-  await openSetting(page, 'Increases');
+export async function placeBy(page: Page, way: 'Where needed' | 'Even rounds'): Promise<void> {
+  await toWhole(page);
   await page.getByRole('radio', { name: way }).check();
   await settled(page);
 }
