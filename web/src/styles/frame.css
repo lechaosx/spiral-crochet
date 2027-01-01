@@ -133,7 +133,7 @@
   border-left: 1px solid var(--rule);
 }
 
-:is(.sheet, .start-panel):focus {
+.sheet:focus {
   outline: none;
 }
 
@@ -172,10 +172,6 @@
   container: middle / inline-size;
 }
 
-.middle:has(> .mode-bar) {
-  grid-template-rows: var(--bar-height) minmax(0, 1fr);
-}
-
 /* On the picture, and only as large as what is in it */
 .over-mat {
   position: absolute;
@@ -191,57 +187,8 @@
   pointer-events: auto;
 }
 
-/* The tools of the drawing */
-.mode-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 0 var(--gap);
-  background: var(--bar);
-  color: var(--on-bar);
-}
-
-.mode-bar > :is(button, .field) {
+.over-mat > :is(button, .field) {
   flex: none;
-}
-
-.mode-bar button,
-.mode-bar .options {
-  border-color: color-mix(in srgb, var(--on-bar) 45%, var(--bar));
-  background: none;
-  color: inherit;
-}
-
-.mode-bar .options label + label {
-  border-color: inherit;
-}
-
-.mode-bar .options label > span {
-  padding: 0 10px;
-}
-
-.mode-bar :focus-visible,
-.mode-bar input:focus-visible + span {
-  outline-color: var(--tape);
-}
-
-.mode-bar button:disabled {
-  color: color-mix(in srgb, var(--on-bar) 60%, var(--bar));
-}
-
-.mode-bar button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--on-bar) 14%, var(--bar));
-}
-
-.mode-bar button:is([aria-pressed="true"], [aria-expanded="true"]):not(:disabled),
-.mode-bar .options input:checked + span {
-  background: color-mix(in srgb, var(--on-bar) 24%, var(--bar));
-  box-shadow: inset 0 0 0 1.5px var(--on-bar);
-}
-
-.mode-bar .options input:hover:not(:disabled, :checked) + span {
-  background: color-mix(in srgb, var(--on-bar) 14%, var(--bar));
 }
 
 /* As large whichever way it leads, so that it stays where it is */
@@ -253,22 +200,9 @@
   animation: arrive 0.6s;
 }
 
-.mode-bar .way {
-  background: var(--on-bar);
-  color: var(--bar);
-}
-
-.mode-bar .way:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--on-bar) 86%, var(--bar));
-}
-
-.mode-bar .way:disabled {
-  background: none;
-}
-
 /* What a button led to is now where a second press of it would meet other ones. */
 [data-led] > :is(.left, .right) > *,
-[data-led] :is(.mode-bar, .over-mat) > *,
+[data-led] .over-mat > *,
 .whole-panel,
 .sheet,
 .mat:not(:has(.way-back)) .turntable {
@@ -414,17 +348,13 @@
     clip-path: inset(50%);
     overflow: hidden;
   }
-
-  .mode-bar {
-    gap: 6px;
-  }
-
-  .mode-bar .options label > span {
-    padding: 0 7px;
-  }
 }
 
 @container middle (width < 420px) {
+  .over-mat .options label > span {
+    padding: 0 7px;
+  }
+
   .way {
     width: 116px;
     gap: 5px;
@@ -436,17 +366,24 @@
   }
 }
 
-@container middle (width < 340px) {
-  .mode-bar {
+@container middle (width < 300px) {
+  .over-mat {
     gap: 4px;
   }
 
-  .mode-bar .options label > span {
+  .over-mat .options label > span {
     padding: 0 5px;
   }
 
   [data-mode="drawing"] .way {
-    width: 78px;
+    width: var(--control);
+  }
+
+  [data-mode="drawing"] .way span {
+    position: absolute;
+    width: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
   }
 }
 
@@ -457,31 +394,16 @@
     --right: clamp(210px, 34vw, 252px);
   }
 
-  /* The tools of the drawing need more than the width of the picture, so the panel stands below them. */
-  .editor[data-stage="design"] > .middle {
-    grid-column: 2 / -1;
-    background: var(--mat);
-  }
-
-  [data-stage="design"] > .middle > .mat {
-    margin-right: var(--right);
-  }
-
   .mat:has(.way-back) .stitch-count {
     visibility: hidden;
-  }
-
-  [data-stage="design"] > .right {
-    z-index: 1;
-    margin-top: var(--bar-height);
   }
 }
 
 /* On a phone the object is above what it is made of, and what is opened takes the place of that. */
 @media (width < 760px) and (height >= 480px), (width < 560px) {
   .editor {
-    /* As much as the lines take, and the sizes of a part, for which the object stays as it is */
-    --below: 252px;
+    /* As much as the lines take. What is chosen takes no more, so that the object stays as it is. */
+    --below: max(252px, 36dvh);
     grid-template:
       "top" var(--header)
       "middle" minmax(0, 1fr)
@@ -489,13 +411,9 @@
       / minmax(0, 1fr);
   }
 
-  .editor:has(> .right:not(.brief), > .right > .sheet),
-  .editor[data-topic="parts"] {
+  .editor[data-stage="crochet"],
+  .editor:is([data-topic="parts"], [data-topic="yarn"]) {
     --below: min(50dvh, 400px);
-  }
-
-  .editor[data-mode="drawing"]:not(.pen) {
-    --below: 42dvh;
   }
 
   .editor.pen {
@@ -552,8 +470,16 @@
     animation: arrive 0.6s;
   }
 
-  .right:not(.brief) > * {
-    animation-name: arrive-there;
+  /* What is chosen scrolls together with what is found about it. */
+  [data-topic="part"] .right {
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  [data-topic="part"] .right > * {
+    flex: none;
+    max-height: none;
+    overflow: visible;
   }
 }
 

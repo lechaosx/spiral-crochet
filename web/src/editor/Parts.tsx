@@ -9,7 +9,7 @@ import { usePreferences } from '../ui/preferences.ts';
 import { CloseButton } from '../ui/Sheet.tsx';
 import { formatLength } from '../units.ts';
 import { type FindingEntry, topicOf } from './Findings.tsx';
-import { partIn, type Topic } from './selection.ts';
+import { asPart, isSelected, selectionIn, type Topic } from './selection.ts';
 import { WeightIcon } from './WeightIcon.tsx';
 
 interface PartsProps {
@@ -40,7 +40,7 @@ export function Parts(props: PartsProps) {
   const names = partNames(shape);
   const canAdd = canAddPart(shape);
   const nodes = nodesOf(shape);
-  const chosen = partIn(topic);
+  const selection = selectionIn(topic);
   const list = useRef<HTMLElement>(null);
   /** The second click can meet a part that the first one has added. */
   const firstPressed = useRef<Element | null>(null);
@@ -66,19 +66,19 @@ export function Parts(props: PartsProps) {
           const extra = Math.round(100 * nodes[part + 1].fullness);
           const length = formatLength(fabricOf(shape, part), unit);
           const stitches = around?.[part + 1]?.toLocaleString('en');
-          // The first part has what is found where it begins.
-          const finding = findings.find(({ finding: one }) => {
-            const about = partIn(topicOf(one));
-            return about !== null && Math.max(0, about) === part;
-          });
+          const isChosen = isSelected(selection, 'section', part);
+          // What is found at a point is shown at the part that ends there.
+          const finding = findings.find(({ finding: one }) =>
+            isSelected(selectionIn(asPart(topicOf(one))), 'section', part),
+          );
           return (
             <li key={part}>
               <button
                 type="button"
                 className="row"
-                aria-pressed={chosen === part}
+                aria-pressed={isChosen}
                 onClick={({ detail }) => {
-                  if (chosen !== part) onTopic({ kind: 'section', index: part });
+                  if (!isChosen) onTopic({ kind: 'section', index: part });
                   else if (detail < 2) onTopic(null);
                 }}
                 onDoubleClick={(event) => {
@@ -118,7 +118,7 @@ export function Parts(props: PartsProps) {
         disabled={!canAdd || isAllKept}
         onClick={() => {
           onCommit(addPart(shape));
-          onTopic({ kind: 'point', index: names.length + 1 });
+          onTopic({ kind: 'section', index: names.length });
         }}
       >
         <Plus aria-hidden="true" />

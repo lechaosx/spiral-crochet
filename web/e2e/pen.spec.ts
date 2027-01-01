@@ -45,8 +45,8 @@ test('a tube is typed from the keyboard alone', async ({ page }) => {
   await page.keyboard.press('Enter');
   await settled(page);
   await parts(page).first().getByRole('button').click();
-  await expect(field(page, 'Around')).toHaveValue('30');
-  await expect(field(page, 'Along the fabric')).toHaveValue('12.5');
+  await expect(field(page, 'Around its end')).toHaveValue('30');
+  await expect(field(page, 'Length')).toHaveValue('12.5');
   expect(await patternLines(page)).toMatch(/stitches\d\d\sHDC/);
 });
 
@@ -141,7 +141,7 @@ test('what is typed comes into view, whatever its size', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(points(page)).toHaveCount(2);
   await zoomIn(page, 5);
-  await page.getByRole('button', { name: 'Show all of it' }).click();
+  await page.getByRole('button', { name: 'Show all' }).click();
   await expect(areInView).toPass();
 });
 

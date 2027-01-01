@@ -83,7 +83,6 @@ export async function toWhole(page: Page): Promise<void> {
   const back = page
     .locator('.left, .right')
     .getByRole('button', { name: /^(Close|Back)$/ })
-    .or(page.locator('.start-panel > .back'))
     .filter({ visible: true });
   while (!(await whole.isVisible())) await back.click();
 }
@@ -96,22 +95,6 @@ export async function choosePart(page: Page, name: string): Promise<void> {
     await page.locator('.to-parts button').click();
   }
   if ((await part.getAttribute('aria-pressed')) !== 'true') await part.click();
-}
-
-/** Opens the point where the first part begins. */
-export async function openStart(page: Page, first: string): Promise<void> {
-  await choosePart(page, first);
-  await openFull(page);
-  await page
-    .locator('.part-panel')
-    .getByRole('button', { name: /^Start/ })
-    .click();
-}
-
-/** Shows all about a part, of which a phone has the sizes alone at first. */
-export async function openFull(page: Page): Promise<void> {
-  const more = page.getByRole('button', { name: 'More about it' });
-  if (await more.isVisible()) await more.click();
 }
 
 /** Opens what there is about the yarn and the stitch. */
@@ -144,22 +127,6 @@ export async function openShare(page: Page): Promise<Locator> {
   if (!(await share.isVisible())) await toWhole(page);
   await share.click();
   return page.getByRole('dialog', { name: 'Share' });
-}
-
-/** Opens what is rarely needed about the part that is chosen, and something of that. */
-export async function openRest(
-  page: Page,
-  title?: 'Extra fabric' | 'Outline' | 'Sideways shift',
-): Promise<void> {
-  await openFull(page);
-  const rest = page.locator('.part-panel details').first();
-  const open = async (details: Locator) => {
-    if (!(await details.evaluate((element: HTMLDetailsElement) => element.open))) {
-      await details.locator('> summary').click();
-    }
-  };
-  await open(rest);
-  if (title) await open(rest.locator('details', { hasText: title }));
 }
 
 /** Zooms the drawing in, around the middle of it. */
@@ -368,7 +335,7 @@ export async function expectNoWayBackAtOnce(
 export const controls = (page: Page, within = 'body') =>
   page.locator(within).evaluate((root) => {
     const places: Record<string, string> = {};
-    for (const element of root.querySelectorAll('button, input, select, summary, h3, legend')) {
+    for (const element of root.querySelectorAll('button, input, select, h3, legend')) {
       if (element.closest('.mat, .chip, .findings, .lines, .popup')) continue;
       const { x, y, width, height } = element.getBoundingClientRect();
       if (width === 0) continue;

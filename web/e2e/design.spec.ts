@@ -1,17 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 import {
   choosePoint,
-  controls,
   done,
   dragPoint,
   draw,
   field,
   goOnAt,
   goTo,
-  openRest,
   openSettings,
   openShare,
-  openStart,
   openYarn,
   patternLines,
   pointAt,
@@ -27,6 +24,8 @@ import {
 } from './helpers.ts';
 
 const across = (page: Page) => field(page, 'Across');
+const chosenPoint = (page: Page, name: string) =>
+  page.locator('.part-panel').getByRole('heading', { name, exact: true });
 const partRow = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Parts of the object' }).getByRole('button', {
     name: new RegExp(`^${name}`),
@@ -40,7 +39,7 @@ test('dragging a point changes its size, the stitches and the pattern', async ({
   const before = await patternLines(page);
   await dragPoint(page, 2, { x: 80, y: 0 });
   await settled(page);
-  await expect(page.getByRole('heading', { name: 'Side', level: 2 })).toBeAttached();
+  await expect(chosenPoint(page, 'End')).toBeVisible();
   expect(Number(await across(page).inputValue())).toBeGreaterThan(11);
   await expect(stitchesAround(page, 60)).toHaveCount(0);
   expect(await patternLines(page)).not.toBe(before);
@@ -58,13 +57,13 @@ test('the width of an object takes a part along that is as wide, and its end goe
   await around('Crown', 109);
   await around('Wall', 109);
   await partRow(page, 'Wall').click();
-  await type(page, 'Across', '17');
+  await type(page, 'Across its end', '17');
   await around('Wall', 103);
   await around('Crown', 109);
   await partRow(page, 'Crown').click();
-  await type(page, 'Across', '17');
+  await type(page, 'Across its end', '17');
   await around('Crown', 103);
-  await type(page, 'Across', '18');
+  await type(page, 'Across its end', '18');
   await around('Wall', 109);
 });
 
@@ -106,7 +105,7 @@ test('points are taken where sizes stand, and sizes where they are free', async 
   await draw(page);
   await zoomIn(page, 0);
   await page.mouse.wheel(0, -150);
-  const crown = page.getByRole('button', { name: /^End of Crown/ });
+  const crown = page.getByRole('button', { name: /^Crown to Wall/ });
   const mark = await crown.locator('.body-mark').boundingBox();
   if (mark === null) throw new Error('The end of Crown is not in view');
   const [x, y] = [mark.x + mark.width / 2, mark.y + mark.height / 2];
@@ -162,18 +161,11 @@ test('a side is chosen as well as the point at its end, however short it is', as
     await expect(page.locator('.point')).toHaveCount(7);
   }
   await expect(field(page, 'Name of the part')).toHaveValue('Cylinder');
-  await expect(page.getByRole('radio', { name: 'Its side' })).toBeChecked();
-  const before = Object.values(await controls(page));
 
   await page.mouse.click(to.x, to.y);
   await expect(end).toHaveAttribute('aria-pressed', 'true');
   await expect(side).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByRole('radio', { name: 'Point at its end' })).toBeChecked();
-  expect(Object.values(await controls(page))).toEqual(before);
-
-  await page.getByRole('radio', { name: 'Point at its end' }).focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(side).toHaveAttribute('aria-pressed', 'true');
+  await expect(chosenPoint(page, 'Cylinder to Brim')).toBeVisible();
 });
 
 test('a side after what is crocheted becomes another curve', async ({ page }) => {
@@ -195,10 +187,10 @@ test('a part after what is crocheted is resized and leaves that alone', async ({
   await goOnAt(page, '41\u00a0HDC, INC');
   await goTo(page, 'Design');
   await partRow(page, 'Cylinder').click();
-  await type(page, 'Around', '55');
-  await expect(field(page, 'Around')).toHaveValue('55');
+  await type(page, 'Around its end', '55');
+  await expect(field(page, 'Around its end')).toHaveValue('55');
   await partRow(page, 'Crown').click();
-  await expect(field(page, 'Around')).toHaveValue('51.6');
+  await expect(field(page, 'Around its end')).toHaveValue('51.6');
 });
 
 test('what is crocheted stays as drawn when the part after it is resized, also while dragging', async ({
@@ -236,21 +228,19 @@ test('what is crocheted stays as drawn when the part after it is resized, also w
 test('an edit that would change what is crocheted is refused with a word', async ({ page }) => {
   await startWith(page, 'Mushroom hat');
   await partRow(page, 'Shoulder').click();
-  await openRest(page, 'Extra fabric');
-  await type(page, 'More stitches than lie flat', '50');
+  await type(page, 'Extra fabric', '50');
   await partRow(page, 'Crown').click();
-  await type(page, 'More stitches than lie flat', '100');
+  await type(page, 'Extra fabric', '100');
   await startCrocheting(page);
   const shoulder = page.locator('.lines [role="group"]').filter({ hasText: 'Shoulder' });
   await shoulder.getByRole('option').nth(3).click();
   await page.getByRole('button', { name: 'I am here' }).click();
   await goTo(page, 'Design');
-  await openRest(page, 'Extra fabric');
-  await type(page, 'More stitches than lie flat', '5');
+  await type(page, 'Extra fabric', '5');
   const refusal = page.getByText('Shoulder is crocheted, so that was not done');
   await expect(refusal).toBeVisible();
-  await expect(field(page, 'More stitches than lie flat')).toHaveValue('100');
-  await type(page, 'Around', '53');
+  await expect(field(page, 'Extra fabric')).toHaveValue('100');
+  await type(page, 'Around its end', '53');
   await expect(refusal).toHaveCount(0);
 });
 
@@ -261,7 +251,8 @@ test('a side that would leave no room cannot be chosen', async ({ page }) => {
   await page.getByLabel('Oval').check();
   await expect(page.getByLabel('Out', { exact: true })).toBeChecked();
   await expect(page.getByLabel('In', { exact: true })).toBeDisabled();
-  await expect(page.getByText(/^Bulging the other way, it would run into/)).toBeVisible();
+  await page.getByLabel('In', { exact: true }).hover({ force: true });
+  await expect(page.getByText(/^Would run into the centre line/)).toBeVisible();
 });
 
 test('a side becomes another curve and leaves the points and the other sides', async ({ page }) => {
@@ -328,21 +319,23 @@ test('what is typed is kept when something in the drawing is pressed', async ({ 
   await startWith(page, 'Vase');
   await draw(page);
   await partRow(page, 'Belly').click();
-  await field(page, 'Around').fill('50');
+  await field(page, 'Around its end').fill('50');
   const rim = await pointAt(page, 5);
   await page.mouse.click(rim.x, rim.y);
-  await expect(field(page, 'Name of the part')).toHaveValue('Rim');
+  await expect(chosenPoint(page, 'End')).toBeVisible();
   await expect(partRow(page, 'Belly')).toBeVisible();
+  await partRow(page, 'Rim').click();
   await field(page, 'Name of the part').fill('Lip');
   await dragPoint(page, 4, { x: 20, y: 0 });
   await expect(partRow(page, 'Lip')).toBeVisible();
+  await partRow(page, 'Neck').click();
   await field(page, 'Name of the part').fill('Throat');
   const [bottom, belly] = [await pointAt(page, 1), await pointAt(page, 2)];
   await page.mouse.click((bottom.x + belly.x) / 2, belly.y);
   await expect(field(page, 'Name of the part')).toHaveValue('Bottom');
   await expect(partRow(page, 'Throat')).toBeVisible();
   await partRow(page, 'Belly').click();
-  await expect(field(page, 'Around')).toHaveValue('50');
+  await expect(field(page, 'Around its end')).toHaveValue('50');
 });
 
 test('sizes are typed in the drawing, one after the other', async ({ page }) => {
@@ -382,7 +375,7 @@ test('an object goes on after its last part, unless its end is closed', async ({
   await add.click();
   await expect(field(page, 'Name of the part')).toHaveValue('Part 3');
   await expect(page.getByTestId('point-4')).toBeInViewport();
-  await expect(page.getByTestId('point-4')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('side-3')).toHaveAttribute('aria-pressed', 'true');
   await settled(page);
   await choosePoint(page, 4);
   await type(page, 'Across', '0');
@@ -395,10 +388,8 @@ test('a part is renamed, split and removed', async ({ page }) => {
   await partRow(page, 'Neck').click();
   await type(page, 'Name of the part', 'Long and very slender neck that hardly ends');
   await expect(partRow(page, 'Long and very')).toBeVisible();
-  await openRest(page);
   await page.getByRole('button', { name: 'Split in two' }).click();
   await expect(page.locator('.parts li')).toHaveCount(5);
-  await openRest(page);
   await page.getByRole('button', { name: 'Remove' }).click();
   await expect(page.locator('.parts li')).toHaveCount(4);
   await partRow(page, 'Long and very').click();
@@ -414,7 +405,7 @@ test('a new gauge changes the stitches and keeps the sizes', async ({ page }) =>
   await type(page, 'Width of 10 stitches', '26 mm');
   await partRow(page, 'Side').click();
   await expect(stitchesAround(page, 121)).toBeVisible();
-  await expect(across(page)).toHaveValue('10');
+  await expect(field(page, 'Across its end')).toHaveValue('10');
 });
 
 test('the pattern calls the stitch what the user calls it', async ({ page }) => {
@@ -479,61 +470,34 @@ test('a short name of its own keeps the sizes that are set, and what to do', asy
 test('a side keeps its line, and only joins that it can make are offered', async ({ page }) => {
   await startWith(page, 'Round hat');
   await draw(page);
-  await partRow(page, 'Crown').click();
+  await choosePoint(page, 2);
   await expect(page.getByRole('radio', { name: 'Smooth', exact: true })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Extra smooth' })).toBeDisabled();
-  await expect(page.getByText(/^Extra smooth cannot be: one of the two sides/)).toBeVisible();
+  await partRow(page, 'Crown').click();
   await expect(page.locator('.handle')).toHaveCount(0);
 
   await page.getByLabel('Free', { exact: true }).check();
   await expect(page.locator('.handle')).toHaveCount(2);
+  await choosePoint(page, 2);
   await page.getByRole('radio', { name: 'Extra smooth' }).check();
   await dragPoint(page, 2, { x: 30, y: 20 });
   await expect(page.getByRole('radio', { name: 'Extra smooth' })).toBeChecked();
+  await partRow(page, 'Crown').click();
   await expect(page.getByLabel('Free', { exact: true })).toBeChecked();
 
   await page.getByLabel('Straight').check();
-  await expect(page.getByText(/^Extra smooth does not hold now/)).toBeVisible();
+  await choosePoint(page, 2);
+  await page.getByRole('radio', { name: 'Extra smooth' }).hover({ force: true });
+  await expect(page.getByText(/^Does not hold now/)).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Extra smooth' })).toBeChecked();
   await expect(page.getByTestId('point-2')).toHaveAccessibleName(/does not hold now/);
 });
 
-test('the first part leads to the size that it begins with, and back', async ({ page }) => {
+test('the size that the first part begins with is set at its first point', async ({ page }) => {
   await startWith(page, 'Cone');
-  await openStart(page, 'Side');
+  await choosePoint(page, 1);
   await type(page, 'Across', '10');
-  await page.locator('.part-panel').getByRole('button', { name: 'Side' }).click();
-  const start = page.locator('.part-panel').getByRole('button', { name: /^Start/ });
-  await expect(start).toHaveText('Start31.4 cm around');
-  await expect(partRow(page, 'Side')).toHaveAttribute('aria-pressed', 'true');
   expect(await patternLines(page)).toMatch(/stitches60\sHDC/);
-});
-
-test('the keys go along to the start of the first part, and back', async ({ page }) => {
-  await startWith(page, 'Vase');
-  await partRow(page, 'Bottom').focus();
-  await page.keyboard.press('Enter');
-  const panel = page.locator('.part-panel');
-  const start = panel.getByRole('button', { name: /^Start/ });
-  const back = panel.getByRole('button', { name: 'Bottom' });
-  const leave = {
-    Escape: () => page.keyboard.press('Escape'),
-    'the way back': async () => {
-      await back.focus();
-      await page.keyboard.press('Enter');
-    },
-  };
-  for (const [way, go] of Object.entries(leave)) {
-    await start.focus();
-    await page.keyboard.press('Enter');
-    await expect(panel.getByRole('heading', { name: 'Start' }), way).toBeVisible();
-    await page.keyboard.press('Tab');
-    await expect(back, way).toBeFocused();
-    await go();
-    await expect(start, way).toBeFocused();
-  }
-  await page.keyboard.press('Escape');
-  await expect(partRow(page, 'Bottom')).toBeFocused();
 });
 
 test('undo and redo take back whole drags', async ({ page }) => {
@@ -587,7 +551,7 @@ test('a dragged point stays under the pointer when the view changes', async ({ p
     await page.mouse.wheel(0, -200);
     await page.mouse.move(at.x + 40, at.y - 20, { steps: 3 });
     await isUnder(at.x + 40, at.y - 20);
-    await page.getByRole('button', { name: 'Show all of it' }).press('Enter');
+    await page.keyboard.press('0');
     await page.setViewportSize({ width: 1100, height: 640 });
     await expect
       .poll(() => page.locator('.drawing > svg').evaluate(({ clientHeight }) => clientHeight))
@@ -629,11 +593,10 @@ test('a point dragged out of view is brought back with the object', async ({ pag
 test('keys on the buttons of the drawing leave the shape alone', async ({ page }) => {
   await startWith(page, 'Cone');
   await choosePoint(page, 2);
-  await openRest(page, 'Outline');
   await type(page, 'Square', '50');
   await page.getByLabel('Front', { exact: true }).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.mode-bar').getByLabel('Side')).toBeChecked();
+  await expect(page.locator('.over-mat').getByLabel('Side')).toBeChecked();
   const around = await field(page, 'Around').inputValue();
   await page.getByRole('button', { name: 'Snap' }).click();
   await page.keyboard.press('Backspace');
@@ -657,7 +620,7 @@ test('the shape can be edited from the keyboard alone', async ({ page }) => {
     await page.keyboard.press(key);
     await expect(across(page)).toHaveValue('10');
   }
-  await openRest(page);
+  await page.getByTestId('side-1').focus();
   await page.getByRole('button', { name: 'Split in two' }).press('Enter');
   await expect(page.getByTestId('point-3')).toBeVisible();
   await choosePoint(page, 2);
@@ -667,7 +630,7 @@ test('the shape can be edited from the keyboard alone', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Edit drawing' })).toBeVisible();
 });
 
-test('a side can be bent, and a click on the chosen one adds a point', async ({ page }) => {
+test('a side can be bent, and only the plus beside it adds a point', async ({ page }) => {
   await startWith(page, 'Cone');
   await draw(page);
   const [from, to] = [await pointAt(page, 1), await pointAt(page, 2)];
@@ -685,9 +648,17 @@ test('a side can be bent, and a click on the chosen one adds a point', async ({ 
   await page.keyboard.press('Control+z');
 
   await expect(page.getByTestId('point-3')).toHaveCount(0);
-  await page.mouse.click(middle.x, middle.y);
+  for (let i = 0; i < 3; i++) await page.mouse.click(middle.x, middle.y);
+  await expect(page.getByTestId('side-1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('point-3')).toHaveCount(0);
+
+  const quarter = { x: (3 * from.x + to.x) / 4, y: (3 * from.y + to.y) / 4 };
+  await page.mouse.move(quarter.x, quarter.y);
+  await page.locator('.adding').click();
   await expect(page.getByTestId('point-3')).toBeVisible();
   await expect(page.getByTestId('point-2')).toHaveAttribute('aria-pressed', 'true');
+  const added = await pointAt(page, 2);
+  expect(Math.hypot(added.x - quarter.x, added.y - quarter.y)).toBeLessThan(12);
 });
 
 test('an outline is stretched and shifted from above, and keeps its size around', async ({
@@ -707,12 +678,9 @@ test('an outline is stretched and shifted from above, and keeps its size around'
     await page.mouse.move(at.x + x, at.y + y, { steps: 5 });
     await page.mouse.up();
   };
-  await openRest(page);
   await drag('[data-testid="handle-width"] rect', 50, 0);
   await expect(field(page, 'Around')).toHaveValue(around);
-  await expect(page.locator('details .details summary', { hasText: 'Outline' })).toContainText(
-    ' × ',
-  );
+  expect(Number(await field(page, 'Width to depth').inputValue())).toBeGreaterThan(1);
 
   const outline = await page.getByTestId('outline-3').locator('.line').boundingBox();
   if (outline === null) throw new Error('The outline is not in view');
@@ -720,15 +688,16 @@ test('an outline is stretched and shifted from above, and keeps its size around'
   await page.mouse.down();
   await page.mouse.move(outline.x + 41, outline.y + outline.height / 2, { steps: 5 });
   await page.mouse.up();
-  await expect(page.locator('summary', { hasText: 'Sideways shift' })).not.toContainText('None');
+  expect(Number(await field(page, 'To the right').inputValue())).toBeGreaterThan(0);
   await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
 });
 
 test('a shape that cannot be made is drawn, explained and can be put right', async ({ page }) => {
   await startWithWalledHat(page);
   const pattern = await patternLines(page);
-  await choosePoint(page, 6);
-  await type(page, 'Along the fabric', '1.5');
+  await draw(page);
+  await partRow(page, 'Brim').click();
+  await type(page, 'Length', '1.5');
   await expect(
     page
       .locator('.findings')
@@ -775,8 +744,6 @@ const isApart = (a: Box, b: Box) =>
 test('marks of a low point stay within the drawing', async ({ page }) => {
   await startWith(page, 'Vase');
   await choosePoint(page, 1);
-  await openRest(page, 'Outline');
-  await openRest(page, 'Sideways shift');
   for (const point of [1, 2, 3, 4, 5]) {
     await choosePoint(page, point);
     await type(page, 'Width to depth', '6');
@@ -787,10 +754,15 @@ test('marks of a low point stay within the drawing', async ({ page }) => {
   const marks = await boxes(page, '.mark .weight');
   expect(marks.length).toBeGreaterThan(3);
   for (const { bottom } of marks) expect(bottom).toBeLessThanOrEqual(drawing.bottom);
-  const [note] = await boxes(page, '.mat-note');
-  for (const other of [...marks, ...(await boxes(page, '.tag'))]) {
-    expect(isApart(other, note), JSON.stringify([other, note])).toBe(true);
-  }
+});
+
+test('the width of a flat bottom can be read and typed beside the start', async ({ page }) => {
+  await startWith(page, 'Basket');
+  await draw(page);
+  await choosePoint(page, 2);
+  await type(page, 'Width to depth', '2');
+  const [width] = await boxes(page, '.tag.in-line');
+  for (const mark of await boxes(page, '.body-mark')) expect(isApart(width, mark)).toBe(true);
 });
 
 test('sizes cover neither each other nor points nor buttons', async ({ page }) => {
@@ -863,7 +835,6 @@ test('an outline that takes too much fabric is drawn, and is there after a reloa
 }) => {
   await startWithWalledHat(page);
   await choosePoint(page, 4);
-  await openRest(page, 'Outline');
   await type(page, 'Width to depth', '6');
   await expect(page.locator('.findings')).toContainText('Not enough fabric');
   await settled(page);
@@ -877,13 +848,9 @@ test('outline, shift and extra fabric all change the pattern', async ({ page }) 
   await startWith(page, 'Round hat');
   await partRow(page, 'Wall').click();
   const steps: readonly (readonly [string, () => Promise<unknown>])[] = [
-    ['square', () => openRest(page, 'Outline').then(() => type(page, 'Square', '100'))],
-    ['shift', () => openRest(page, 'Sideways shift').then(() => type(page, 'To the right', '3'))],
-    [
-      'fabric',
-      () =>
-        openRest(page, 'Extra fabric').then(() => type(page, 'More stitches than lie flat', '20')),
-    ],
+    ['square', () => type(page, 'Square', '100')],
+    ['fabric', () => type(page, 'Extra fabric', '20')],
+    ['shift', () => choosePoint(page, 3).then(() => type(page, 'To the right', '3'))],
   ];
   for (const [name, change] of steps) {
     const before = await patternLines(page);

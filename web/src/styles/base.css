@@ -81,7 +81,7 @@ button:hover:not(:disabled, [aria-pressed="true"]),
   background: var(--hover);
 }
 
-button:disabled {
+button:is(:disabled, [aria-disabled="true"]) {
   color: var(--ink-faint);
   border-color: var(--rule);
   cursor: default;
@@ -396,6 +396,7 @@ input[type="radio"] {
 }
 
 .options {
+  position: relative;
   display: flex;
   border: 1px solid var(--edge);
   border-radius: 3px;
@@ -407,7 +408,7 @@ input[type="radio"] {
   position: relative;
 }
 
-.options label + label {
+.options label ~ label {
   border-left: 1px solid var(--rule);
 }
 
@@ -430,6 +431,12 @@ input[type="radio"] {
   padding: 0 8px;
   font-size: 13px;
   white-space: nowrap;
+}
+
+/* In the line of a heading */
+.corner .options label > span {
+  min-height: 24px;
+  padding: 0 9px;
 }
 
 /* What is set, which is quieter than what is to be pressed */
@@ -464,20 +471,56 @@ input[type="radio"] {
   stroke-width: 2;
 }
 
-.options input:disabled {
+.options input:is(:disabled, [aria-disabled="true"]) {
   cursor: default;
 }
 
-.options input:disabled + span {
+.options input:is(:disabled, [aria-disabled="true"]) + span {
   color: var(--ink-faint);
+}
+
+/* It is set, and does not hold. */
+.options input[aria-invalid="true"] + span {
+  box-shadow: inset 0 0 0 1.5px var(--bad);
+  color: var(--bad);
 }
 
 .options input:disabled:checked + span {
   box-shadow: inset 0 0 0 1.5px var(--ink-faint);
 }
 
-.options input:hover:not(:disabled, :checked) + span {
+.options input:hover:not(:disabled, [aria-disabled="true"], :checked) + span {
   background: var(--hover);
+}
+
+/* Why it cannot be, above all of the options, where neither a finger nor the end of a panel hides it */
+.why {
+  display: none;
+  position: absolute;
+  z-index: 4;
+  bottom: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  padding: 6px 9px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
+
+:is(label, button):hover + .why,
+label:has(:focus) + .why,
+button:focus + .why {
+  display: block;
+}
+
+.options:has(label:hover + .why) label:has(:focus):not(:hover) + .why {
+  display: none;
 }
 
 details > summary {
@@ -505,17 +548,6 @@ details[open] > summary::before {
 
 details > summary::-webkit-details-marker {
   display: none;
-}
-
-summary .result {
-  margin-left: auto;
-  color: var(--ink-soft);
-  font-size: 13px;
-  font-weight: 400;
-}
-
-.details {
-  position: relative;
 }
 
 .weight {

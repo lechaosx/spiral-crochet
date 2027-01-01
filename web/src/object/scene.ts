@@ -22,8 +22,8 @@ import type { Shape } from '../shape/nodes.ts';
 import type { StartsAt } from '../shape/view.ts';
 import { COLOURS, type Colours, tileMaterial, tileUniforms } from './materials.ts';
 import { CORNERS, LOOKS, middleOf, type ObjectModel, TILE_TRIANGLES } from './model.ts';
-import { boundsOfRings, outlineOf, type Rings, ringsOf } from './outline.ts';
-import { createViewpoint, type Seen } from './viewpoint.ts';
+import { boundsOfRings, lineBeside, outlineOf, type Rings, ringsOf, sideOf } from './outline.ts';
+import { createViewpoint, type Seen, type Viewpoint } from './viewpoint.ts';
 
 /** Everything that decides what is seen, apart from where it is seen from. */
 export interface Sight {
@@ -65,6 +65,9 @@ export interface ObjectScene {
   reveal(stitch: number): void;
   /** Goes close to a stitch, unless the user has chosen what is in view and it does not insist. */
   approach(stitch: number, insists: boolean): void;
+  /** Turns the object into how a flat sheet shows it, or back, as the viewpoint does. */
+  glide: Viewpoint['glide'];
+  land(): void;
   /** Takes the colours of the style sheet again. */
   repaint(): void;
   dispose(): void;
@@ -135,11 +138,11 @@ export function createScene(
   const draw = () => {
     frame = 0;
     if (sight === null || canvas.clientWidth === 0) return;
-    renderer.render(scene, view.camera);
+    renderer.render(scene, view.camera());
     onSeen(view.seen());
     placeSizes();
     const { clientWidth: width, clientHeight: height } = canvas;
-    const line = wanted === null ? '' : outlineOf(wanted, view.camera, width, height);
+    const line = wanted === null ? '' : outlineOf(wanted, view.camera(), width, height);
     tags.wanted.setAttribute('d', line);
   };
   /** Tells the sizes where the object is, and the part that they are of. */
@@ -150,14 +153,12 @@ export function createScene(
     const { left, right, top, bottom, isUpright } = view.box();
     const { selection, model } = sight;
     const end = selection && selection.index + (selection.kind === 'section' ? 1 : 0);
-    const [from, to] = [end && end - 1, end].map((index) => {
-      const row = index === null ? undefined : model.drawn.points[Math.max(0, index)];
-      // An older object can have fewer points.
-      return row && leftmostOf(row, view.camera);
-    });
+    // An older object can have fewer points.
+    const row = end === null ? undefined : model.drawn.points[end];
+    const to = row && leftmostOf(row, view.camera());
     const [across, down] = [
       { left, right, 'end-x': to?.x },
-      { top, bottom, 'end-y': to?.y, 'from-y': from?.y },
+      { top, bottom, 'end-y': to?.y },
     ];
     for (const [name, at = 0] of Object.entries(across)) {
       element.style.setProperty(`--${name}`, `${(((at + 1) / 2) * width).toFixed(1)}px`);
@@ -166,6 +167,17 @@ export function createScene(
       element.style.setProperty(`--${name}`, `${(((1 - at) / 2) * height).toFixed(1)}px`);
     }
     element.classList.toggle('is-tilted', !isUpright);
+    const part = selection?.kind === 'section' ? model.drawn.parts[selection.index] : undefined;
+    if (part !== undefined) {
+      const side = sideOf(model.drawn, part, view.camera(), { width, height });
+      const isDownward = sight.startsAt === 'top';
+      const { path, label, away } = lineBeside(side, isDownward);
+      element.querySelector('path')?.setAttribute('d', path);
+      element.style.setProperty('--along-x', `${label.x.toFixed(1)}px`);
+      element.style.setProperty('--along-y', `${label.y.toFixed(1)}px`);
+      element.style.setProperty('--away-x', `${away.x}`);
+      element.style.setProperty('--away-y', `${away.y}`);
+    }
     element.hidden = false;
   };
   const render = () => {
@@ -258,7 +270,7 @@ export function createScene(
       ((event.clientX - left) / width) * 2 - 1,
       1 - ((event.clientY - top) / height) * 2,
     );
-    raycaster.setFromCamera(at, view.camera);
+    raycaster.setFromCamera(at, view.camera());
     const { model } = sight;
     const [hit] = raycaster.intersectObject(fabric);
     if (hit?.faceIndex == null) return null;
@@ -355,6 +367,15 @@ export function createScene(
       const radius = Math.hypot(place.x - (from.x + to.x) / 2, place.z - (from.z + to.z) / 2);
       view.approach(place, outward, Math.max(NEAREST, 1.15 * radius), insists);
     },
+    glide: (...way) => {
+      // It was out of the page until now.
+      resize();
+      view.glide(...way);
+      // Until the next picture the one from before would stand there.
+      cancelAnimationFrame(frame);
+      draw();
+    },
+    land: view.land,
     repaint,
     dispose: () => {
       cancelAnimationFrame(frame);

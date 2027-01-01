@@ -1,13 +1,12 @@
 import { expect, type Page } from '@playwright/test';
 import {
   choosePart,
+  choosePoint,
   details,
   draw,
   goTo,
-  openRest,
   openSettings,
   openShare,
-  openStart,
   openYarn,
   setStep,
   settled,
@@ -48,9 +47,8 @@ const sideways = (page: Page) =>
       .map((one) => `${one.tagName}.${one.className} ${one.scrollWidth} > ${one.clientWidth}`),
   );
 
-test('nothing scrolls sideways, whatever is opened', async ({ page }) => {
-  test.slow();
-  for (const [width, height] of SIZES) {
+async function expectNothingSideways(page: Page, sizes: readonly (readonly [number, number])[]) {
+  for (const [width, height] of sizes) {
     const check = async (what: string) =>
       expect.soft(await sideways(page), `${what} at ${width} × ${height}`).toEqual([]);
     await page.setViewportSize({ width, height });
@@ -70,14 +68,15 @@ test('nothing scrolls sideways, whatever is opened', async ({ page }) => {
     await choosePart(page, 'Neck');
     for (const isDrawing of [false, true]) {
       if (isDrawing) await draw(page);
-      for (const name of ['Start', 'Neck']) {
-        await (name === 'Start' ? openStart(page, 'Bottom') : choosePart(page, name));
-        for (const title of ['Extra fabric', 'Outline', 'Sideways shift'] as const) {
-          await openRest(page, title);
-        }
-        await check(`${name}, ${isDrawing ? 'drawn' : 'on the object'}`);
-      }
+      await choosePart(page, 'Neck');
+      await check(`a part, ${isDrawing ? 'drawn' : 'on the object'}`);
     }
+    for (const point of [1, 4]) {
+      await choosePoint(page, point);
+      await check(`point ${point}`);
+    }
+    await page.getByRole('radio', { name: 'Above' }).check();
+    await check('from above');
     await page.getByRole('button', { name: 'Done' }).click();
 
     await goTo(page, 'Crochet');
@@ -94,10 +93,29 @@ test('nothing scrolls sideways, whatever is opened', async ({ page }) => {
     await check('a step');
     await goTo(page, 'Design');
     await choosePart(page, 'Neck');
-    await type(page, 'Around', '20');
+    await type(page, 'Around its end', '20');
     await settled(page);
     await check('a change ahead');
   }
+}
+
+test('nothing scrolls sideways, whatever is opened', async ({ page }) => {
+  test.slow();
+  await expectNothingSideways(page, SIZES);
+});
+
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('nothing scrolls sideways either, where panels stand beside the object', async ({
+    page,
+  }) => {
+    test.slow();
+    await expectNothingSideways(page, [
+      [768, 1024],
+      [740, 360],
+    ]);
+  });
 });
 
 test('what is in a panel keeps its width when a scroll bar comes', async ({ page }) => {

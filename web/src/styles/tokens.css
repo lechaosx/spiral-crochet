@@ -20,10 +20,6 @@
   --mat-line-strong: light-dark(#4b8573, #336856);
   --on-mat: light-dark(#cfe3da, #b3d0c4);
 
-  /* The bar over it, which is dark in both themes */
-  --bar: light-dark(#10332a, #0a1411);
-  --on-bar: light-dark(#ffffff, #ecf3ee);
-
   /* What is chosen: a plastic stitch marker */
   --marker: #ff2f86;
   --pick: light-dark(#ffe3ee, #4c1c33);

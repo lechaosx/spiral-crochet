@@ -73,7 +73,7 @@ export function Pen({ storage, onDone }: PenProps) {
     }
     return covered;
   }, [points, drawn]);
-  const sheet = useSheet<never>(bounds, 'top', MARGINS, {
+  const sheet = useSheet<never>(bounds, 'top', () => MARGINS, {
     placeOf: () => null,
     onTap: (_, at) => tap(at),
     onDrag: () => {},
@@ -253,13 +253,12 @@ export function Pen({ storage, onDone }: PenProps) {
         <Settings />
       </header>
       <main className="middle">
-        <div className="mode-bar" role="toolbar" aria-label="Drawing">
+        <div className="over-mat" role="toolbar" aria-label="Drawing">
           <SnapButton
             isOn={isSnapping}
             title="To each other and to round sizes"
             onChange={(isSnapping) => setPreferences({ isSnapping })}
           />
-          <ShowAllButton onClick={sheet.showAll} />
           <button
             type="button"
             className="way"
@@ -268,7 +267,7 @@ export function Pen({ storage, onDone }: PenProps) {
             onClick={() => finish()}
           >
             <Check aria-hidden="true" />
-            Done
+            <span>Done</span>
           </button>
         </div>
         <div className="mat">
@@ -338,6 +337,14 @@ export function Pen({ storage, onDone }: PenProps) {
                 </>
               )}
             </svg>
+            {sheet.isAway && (
+              <ShowAllButton
+                onClick={() => {
+                  sheet.showAll();
+                  root.current?.focus();
+                }}
+              />
+            )}
           </div>
           <p className="mat-note" role="status">
             {ADVICE[Math.min(2, points.length)]}
@@ -355,7 +362,7 @@ export function Pen({ storage, onDone }: PenProps) {
                     Math.max(12, anchor.x - side * 60 - (side > 0 ? 284 : 0)),
                   ),
                   // Above the advice in the corner
-                  top: Math.max(12, Math.min(size.height - 215, anchor.y - 60)) + 44,
+                  top: Math.max(56, Math.min(size.height - 215, anchor.y - 60)),
                 }
           }
         >

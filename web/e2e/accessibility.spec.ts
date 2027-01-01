@@ -1,13 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import {
+  choosePart,
   choosePoint,
   done,
   draw,
   goOnAt,
   goTo,
   openMenu,
-  openRest,
   openSettings,
   openShare,
   openYarn,
@@ -53,11 +53,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await check('from above');
     await page.getByRole('radio', { name: 'Front' }).check();
     await choosePoint(page, 6);
-    for (const title of ['Extra fabric', 'Outline', 'Sideways shift'] as const) {
-      await openRest(page, title);
-    }
+    await check('a point');
+    await choosePart(page, 'Brim');
     await type(page, 'Square', '20');
-    await type(page, 'Along the fabric', '1');
+    await type(page, 'Length', '1');
     await expect(page.locator('.findings')).toContainText('Not enough fabric');
     await settled(page);
     await check('a shape that cannot be made');
@@ -108,10 +107,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
       .click();
     await check('a part that is begun');
     await page.locator('.parts').getByRole('button', { name: /^Brim/ }).click();
-    await type(page, 'Around', '68');
+    await type(page, 'Around its end', '68');
     await settled(page);
     await check('a change ahead');
-    await type(page, 'Along the fabric', '1');
+    await type(page, 'Length', '1');
     await expect(page.locator('.findings')).toContainText('Not enough fabric');
     await goTo(page, 'Crochet');
     await expect(page.getByText('cannot be crocheted')).toBeVisible();

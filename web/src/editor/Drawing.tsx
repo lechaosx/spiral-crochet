@@ -1,5 +1,6 @@
 import { type Join, partNames, type RowProfile, sampleCurve } from '@spiral-crochet/core';
-import { type KeyboardEvent, type RefObject, useMemo, useRef, useState } from 'react';
+import { type RefObject, useMemo, useRef, useState } from 'react';
+import { type Stand, standAt } from '../object/stand.ts';
 import type { Spot } from '../pattern/spot.ts';
 import type { Finding } from '../pattern/summary.ts';
 import {
@@ -11,15 +12,16 @@ import {
   moveNode,
   moveSection,
   removeNode,
-  resizeEven,
   setFabricLength,
   sizeOf,
 } from '../shape/edits.ts';
 import { nodesOf, positionsOf, type Shape, type Side, sketchOf } from '../shape/nodes.ts';
+import { reachOf } from '../shape/outline.ts';
 import {
   boundsOf,
   centreOf,
   extentOf,
+  isRoundOutline,
   isTurned,
   roundStep,
   type SeenFrom,
@@ -29,11 +31,13 @@ import {
 } from '../shape/view.ts';
 import { usePreferences } from '../ui/preferences.ts';
 import { spread } from '../ui/spread.ts';
-import { formatLength, MEASURES, radiusPer } from '../units.ts';
+import { formatLength, radiusPer } from '../units.ts';
 import type { FindingEntry } from './Findings.tsx';
+import { columnsBeside, roomOnSheet } from './room.ts';
+import { aroundTag, axisTag, MeasureHead } from './row-tags.tsx';
 import { type SizeTag, SizeTags, TAG_WIDTH } from './SizeTags.tsx';
-import { isSelected, type Selection } from './selection.ts';
-import { Grid, linePath, type Place, useSheet } from './sheet.tsx';
+import { isPointLocked, isSelected, nameOfPoint, type Selection } from './selection.ts';
+import { Grid, linePath, type Place, ShowAllButton, useDrawingKeys, useSheet } from './sheet.tsx';
 import { WeightIcon } from './WeightIcon.tsx';
 
 export interface DrawingProps {
@@ -46,21 +50,17 @@ export interface DrawingProps {
   readonly onCommit: (shape: Shape, joins?: string) => void;
   /** Parts that are crocheted, or begun, and stay as they are. */
   readonly begun: number;
-  /** Gives others the way back to all of it. */
-  readonly showAll: RefObject<() => void>;
+  /** The size that is typed from the beginning, by its key. */
+  readonly typedSize: string | null;
+  /** Is told how the sheet shows the object. */
+  readonly stand: RefObject<Stand | null>;
 }
-
-/** Whether a point belongs to what is crocheted. */
-export const isPointLocked = (index: number, begun: number) => begun > 0 && index <= begun;
 
 interface SideDrawingProps extends DrawingProps {
   readonly seenFrom: SeenFrom;
   readonly findings: readonly FindingEntry[];
   readonly activeFinding: Finding | null;
   readonly onFinding: (finding: Finding) => void;
-  /** What the object would be with a problem solved. */
-  /** The size that is typed from the beginning, by its key. */
-  readonly typedSize: string | null;
 }
 
 type Grip =
@@ -68,21 +68,22 @@ type Grip =
   | { readonly kind: 'section'; readonly index: number }
   | { readonly kind: 'handle'; readonly index: number; readonly side: Side };
 
-/** Room around the object for its sizes, the numbers of the grid and the buttons. */
-const MARGINS = { top: 52, sides: 118 };
-const NARROW_MARGINS = { top: 44, sides: 86 };
 const SNAP_PIXELS = 7;
 /** Points can be held from this far away, but no further than halfway to the next one. */
 const HOLD = { least: 12, most: 22 };
+/** Things this close to a press can each be meant by it. */
+const UNCLEAR = { mouse: 5, finger: 22 };
+/** Pixels from a side to what adds a point to it */
+const ADDING_AWAY = 32;
 
 /** The object from the side, as large as it will be, to change its shape by hand. */
 export function Drawing(props: SideDrawingProps) {
   const { shape, startsAt, selection, onSelect, onPreview, onCommit, seenFrom } = props;
-  const { findings, activeFinding, begun, typedSize, showAll } = props;
-  const [{ unit, measure, isSnapping }, setPreferences] = usePreferences();
+  const { findings, activeFinding, begun, typedSize, stand } = props;
+  const [{ unit, measure, isSnapping }] = usePreferences();
   const [snap, setSnap] = useState<Snap | null>(null);
-  /** Where a click on the chosen side would add a point, from 0 to 1 along it. */
-  const [adding, setAdding] = useState(0.5);
+  /** Where the pointer was last on a chosen side, from 0 to 1 along it. A point can be added there. */
+  const [adding, setAdding] = useState({ segment: 0, at: 0.5 });
   /** What a press would take where the pointer is. */
   const [over, setOver] = useState<Grip | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -113,11 +114,7 @@ export function Drawing(props: SideDrawingProps) {
   const dragged = useRef<Shape | null>(null);
   const pointElements = useRef<(SVGGElement | null)[]>([]);
   const sideElements = useRef<(SVGGElement | null)[]>([]);
-  const isNarrow = window.innerWidth < 760;
-  // Buttons and sizes are larger for fingers.
-  const isTouched = window.matchMedia('(pointer: coarse), (width < 760px)').matches;
-  const margins = { ...(isNarrow ? NARROW_MARGINS : MARGINS), bottom: isTouched ? 74 : 58 };
-  const sheet = useSheet<Grip>(bounds, startsAt, margins, {
+  const sheet = useSheet<Grip>(bounds, startsAt, (size) => roomOnSheet(size).margins, {
     placeOf: (grip) => {
       // A side is dragged by both of its ends.
       if (grip.kind !== 'handle' && isPointLocked(grip.index, begun)) return null;
@@ -135,17 +132,15 @@ export function Drawing(props: SideDrawingProps) {
     onPress: (grip) => {
       if (grip.kind !== 'handle') onSelect(grip);
     },
-    onTap: (grip, _, event) => {
-      if (grip === null && !isSecondClick.current) onSelect(null);
-      if (pressed.current?.kind === 'point') onSelect(pressed.current);
-      if (
-        grip?.kind === 'section' &&
-        grip.index >= begun &&
-        !isShort(grip.index) &&
-        isSelected(chosenBefore.current, 'section', grip.index)
-      ) {
-        onCommit(addNode(shape, grip.index, nearestOn(grip.index, event)));
-        onSelect({ kind: 'point', index: grip.index + 1 });
+    onTap: (grip) => {
+      if (grip === null) {
+        if (!isSecondClick.current) onSelect(null);
+        return;
+      }
+      const meant = beneath.current ?? pressed.current;
+      if (meant !== null && meant.kind !== 'handle' && meant !== grip) {
+        pressed.current = meant;
+        onSelect(meant);
       }
     },
     onDrag: (grip, to, start, event) => {
@@ -164,12 +159,23 @@ export function Drawing(props: SideDrawingProps) {
     },
   });
   const { svg, size, view, at, press } = sheet;
-  showAll.current = sheet.showAll;
+  const { margins, gap, tagHeight, firstLevel } = roomOnSheet(size);
+  // What is the same from all sides is drawn from the front.
+  const aside = centreOf(shape.tip.offset, seenFrom) - centreOf(shape.tip.offset, side);
+  stand.current = sheet.isReady
+    ? standAt(seenFrom, { ...view, x: view.x + aside }, startsAt)
+    : null;
   const placeOf = (index: number) => at(centreAt(index) + positions[index].r, positions[index].z);
   const pressed = useRef<Grip | null>(null);
-  const hold = (event: React.PointerEvent, grip: Grip) => {
+  /** What else can be meant by a press, where what is next to it is chosen already. */
+  const beneath = useRef<Selection | null>(null);
+  const hold = (event: React.PointerEvent, grips: readonly [Grip, ...Grip[]]) => {
+    const [grip] = grips;
     chosenBefore.current = selection;
     pressed.current = grip;
+    const isAgain = grip.kind !== 'handle' && isSelected(selection, grip.kind, grip.index);
+    const other = grips.find((one, i) => i > 0 && one.kind !== 'handle');
+    beneath.current = isAgain && !isSecondClick.current ? ((other as Selection) ?? null) : null;
     press(event, draggedAt(event, grip));
   };
 
@@ -250,18 +256,34 @@ export function Drawing(props: SideDrawingProps) {
     return distances.indexOf(Math.min(...distances)) / (rows.length - 1);
   };
 
+  /** A place on a side, and one next to it inside the object. */
+  const besideSide = (segment: number, share: number) => {
+    const { rows } = sketch[segment];
+    const row = Math.round(share * (rows.length - 1));
+    const [before, from, after] = [
+      Math.max(0, row - 1),
+      row,
+      Math.min(rows.length - 1, row + 1),
+    ].map((i) => onSide(rows[i]));
+    const [dx, dy] = [after.x - before.x, after.y - before.y];
+    const by = ((startsAt === 'top' ? -1 : 1) * ADDING_AWAY) / Math.hypot(dx, dy);
+    return { at: share, from, to: { x: from.x + by * dy, y: from.y - by * dx } };
+  };
+
   const pressKey = (event: KeyboardEvent) => {
-    if (event.ctrlKey || event.metaKey) return;
     if (event.key === 'Escape') return onSelect(null);
     if (event.key === '+' || event.key === '=') return sheet.zoom(1.25);
     if (event.key === '-') return sheet.zoom(0.8);
     if (event.key === '0') return sheet.showAll();
-    const isOnShape = event.target === root.current || event.target instanceof SVGElement;
-    if (selection === null || !isOnShape) return;
+    if (selection === null) return;
     const { kind, index } = selection;
     if (isPointLocked(index, begun)) return;
+    const isSeen = sheet.isSeen(
+      kind === 'point' ? [placeOf(index)] : sketch[index].rows.map(onSide),
+    );
     if ((event.key === 'Delete' || event.key === 'Backspace') && kind === 'point') {
-      if (!canRemoveNode(shape)) return;
+      const isOnShape = event.target === root.current || event.target instanceof SVGElement;
+      if (!isOnShape || !isSeen || !canRemoveNode(shape)) return;
       event.preventDefault();
       onCommit(removeNode(shape, index));
       onSelect(null);
@@ -277,6 +299,7 @@ export function Drawing(props: SideDrawingProps) {
     const step = steps[event.key];
     if (step === undefined) return;
     event.preventDefault();
+    if (!isSeen) sheet.showAll();
     const by = (event.shiftKey ? 10 : 1) * (unit === 'in' ? 25.4 / 16 : 1);
     const [r, z] = [step[0] * by, step[1] * by];
     const from = positions[index];
@@ -288,7 +311,9 @@ export function Drawing(props: SideDrawingProps) {
     );
   };
 
-  const chooseByKey = (event: KeyboardEvent, chosen: Selection) => {
+  useDrawingKeys(root, pressKey, sheet.isReady ? seenFrom : null, typedSize !== null);
+
+  const chooseByKey = (event: React.KeyboardEvent, chosen: Selection) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     onSelect(chosen);
@@ -350,8 +375,11 @@ export function Drawing(props: SideDrawingProps) {
       };
     });
   const places = nodes.map((_, index) => placeOf(index));
-  /** Points and handles can be closer together than a finger is wide, and cover a short side. */
-  const nearestGrip = (event: React.PointerEvent): Grip => {
+  /**
+   * Points and handles can be closer together than a finger is wide, and cover a short side. All that
+   * can be meant, with the nearest first.
+   */
+  const gripsNear = (event: React.PointerEvent): readonly [Grip, ...Grip[]] => {
     const { left, top } = svg.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
     const shortSides = sketch.flatMap(({ rows }, index) =>
       isShort(index) ? [[{ kind: 'section', index }, onSide(rows[rows.length >> 1])] as const] : [],
@@ -361,10 +389,15 @@ export function Drawing(props: SideDrawingProps) {
       ...handles.map(({ index, side, to }) => [{ kind: 'handle', index, side }, to] as const),
       ...shortSides,
     ];
-    const distances = grips.map(([, { x, y }]) =>
-      Math.hypot(x - event.clientX + left, y - event.clientY + top),
-    );
-    return grips[distances.indexOf(Math.min(...distances))][0];
+    const reach = event.pointerType === 'mouse' ? UNCLEAR.mouse : UNCLEAR.finger;
+    const [nearest, ...others] = grips
+      .map(([grip, { x, y }]) => ({
+        grip,
+        away: Math.hypot(x - event.clientX + left, y - event.clientY + top),
+      }))
+      .sort((a, b) => a.away - b.away);
+    const near = others.filter(({ away }) => away <= reach);
+    return [nearest.grip, ...near.map(({ grip }) => grip)];
   };
   /**
    * What a press drags. For a finger at a point that is the short side which is chosen and ends there, as
@@ -395,13 +428,7 @@ export function Drawing(props: SideDrawingProps) {
 
   // Sizes stand in two columns beside the object, level with what they belong to as far as they fit.
   const [first, last] = [bounds.left, bounds.right].map((mm) => at(mm, 0).x);
-  const gap = isNarrow ? 14 : 40;
-  const tagHeight = isTouched ? 30 : 23;
-  const within = (x: number) => Math.min(size.width - TAG_WIDTH - 6, Math.max(30, x));
-  const columns = {
-    left: within(Math.min(first - gap - 26, size.width / 2 - 90) - TAG_WIDTH),
-    right: within(Math.max(last + gap, size.width / 2 + 60)),
-  };
+  const columns = columnsBeside(first, last, size, gap);
   const lengthMiddle = (segment: number) => (places[segment].y + places[segment + 1].y) / 2;
   const isShown = (y: number) => y > 0 && y < size.height;
   const spreadOut = (wanted: readonly number[]) => {
@@ -409,7 +436,7 @@ export function Drawing(props: SideDrawingProps) {
     const levels = spread(
       shown.map(({ y }) => y),
       tagHeight + 2,
-      42,
+      firstLevel,
       size.height - margins.bottom,
     );
     return new Map(shown.map(({ i }, k) => [i, levels[k]]));
@@ -421,22 +448,7 @@ export function Drawing(props: SideDrawingProps) {
   );
   const sizeTag = (index: number): readonly SizeTag[] => {
     const y = sizeLevels.get(index);
-    if (y === undefined) return [];
-    const where = index === 0 ? 'the start' : `the end of ${names[index - 1]}`;
-    return [
-      {
-        key: `size ${index}`,
-        label: `${measure === 'around' ? 'Around' : 'Across'} at ${where}`,
-        mm: sizeOf(shape, index) * MEASURES[measure],
-        least: 0,
-        column: 'right',
-        y,
-        isChosen: chosenPoint === index,
-        isLocked: isPointLocked(index, begun),
-        onChoose: () => onSelect({ kind: 'point', index }),
-        onCommit: (mm, joins) => onCommit(resizeEven(shape, index, mm / MEASURES[measure]), joins),
-      },
-    ];
+    return y === undefined ? [] : [aroundTag({ ...props, index, y, measure })];
   };
   const lengthTag = (segment: number): readonly SizeTag[] => {
     const y = lengthLevels.get(segment);
@@ -447,7 +459,7 @@ export function Drawing(props: SideDrawingProps) {
         label: `Length of ${names[segment]} along the fabric`,
         mm: fabricOf(shape, segment),
         least: 1,
-        column: 'left',
+        place: 'left',
         y,
         isChosen: chosenSide === segment,
         isWrong: tooShort.includes(segment),
@@ -461,6 +473,13 @@ export function Drawing(props: SideDrawingProps) {
     ...sizeTag(index),
     ...(index < sketch.length ? lengthTag(index) : []),
   ]);
+  if (chosenPoint !== null && !isRoundOutline(nodes[chosenPoint].section)) {
+    const axis = side === 'front' ? 'width' : 'depth';
+    // On the half without points, as the start can be level with it.
+    const middle = centreAt(chosenPoint) - reachOf(shape, chosenPoint, axis) / 2;
+    const { x, y } = at(middle, positions[chosenPoint].z);
+    tags.push(...axisTag({ ...props, index: chosenPoint, axis, x, y }));
+  }
   const ruler = columns.left + TAG_WIDTH + 14;
   const marks = findings.flatMap(({ finding, weight, title }) =>
     finding.spots.map((spot) => ({ finding, weight, title, spot: spotAt(spot, true) })),
@@ -468,13 +487,12 @@ export function Drawing(props: SideDrawingProps) {
   const markLevels = spread(
     marks.map(({ spot }) => spot.y + 14),
     24,
-    54,
+    firstLevel + 12,
     size.height - margins.bottom,
   );
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: keys reach it from the points inside
-    <div className="drawing" ref={root} tabIndex={-1} onKeyDown={pressKey}>
+    <div className="drawing" ref={root} tabIndex={-1}>
       <svg
         ref={svg}
         {...sheet.handlers}
@@ -533,15 +551,22 @@ export function Drawing(props: SideDrawingProps) {
               ref={(element) => {
                 sideElements.current[index] = element;
               }}
-              onPointerDown={(event) => hold(event, { kind: 'section', index })}
+              onPointerDown={(event) => {
+                setAdding({ segment: index, at: nearestOn(index, event) });
+                hold(event, [
+                  { kind: 'section', index },
+                  ...(isShort(index) ? gripsNear(event) : []).filter(
+                    (grip) => grip.kind !== 'section' || grip.index !== index,
+                  ),
+                ]);
+              }}
               onPointerMove={(event) => {
                 lightUp(event, { kind: 'section', index });
-                if (isChosen && !sheet.isDragging) setAdding(nearestOn(index, event));
+                if (isChosen && !sheet.isDragging) {
+                  setAdding({ segment: index, at: nearestOn(index, event) });
+                }
               }}
-              onPointerLeave={() => {
-                setOver(null);
-                setAdding(0.5);
-              }}
+              onPointerLeave={() => setOver(null)}
               onFocus={() => onSelect({ kind: 'section', index })}
               onKeyDown={(event) => chooseByKey(event, { kind: 'section', index })}
             >
@@ -555,9 +580,13 @@ export function Drawing(props: SideDrawingProps) {
           chosenSide >= begun &&
           !isShort(chosenSide) &&
           !sheet.isDragging && (
-            <g className="adding">
-              <Plus {...spotAt({ segment: chosenSide, at: adding })} />
-            </g>
+            <Adding
+              {...besideSide(chosenSide, adding.segment === chosenSide ? adding.at : 0.5)}
+              onAdd={(at) => {
+                onCommit(addNode(shape, chosenSide, at));
+                onSelect({ kind: 'point', index: chosenSide + 1 });
+              }}
+            />
           )}
         {snap !== null && chosenPoint !== null && (
           <SnapLines snap={snap} place={places[chosenPoint]} placeOf={placeOf} axis={at(0, 0).x} />
@@ -602,7 +631,6 @@ export function Drawing(props: SideDrawingProps) {
             const isInner = index > 0 && index < nodes.length - 1;
             const drawn = isInner ? sketch[index - 1].join : null;
             const isUnmet = drawn !== null && drawn !== join;
-            const where = index === 0 ? 'Start' : `End of ${names[index - 1]}`;
             const how = isInner ? `, joined ${JOINED[join]}` : '';
             const around = `${formatLength(sizeOf(shape, index), unit)} around`;
             return (
@@ -612,11 +640,11 @@ export function Drawing(props: SideDrawingProps) {
                 className={`point ${chosenPoint === index ? 'chosen' : ''} ${isOver('point', index) ? 'over' : ''} ${isUnmet ? 'unmet' : ''} ${isPointLocked(index, begun) ? 'locked' : ''}`}
                 role="button"
                 tabIndex={0}
-                aria-label={`${where}, ${around}, ${formatLength(positions[index].z, unit)} from the start${how}${isUnmet ? ', which does not hold now' : ''}${isPointLocked(index, begun) ? ', crocheted already' : ''}`}
+                aria-label={`${nameOfPoint(shape, index)}, ${around}, ${formatLength(positions[index].z, unit)} from the start${how}${isUnmet ? ', which does not hold now' : ''}${isPointLocked(index, begun) ? ', crocheted already' : ''}`}
                 aria-pressed={chosenPoint === index}
                 data-testid={`point-${index + 1}`}
-                onPointerDown={(event) => hold(event, nearestGrip(event))}
-                onPointerMove={(event) => lightUp(event, nearestGrip(event))}
+                onPointerDown={(event) => hold(event, gripsNear(event))}
+                onPointerMove={(event) => lightUp(event, gripsNear(event)[0])}
                 onPointerLeave={() => setOver(null)}
                 ref={(element) => {
                   pointElements.current[index] = element;
@@ -656,7 +684,7 @@ export function Drawing(props: SideDrawingProps) {
               key={`${index} ${handleSide}`}
               className="handle"
               data-testid={`handle-${index + 1}-${handleSide}`}
-              onPointerDown={(event) => hold(event, nearestGrip(event))}
+              onPointerDown={(event) => hold(event, gripsNear(event))}
               onMouseDown={focusPressed}
             >
               <circle className="hit" cx={to.x} cy={to.y} r="16" />
@@ -668,17 +696,16 @@ export function Drawing(props: SideDrawingProps) {
       <span className="tag-head in-left" style={{ left: columns.left }}>
         {unit} of fabric
       </span>
-      <button
-        type="button"
-        className="tag-head in-right"
-        style={{ left: columns.right }}
-        title={`Show sizes ${measure === 'around' ? 'across' : 'around'}`}
-        onClick={() => setPreferences({ measure: measure === 'around' ? 'across' : 'around' })}
-      >
-        {unit} {measure}
-      </button>
+      <MeasureHead left={columns.right} />
       <SizeTags tags={tags} unit={unit} columns={columns} height={tagHeight} openKey={typedSize} />
-      {!isRound && <p className="mat-note">The line is drawn as if it were round.</p>}
+      {sheet.isAway && (
+        <ShowAllButton
+          onClick={() => {
+            sheet.showAll();
+            root.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -722,11 +749,28 @@ function PointMark({ x, y, join }: Place & { readonly join: Join | null }) {
   );
 }
 
-const Plus = ({ x, y }: Place) => (
-  <>
-    <circle cx={x} cy={y} r="8" />
-    <path d={`M${x - 4} ${y}h8M${x} ${y - 4}v8`} />
-  </>
+interface AddingProps {
+  /** Where it is along the side, from 0 to 1, and on the sheet. */
+  readonly at: number;
+  readonly from: Place;
+  readonly to: Place;
+  readonly onAdd: (at: number) => void;
+}
+
+/** Adds a point. It stands beside the line, where no press that is meant for the line meets it. */
+const Adding = ({ at, from, to: { x, y }, onAdd }: AddingProps) => (
+  // biome-ignore lint/a11y/noStaticElementInteractions: the panel has a button that does it
+  <g
+    className="adding"
+    onPointerDown={(event) => event.stopPropagation()}
+    onClick={() => onAdd(at)}
+  >
+    <title>Split here</title>
+    <line x1={from.x} y1={from.y} x2={x} y2={y} />
+    <circle className="hit" cx={x} cy={y} r="20" />
+    <circle className="plus" cx={x} cy={y} r="9" />
+    <path d={`M${x - 4.5} ${y}h9M${x} ${y - 4.5}v9`} />
+  </g>
 );
 
 interface SnapLinesProps {

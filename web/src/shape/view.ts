@@ -92,6 +92,17 @@ export function isInView(bounds: Bounds, view: View, size: Size): boolean {
   );
 }
 
+/** Whether a view differs from one that shows everything by enough to want that back. */
+export function isOffFit(view: View, fitted: View, size: Size, isByHand: boolean): boolean {
+  const zoomed = Math.abs(Math.log(view.scale / fitted.scale));
+  const moved = Math.hypot(view.x - fitted.x, view.z - fitted.z) * fitted.scale;
+  // The object can have changed below it, which is no reason as long as it is well in view.
+  const most = isByHand
+    ? { zoomed: 0.01, moved: 2 }
+    : { zoomed: Math.log(1.5), moved: 0.25 * Math.min(size.width, size.height) };
+  return zoomed > most.zoomed || moved > most.moved;
+}
+
 /** Distance between the lines of a grid, from 1, 2 or 5 times a power of ten of the unit. */
 export function gridStep(pixelsPerUnit: number, leastPixels: number): number {
   const least = leastPixels / pixelsPerUnit;
@@ -215,21 +226,25 @@ export function snapPoint(
   /** Where it was dragged from, so that moving it one way leaves the other value as it is. */
   start?: MeridianPoint,
 ): Snap {
-  const near = (a: number, b: number) => Math.abs(a - b) <= reach;
-  const nearest = (value: number, key: 'r' | 'z') =>
+  const away = (value: number, key: 'r' | 'z') => Math.abs(value - wanted[key]);
+  /** Whether what it had is nearer than another value. */
+  const isKept = (value: number, key: 'r' | 'z') =>
+    start !== undefined && away(start[key], key) < away(value, key);
+  const isNear = (value: number, key: 'r' | 'z') =>
+    away(value, key) <= reach && !isKept(value, key);
+  const nearest = (key: 'r' | 'z') =>
     others
-      .filter(({ at }) => near(at[key], value))
-      .sort((a, b) => Math.abs(a.at[key] - value) - Math.abs(b.at[key] - value))[0];
+      .filter(({ at }) => isNear(at[key], key))
+      .sort((a, b) => away(a.at[key], key) - away(b.at[key], key))[0];
   const round = (key: 'r' | 'z') => {
     const value = Math.round(wanted[key] / steps[key]) * steps[key];
-    const isNearer = start && Math.abs(start[key] - wanted[key]) <= Math.abs(value - wanted[key]);
-    return isNearer ? start[key] : value;
+    return start && isKept(value, key) ? start[key] : value;
   };
 
-  const size = nearest(wanted.r, 'r');
-  const isOnAxis = wanted.r <= reach;
+  const size = nearest('r');
+  const isOnAxis = isNear(0, 'r');
   // Two points level with each other and of the same size would be one.
-  const height = nearest(wanted.z, 'z');
+  const height = nearest('z');
   const isSamePlace = !isOnAxis && size !== undefined && size.index === height?.index;
   return {
     at: {
@@ -239,4 +254,13 @@ export function snapPoint(
     sizeOf: isOnAxis ? 'axis' : (size?.index ?? null),
     heightOf: isSamePlace ? null : (height?.index ?? null),
   };
+}
+
+/** Takes a length over from another one that is close enough, or else a round number. */
+export function snapLength(wanted: number, others: readonly number[], reach: number, step: number) {
+  const [nearest] = others
+    .filter((other) => Math.abs(other - wanted) <= reach)
+    .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted));
+  const isOther = nearest !== undefined;
+  return { at: isOther ? nearest : Math.round(wanted / step) * step, isOther };
 }

@@ -8,7 +8,6 @@ import {
   goTo,
   goToLastStep,
   listed,
-  openRest,
   setStep,
   settled,
   startCrocheting,
@@ -34,7 +33,7 @@ const stays = async (page: Page) => {
 const resize = async (page: Page, part: string, around: string) => {
   await goTo(page, 'Design');
   await choosePart(page, part);
-  await type(page, 'Around', around);
+  await type(page, 'Around its end', around);
   await settled(page);
 };
 
@@ -98,7 +97,7 @@ test('a part can be added when the end is near, and taken away again', async ({ 
   await settled(page);
   await choosePart(page, 'Part 3');
   await expect(page.getByText('Crocheted already')).toHaveCount(0);
-  await type(page, 'Around', '70');
+  await type(page, 'Around its end', '70');
   await settled(page);
   await expect(page.locator('.parts')).toContainText('Part 3');
   await button(page, 'Undo').click();
@@ -113,14 +112,13 @@ test('who crochets on where the drawing lacks the part gets it back', async ({ p
   for (let i = 0; i < 4; i++) await done(page).click();
   await goTo(page, 'Design');
   await choosePart(page, 'Brim');
-  await type(page, 'Around', '75');
+  await type(page, 'Around its end', '75');
   await expect(page.locator('.findings')).toContainText('Not enough fabric');
   await toWhole(page);
   await type(page, 'Name of the object', 'For the garden');
   await page.getByRole('button', { name: /^Yarn and stitch/ }).click();
   await type(page, 'Yarn', 'Green wool');
   await choosePart(page, 'Edge');
-  await openRest(page);
   await button(page, 'Remove').click();
   await goTo(page, 'Crochet');
   await page.getByRole('option').last().click();
@@ -218,8 +216,8 @@ test('while a shape cannot be crocheted one goes on by the pattern before, which
   expect(next).not.toBe(own);
 
   await button(page, 'Go to Brim').click();
-  await expect(field(page, 'Around')).toHaveValue('75');
-  await type(page, 'Around', '70');
+  await expect(field(page, 'Around its end')).toHaveValue('75');
+  await type(page, 'Around its end', '70');
   await settled(page);
   await goTo(page, 'Crochet');
   await expect(why).toHaveCount(0);
@@ -235,7 +233,7 @@ test('a part that is begun by the pattern before is as it is crocheted, whatever
   const size = async () => {
     await goTo(page, 'Design');
     await choosePart(page, 'Brim');
-    return field(page, 'Around').inputValue();
+    return field(page, 'Around its end').inputValue();
   };
   const drawn = await size();
   await startCrocheting(page);
@@ -247,7 +245,7 @@ test('a part that is begun by the pattern before is as it is crocheted, whatever
   await button(page, 'I am here').click();
   await expect(page.getByText('cannot be crocheted')).toHaveCount(0);
   expect(await size()).toBe(drawn);
-  await expect(field(page, 'Around')).toBeDisabled();
+  await expect(field(page, 'Around its end')).toBeDisabled();
 });
 
 test('what is shown counts as made for what can still be changed, and nothing does before the start', async ({

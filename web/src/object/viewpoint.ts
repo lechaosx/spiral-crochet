@@ -1,6 +1,7 @@
 import type { Vec3 } from '@spiral-crochet/core';
 import { PerspectiveCamera, Spherical, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { between, type Pose, poseOf, type Stand, shortest, takePose } from './stand.ts';
 
 export interface Extent {
   readonly from: Vec3;
@@ -35,10 +36,8 @@ export interface Box {
 
 /** From where the object is seen, and everything that changes that. */
 export interface Viewpoint {
-  readonly camera: PerspectiveCamera;
+  camera(): PerspectiveCamera;
   seen(): Seen;
-  /** Pixels that a mm takes in the middle of the object. */
-  scale(): number;
   /** Takes the extent of the object. It keeps filling the view until the user zooms or moves it. */
   setExtent(extent: Extent): void;
   /** In the middle the object is, or beside it as far as it has to be to keep clear of the insets. */
@@ -59,6 +58,14 @@ export interface Viewpoint {
    * it. Where the user has zoomed or shows everything, that stays unless it is insisted on.
    */
   approach(place: Vector3, outward: Vector3, reach: number, insists: boolean): void;
+  /**
+   * Turns the object from how one flat sheet shows it to how another does, and keeps it so until it
+   * lands. Null is how it is seen otherwise, which stays as it is. Tells whether it came to the end,
+   * which it does not where drawing it takes too long.
+   */
+  glide(from: Stand | null, to: Stand | null, onEnd: (isWhole: boolean) => void): void;
+  /** Shows the object as it is seen otherwise. */
+  land(): void;
   dispose(): void;
 }
 
@@ -74,6 +81,8 @@ const ROOM = 0.06;
 const LAYERS = 48;
 /** Half of the view at the closest, in mm. */
 const CLOSEST = 8;
+/** Milliseconds that it takes to turn into a flat sheet, and that a picture of it may take. */
+const GLIDE = { lasts: 320, slowest: 60 };
 
 /** Directions around a ring, by how far they point sideways and to the front. The other side is the same. */
 const AROUND = Array.from({ length: 13 }, (_, i) => {
@@ -109,6 +118,7 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
   let middle = new Vector3();
   let rings: readonly Ring[] = [[0, 1]];
   let distance = 1;
+  let reach = 1;
   /** What fills the view until the user zooms or moves it: everything, or so many mm around its centre. */
   let fitted: 'all' | number | null = 'all';
   let turning = 0;
@@ -306,6 +316,46 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
 
+  /** A camera of its own, so that what the user has turned and zoomed to stays. */
+  const travelling = new PerspectiveCamera(camera.fov);
+  let isAway = false;
+  let gliding = 0;
+  const scale = () => (camera.zoom * size.height) / (2 * TAN * distance);
+  const poseFor = (stand: Stand | null): Pose =>
+    stand === null
+      ? {
+          ...direction(),
+          target: controls.target.clone(),
+          scale: scale(),
+          nearness: 1 / distance,
+          shift: room,
+        }
+      : poseOf(stand, middle, reach);
+  const land = () => {
+    cancelAnimationFrame(gliding);
+    isAway = false;
+    onChange();
+  };
+  const glide: Viewpoint['glide'] = (from, to, onEnd) => {
+    stop();
+    cancelAnimationFrame(gliding);
+    isAway = true;
+    const began = performance.now();
+    let before: number | null = null;
+    const step = (now: number) => {
+      const part = Math.min(1, Math.max(0, now - began) / GLIDE.lasts);
+      // The first picture can take longer, as the object has to be loaded for it.
+      const isSlow = before !== null && now - before > GLIDE.slowest;
+      if (now > began) before = now;
+      const eased = isSlow ? 1 : part * part * (3 - 2 * part);
+      takePose(travelling, between(poseFor(from), poseFor(to), eased), size, reach);
+      onChange();
+      if (eased < 1) gliding = requestAnimationFrame(step);
+      else onEnd(!isSlow);
+    };
+    step(began);
+  };
+
   /** What the view was centred on when a drag began, or null outside of one. */
   let held: Vector3 | null = null;
   controls.addEventListener('start', () => {
@@ -323,19 +373,18 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
   });
 
   return {
-    camera,
+    camera: () => (isAway ? travelling : camera),
     seen: () => {
       if (typeof fitted === 'number') return 'near';
       const { polar, azimuth } = direction();
       const turned = Math.abs(polar - STANDARD.polar) + Math.abs(azimuth - STANDARD.azimuth);
       return fitted === 'all' && turned < 0.01 ? 'front' : 'other';
     },
-    scale: () => (camera.zoom * canvas.clientHeight) / (2 * TAN * distance),
     setExtent: (next) => {
       const [from, to] = [toVector(next.from), toVector(next.to)];
       middle = from.clone().add(to).divideScalar(2);
       rings = ringsOf(next, middle);
-      const reach = to.distanceTo(from) / 2;
+      reach = to.distanceTo(from) / 2;
       distance = (1.05 * reach) / Math.sin(Math.atan(TAN));
       camera.near = distance / 10;
       camera.far = distance * 4;
@@ -410,8 +459,11 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
       const { x, z } = centre();
       turnTo(new Vector3(x, spot.y, z), ...turnedTo(outward, AWAY_UP_CLOSE));
     },
+    glide,
+    land,
     dispose: () => {
       stop();
+      cancelAnimationFrame(gliding);
       canvas.removeEventListener('wheel', wheel);
       canvas.removeEventListener('pointerdown', press);
       canvas.removeEventListener('pointermove', slide);
@@ -425,5 +477,3 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
 const toVector = ({ x, y, z }: Vec3) => new Vector3(x, y, z);
 const axisOf = (camera: PerspectiveCamera, column: number) =>
   new Vector3().setFromMatrixColumn(camera.matrix, column);
-/** The same turn the short way round. */
-const shortest = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));

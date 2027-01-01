@@ -3,6 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import {
   beginningSeen,
   choosePart,
+  choosePoint,
   details,
   done,
   expectSaved,
@@ -14,7 +15,6 @@ import {
   madeBy,
   openFile,
   openShare,
-  openStart,
   placeBy,
   setStep,
   settled,
@@ -64,7 +64,7 @@ test('a pattern is followed step by step, taken back, and found again', async ({
 
 test('the first stitches are read whole at every size', async ({ page }) => {
   await startWith(page, 'Cone');
-  await openStart(page, 'Side');
+  await choosePoint(page, 1);
   await type(page, 'Around', '100');
   await settled(page);
   await startCrocheting(page);
@@ -92,7 +92,7 @@ test('what cannot be crocheted yet says why, and leads to where it is set right'
 }) => {
   await startWithWalledHat(page);
   await choosePart(page, 'Brim');
-  await type(page, 'Along the fabric', '1');
+  await type(page, 'Length', '1');
   await settled(page);
   await choosePart(page, 'Crown');
   await goTo(page, 'Crochet');
@@ -101,7 +101,7 @@ test('what cannot be crocheted yet says why, and leads to where it is set right'
   await expect(panel).toContainText('Not enough fabric Brim');
   await expect(button(page, 'Start crocheting')).toHaveCount(0);
   await button(page, 'Go to Brim').click();
-  await expect(field(page, 'Along the fabric')).toHaveValue('1');
+  await expect(field(page, 'Length')).toHaveValue('1');
   await page.getByRole('button', { name: /^Set 2/ }).click();
   await settled(page);
   await goTo(page, 'Crochet');
@@ -115,10 +115,11 @@ test('every tap counts, even if the page is closed right after it', async ({ pag
   const reloaded = page.waitForEvent('load');
   await done(page).evaluate(async (one: HTMLElement) => {
     for (let i = 0; i < 9; i++) {
-      one.click();
       await new Promise((resolve) => setTimeout(resolve));
+      one.click();
     }
-    location.reload();
+    // Only once this call has returned, as it would be cut off by it.
+    setTimeout(() => location.reload());
   });
   await reloaded;
   await expect(button(page, 'Back')).toBeEnabled();
@@ -424,10 +425,10 @@ test('what is begun cannot be changed, and going back passes a change of the res
 
   await goTo(page, 'Design');
   await part(page, 'Belly').click();
-  await expect(field(page, 'Around')).toBeDisabled();
+  await expect(field(page, 'Around its end')).toBeDisabled();
   await expect(page.getByText('Crocheted already')).toBeVisible();
   await choosePart(page, 'Neck');
-  await type(page, 'Around', '20');
+  await type(page, 'Around its end', '20');
   await settled(page);
   await goTo(page, 'Crochet');
   expect(await toDo(page)).toBe(before);

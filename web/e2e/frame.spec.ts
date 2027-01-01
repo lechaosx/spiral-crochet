@@ -9,9 +9,7 @@ import {
   goTo,
   nameField,
   objectShown,
-  openRest,
   openSettings,
-  openStart,
   openYarn,
   placeBy,
   pointAt,
@@ -45,20 +43,25 @@ test('no control moves while an object is changed', async ({ page }) => {
   await settled(page);
   expect(await controls(page)).toEqual(before);
 
-  // What belongs to the kind of curve that is chosen stands below the choice.
+  // What belongs to the kind of curve that is chosen stands in the line above the choice.
+  await page.locator('.parts').getByRole('button', { name: 'Crown' }).click();
   const curve = (kind: string) => page.locator('.panel').getByLabel(kind, { exact: true });
+  await curve('Straight').check();
+  await settled(page);
   await curve('Straight').scrollIntoViewIfNeeded();
   const upToChoice = async () => {
     const choice = page.locator('.panel label').filter({ hasText: 'Free' });
     const { y, height } = (await choice.boundingBox())!;
     const places = Object.entries(await controls(page));
-    return places.filter(([, place]) => Number(place.split(' ')[1]) < y + height);
+    return Object.fromEntries(
+      places.filter(([, place]) => Number(place.split(' ')[1]) < y + height),
+    );
   };
   const scrolled = await upToChoice();
   for (const kind of ['Straight', 'Round', 'Free']) {
     await curve(kind).check();
     await settled(page);
-    expect(await upToChoice(), kind).toEqual(scrolled);
+    expect(await upToChoice(), kind).toMatchObject(scrolled);
   }
 });
 
@@ -79,13 +82,12 @@ test('no control moves when a value is refused', async ({ page }) => {
     }
   };
   await page.getByRole('button', { name: /^Neck/ }).first().click();
-  for (const title of ['Extra fabric', 'Outline', 'Sideways shift'] as const) {
-    await openRest(page, title);
-  }
   await refuse([
-    ...['Around', 'Across', 'In height', 'More stitches than lie flat', 'Width to depth'],
-    ...['Square', 'To the right', 'To the back'],
+    ...['Around its end', 'Across its end', 'Length', 'Height', 'Extra fabric'],
+    ...['Width to depth', 'Square'],
   ]);
+  await choosePoint(page, 3);
+  await refuse(['Around', 'Across', 'Width to depth', 'Square', 'To the right', 'To the back']);
   await openYarn(page);
   await refuse(['Hook', 'Width of 10 stitches']);
 });
@@ -97,10 +99,9 @@ test('only a panel of another kind starts at its top', async ({ page }) => {
   const row = (name: string) => page.locator('.parts').getByRole('button', { name });
   await page.setViewportSize({ width: 1280, height: 500 });
   await row('Neck').click();
-  await openRest(page, 'Outline');
-  await panel.evaluate((element) => element.scrollTo(0, 150));
+  await panel.evaluate((element) => element.scrollTo(0, 30));
   await row('Belly').click();
-  expect(await top()).toBe(150);
+  expect(await top()).toBe(30);
   await openYarn(page);
   expect(await top()).toBe(0);
   await panel.evaluate((element) => element.scrollTo(0, 100));
@@ -141,7 +142,6 @@ test('a second click on a button never meets another one', async ({ page }) => {
       .getByRole('button', { name: /^Belly/ })
       .first()
       .click();
-    await openRest(page);
     await page.getByRole('button', { name: 'Split in two' }).dblclick();
     await expect(parts).toHaveCount(5);
     await settled(page);
@@ -309,7 +309,7 @@ test('a size on the object leads to where it is typed', async ({ page }) => {
   // A second click in the same place leaves the part chosen that the first one was about.
   await page.locator('.sizes').getByRole('button', { name: 'across' }).dblclick();
   await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
-  await expect(field(page, 'Name of the part')).toHaveValue('Neck');
+  await expect(page.getByRole('heading', { name: 'Neck to Rim' })).toBeVisible();
 });
 
 test('fields take a press as soon as they are there', async ({ page }) => {
@@ -328,39 +328,17 @@ test('fields take a press as soon as they are there', async ({ page }) => {
   expect(met).toBe(true);
 });
 
-test('what belongs to a side or to a point comes into view when it is chosen', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await startWith(page, 'Vase');
-  await draw(page);
-  await page.locator('.parts').getByRole('button', { name: 'Neck' }).click();
-  const panel = page.locator('.panel');
-  const isSeen = (label: string) =>
-    expect(page.getByLabel(label, { exact: true })).toBeInViewport({ ratio: 1 });
-  for (const [choice, label] of [
-    ['Point at its end', 'Around'],
-    ['Its side', 'In height'],
-  ]) {
-    const option = page.getByRole('radio', { name: choice });
-    await panel.evaluate((element) => element.scrollTo(0, element.scrollHeight));
-    const before = await option.boundingBox();
-    await option.check();
-    await isSeen(label);
-    expect(await option.boundingBox(), choice).toEqual(before);
-  }
-});
-
 test('the side and the join of a part are in view beside a problem', async ({ page }) => {
   await startWith(page, 'Mushroom hat');
   await page.locator('.parts').getByRole('button', { name: 'Shoulder' }).click();
-  await type(page, 'Across', '48');
+  await type(page, 'Across its end', '48');
   await expect(page.locator('.findings .help')).toBeVisible();
-  const [side, join] = ['Free', 'Extra smooth'].map((name) =>
-    page.locator('.panel label', { hasText: name }),
-  );
-  await expect(side).toBeInViewport({ ratio: 1 });
+  const choice = (name: string) => page.locator('.panel label', { hasText: name });
+  await expect(choice('Free')).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(side).toBeInViewport({ ratio: 1 });
-  await expect(join).toBeInViewport({ ratio: 1 });
+  await expect(choice('Free')).toBeInViewport({ ratio: 1 });
+  await choosePoint(page, 3);
+  await expect(choice('Extra smooth')).toBeInViewport({ ratio: 1 });
 });
 
 test('what needs no action is said at the part that it is about, and nowhere else', async ({
@@ -389,7 +367,7 @@ test('what is beside the object changes with what is chosen, and nothing else mo
   await objectShown(page);
   const places = () =>
     page
-      .locator('.top, .left, .middle, .mode-bar, .mat, .turntable, .parts button')
+      .locator('.top, .left, .middle, .over-mat, .mat, .turntable, .parts button')
       .evaluateAll((all) => all.map((one) => JSON.stringify(one.getBoundingClientRect())));
   const object = () =>
     page.locator('.sizes').evaluate((sizes) => {
@@ -406,7 +384,6 @@ test('what is beside the object changes with what is chosen, and nothing else mo
   const row = (name: string) => page.locator('.parts').getByRole('button', { name });
   const ways: Record<string, () => Promise<unknown>> = {
     'a part': () => row('Crown').click(),
-    'the start': () => openStart(page, 'Antenna'),
     yarn: () => openYarn(page),
   };
   for (const [width, height] of [
@@ -480,11 +457,13 @@ test('the panel in the drawing keeps its place whatever is chosen or wrong', asy
   await choosePoint(page, 3);
   expect(Object.values(await controls(page, '.panel'))).toEqual(Object.values(parts));
   await page.getByTestId('side-4').focus();
-  expect(Object.values(await controls(page, '.panel'))).toEqual(Object.values(parts));
-  await choosePoint(page, 6);
-  await type(page, 'Along the fabric', '1.5');
+  const side = Object.values(await controls(page, '.panel'));
+  await page.getByTestId('side-5').focus();
+  const part = await controls(page, '.panel');
+  expect(Object.values(part)).toEqual(side);
+  await type(page, 'Length', '1.5');
   await expect(page.locator('.findings')).toContainText('Not enough fabric');
-  expect(await controls(page, '.panel')).toEqual(parts);
+  expect(await controls(page, '.panel')).toEqual(part);
 });
 
 test('only Done leaves the drawing, and nothing in it turns the object', async ({ page }) => {
@@ -684,7 +663,7 @@ test('nothing at the top moves from one stage to the other, nor when a notice co
   }
   await page.setViewportSize({ width: 1440, height: 800 });
   await page.locator('.parts').getByRole('button', { name: 'Brim' }).click();
-  await type(page, 'Along the fabric', '1');
+  await type(page, 'Length', '1');
   await expect(page.locator('.chip')).toBeVisible();
   await expectStill('with a notice');
 });
@@ -715,7 +694,8 @@ test('no choice changes its size with what is chosen', async ({ page }) => {
   };
   await expectStill(page.getByRole('group', { name: 'Seen from' }));
   await page.getByRole('radio', { name: 'Front' }).check();
-  await expectStill(page.getByRole('group', { name: 'Measured' }));
+  await page.locator('.parts').getByRole('button', { name: 'Neck' }).click();
+  await expectStill(page.getByRole('group', { name: 'Curve' }));
   await page.getByRole('button', { name: 'Done' }).click();
   await toWhole(page);
   await expectStill(page.getByRole('group', { name: 'Work starts at the' }));

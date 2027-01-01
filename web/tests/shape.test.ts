@@ -2,6 +2,7 @@ import {
   type Design,
   directionsOf,
   generate,
+  type Join,
   joinObstacle,
   parseDesign,
   partNames,
@@ -15,6 +16,7 @@ import {
   arcOf,
   canBeOval,
   drawnHandle,
+  fabricOf,
   hasRoomFor,
   hasRoomToTurn,
   measurePlacement,
@@ -26,11 +28,13 @@ import {
   reshaped,
   resizeEven,
   resizeNode,
+  riseOf,
   setCurve,
   setFabricLength,
   setFullness,
   setJoin,
   setOffset,
+  setRise,
   setSectionEverywhere,
   spaceNodes,
   turnOver,
@@ -245,10 +249,13 @@ describe('typing sizes', () => {
     expect(kindsOf(wider)).toEqual(['oval', 'oval']);
   });
 
-  it('gives a length along the fabric also to a part that is measured in height', () => {
-    const longer = setFabricLength(HAT, 2, 100);
-    expect(sketchOf(longer)[2].fabricMm).toBeCloseTo(100, 1);
-    expect(longer.segments[2].placement.kind).toBe('rise');
+  it('keeps the length or the height that was set last when a size changes', () => {
+    const long = setFabricLength(HAT, 2, 120);
+    expect(fabricOf(long, 2)).toBeCloseTo(120, 1);
+    expect(fabricOf(resizeNode(long, 3, 480), 2)).toBeCloseTo(120, 1);
+    const high = setRise(long, 2, 90);
+    expect(riseOf(high, 2)).toBeCloseTo(90, 9);
+    expect(riseOf(resizeNode(high, 3, 480), 2)).toBeCloseTo(90, 9);
   });
 
   it('states a distance as fabric length or height without moving anything', () => {
@@ -258,6 +265,76 @@ describe('typing sizes', () => {
     const back = measurePlacement(measured, 0, 'rise');
     expect(back.segments[0].placement).toEqual({ kind: 'rise', mm: expect.closeTo(50, 1) });
     expectSamePlaces(back, measured);
+  });
+});
+
+describe('a length that is fixed', () => {
+  const KINDS: readonly SideCurve['kind'][] = ['straight', 'round', 'oval', 'free'];
+  const JOINS: readonly Join[] = ['corner', 'smooth', 'extra-smooth'];
+
+  it.each(STARTING_SHAPES)('stays what it is when a curve or a join of $id changes', (starting) => {
+    const { shape } = starting.content.design;
+    const fixed = shape.segments.reduce(
+      (next, _, segment) => measurePlacement(next, segment, 'fabricLength'),
+      shape,
+    );
+    const changed = fixed.segments.flatMap((_, segment) => {
+      const curved = KINDS.filter((kind) => kind !== 'oval' || canBeOval(fixed, segment))
+        .filter((kind) => hasRoomFor(fixed, segment, kind))
+        .map((kind) => setCurve(fixed, segment, kind));
+      const turned = curved.filter((next) => hasRoomToTurn(next, segment));
+      const joined = segment === 0 ? [] : JOINS.map((join) => setJoin(fixed, segment, join));
+      return [...curved, ...turned.map((next) => turnOver(next, segment)), ...joined];
+    });
+    for (const next of changed) {
+      next.segments.forEach(({ placement }, segment) => {
+        const { mm } = fixed.segments[segment].placement;
+        const [from, to] = positionsOf(fixed).slice(segment);
+        // A flat part with an edge as far out can only become a curve that is longer.
+        const isFlat = Math.abs(to.r - from.r) >= mm - 0.01;
+        const { fabricMm } = sketchOf(next)[segment];
+        if (placement.kind === 'fabricLength') {
+          expect(placement.mm).toBe(mm);
+          expect(Math.abs(fabricMm - mm)).toBeLessThan(0.02);
+        } else {
+          expect(isFlat).toBe(true);
+          expect(fabricMm).toBeGreaterThan(mm);
+          expect(placement.mm).toBeCloseTo(riseOf(fixed, segment), 6);
+        }
+      });
+    }
+  });
+
+  it.each(STARTING_SHAPES)('is back once all curves of a part of $id were tried', (starting) => {
+    const { shape } = starting.content.design;
+    shape.segments.forEach((_, segment) => {
+      for (const kind of ['fabricLength', 'rise'] as const) {
+        const straight = setCurve(measurePlacement(shape, segment, kind), segment, 'straight');
+        const tried = KINDS.filter((curve) => curve !== 'oval' || canBeOval(straight, segment))
+          .filter((curve) => hasRoomFor(straight, segment, curve))
+          .reduce((next, curve) => setCurve(next, segment, curve), straight);
+        const back = setCurve(tried, segment, 'straight');
+        expect(fabricOf(back, segment)).toBeCloseTo(fabricOf(straight, segment), 1);
+        expect(riseOf(back, segment)).toBeCloseTo(riseOf(straight, segment), 1);
+      }
+    });
+  });
+
+  it('gives way to the height where an arc is bent too far for it', () => {
+    const basket = setCurve(shapeOf('basket'), 0, 'round');
+    const fixed = measurePlacement(basket, 0, 'fabricLength');
+    const end = drawnHandle(fixed, 1, 'in')?.to ?? { r: 0, z: 0 };
+    const bent = moveHandle(fixed, 1, 'in', { r: end.r, z: end.z + 20 });
+    expect(bent.segments[0].placement).toEqual({ kind: 'rise', mm: riseOf(fixed, 0) });
+  });
+
+  it('stays what it is when an arc is bent by its handle', () => {
+    const ball = measurePlacement(shapeOf('ball'), 1, 'fabricLength');
+    const arc = setCurve(setJoin(ball, 1, 'corner'), 1, 'round');
+    const end = drawnHandle(arc, 2, 'in')?.to ?? { r: 0, z: 0 };
+    const bent = moveHandle(arc, 2, 'in', { r: end.r, z: end.z - 5 });
+    expect(arcOf(bent, 1)?.bend).not.toBeCloseTo(arcOf(arc, 1)?.bend ?? 0, 0);
+    expect(sketchOf(bent)[1].fabricMm).toBeCloseTo(fabricOf(ball, 1), 1);
   });
 });
 

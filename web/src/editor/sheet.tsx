@@ -1,11 +1,20 @@
 import { Maximize } from 'lucide-react';
-import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type MouseEvent,
+  type PointerEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   type Bounds,
   fitView,
   fromScreen,
   gridStep,
   isInView,
+  isOffFit,
   type Size,
   type StartsAt,
   toScreen,
@@ -61,7 +70,7 @@ const SLACK = 4;
 export function useSheet<G>(
   bounds: Bounds,
   startsAt: StartsAt,
-  margins: Parameters<typeof fitView>[3],
+  marginsOf: (size: Size) => Parameters<typeof fitView>[3],
   gestures: Gestures<G>,
 ) {
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
@@ -73,6 +82,7 @@ export function useSheet<G>(
   const touches = useRef(new Map<number, Place>());
   /** Whether the view is still the one that shows everything. */
   const isFitted = useRef(true);
+  const [isByHand, setByHand] = useState(false);
 
   const shown = view ?? { x: 0, z: 0, scale: 1 };
   // Several movements can come in before the next one is drawn.
@@ -86,10 +96,12 @@ export function useSheet<G>(
     latest.current = next;
     setView(next);
   };
+  const fitted = fitView(bounds, size, startsAt, marginsOf(size));
   const showAll = () => {
     if (size.width === 0) return;
-    showView(fitView(bounds, size, startsAt, margins));
+    showView(fitted);
     isFitted.current = true;
+    setByHand(false);
   };
 
   useLayoutEffect(() => {
@@ -120,8 +132,12 @@ export function useSheet<G>(
     else wasInView.current = isIn;
   }, [bounds, view, size, isDragging]);
 
+  const moveTo = (next: View) => {
+    setByHand(true);
+    showView(next);
+  };
   const zoom = (factor: number, x = size.width / 2, y = size.height / 2) =>
-    showView(zoomAt(latest.current, size, startsAt, { x, y }, factor));
+    moveTo(zoomAt(latest.current, size, startsAt, { x, y }, factor));
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   useEffect(() => {
@@ -201,7 +217,7 @@ export function useSheet<G>(
       const middle = { x: (before.x + other.x) / 2, y: (before.y + other.y) / 2 };
       const factor = apart(now) / apart(before);
       const zoomed = zoomAt(latest.current, size, startsAt, middle, factor);
-      showView(panned(zoomed, (now.x - before.x) / 2, (now.y - before.y) / 2));
+      moveTo(panned(zoomed, (now.x - before.x) / 2, (now.y - before.y) / 2));
       return;
     }
     if (event.pointerId !== drag.pointer) return;
@@ -209,7 +225,7 @@ export function useSheet<G>(
     if (drag.grip === null || drag.from === null) {
       const since = drag.hasMoved ? before : drag.start;
       drag.hasMoved = true;
-      showView(panned(latest.current, now.x - since.x, now.y - since.y));
+      moveTo(panned(latest.current, now.x - since.x, now.y - since.y));
       return;
     }
     drag.hasMoved = true;
@@ -266,6 +282,11 @@ export function useSheet<G>(
     view: shown,
     isReady: view !== null && size.width > 0,
     isDragging,
+    /** Whether one of some places is in view. */
+    isSeen: (places: readonly Place[]) =>
+      places.some(({ x, y }) => x >= 0 && x <= size.width && y >= 0 && y <= size.height),
+    /** Whether there is a view of everything to go back to. */
+    isAway: view !== null && !isDragging && isOffFit(view, fitted, size, isByHand),
     at,
     from,
     zoom,
@@ -342,12 +363,50 @@ export function Grid({ view, size, startsAt, hasAxis = true }: GridProps) {
   );
 }
 
-export const ShowAllButton = ({ onClick }: { readonly onClick: () => void }) => (
-  <button type="button" className="icon" title="Show all of it" onClick={onClick}>
+interface ShowAllButtonProps {
+  readonly onClick: (event: MouseEvent<HTMLElement>) => void;
+}
+
+export const ShowAllButton = ({ onClick }: ShowAllButtonProps) => (
+  <button type="button" className="way-back" onClick={onClick}>
     <Maximize aria-hidden="true" />
-    <span className="visually-hidden">Show all of it</span>
+    Show all
   </button>
 );
+
+/**
+ * Answers keys for a drawing from wherever they mean nothing else, and gives the focus to what is
+ * chosen on it once it shows another side.
+ */
+export function useDrawingKeys(
+  root: RefObject<HTMLElement | null>,
+  press: (event: KeyboardEvent) => void,
+  /** From where the object is seen, once there is something to see. */
+  plane: string | null,
+  isTyping: boolean,
+) {
+  const latest = useRef(press);
+  latest.current = press;
+  useEffect(() => {
+    const pressKey = (event: KeyboardEvent) => {
+      const { target } = event;
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
+      if (target instanceof HTMLInputElement) return;
+      if (target instanceof Element && target.closest('[popover]') !== null) return;
+      latest.current(event);
+    };
+    window.addEventListener('keydown', pressKey);
+    return () => window.removeEventListener('keydown', pressKey);
+  }, []);
+  const isTypingAtFirst = useRef(isTyping);
+  useEffect(() => {
+    if (plane === null || isTypingAtFirst.current) return;
+    // Whoever goes through the views by keys goes on doing that.
+    if (document.activeElement?.matches('input:focus-visible')) return;
+    const chosen = root.current?.querySelector<SVGElement>('[aria-pressed="true"]');
+    (chosen ?? root.current)?.focus({ preventScroll: true });
+  }, [root, plane]);
+}
 
 export const linePath = (points: readonly Place[]) =>
   points.map(({ x, y }, i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');

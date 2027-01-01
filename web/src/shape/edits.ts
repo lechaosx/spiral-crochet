@@ -32,7 +32,7 @@ export const withShape = (design: Design, shape: Shape): Design => ({ ...design,
 const lastNode = ({ segments }: Shape) => segments.length;
 
 /** Height from one end of a segment to the other. */
-function riseOf(shape: Shape, segment: number): number {
+export function riseOf(shape: Shape, segment: number): number {
   const positions = positionsOf(shape);
   return positions[segment + 1].z - positions[segment].z;
 }
@@ -128,12 +128,13 @@ export const spaceNodes = (shape: Shape, segment: number, mm: number): Shape => 
   return withSegment(shape, segment, { placement: { ...placement, mm } });
 };
 
-/** Gives a part a length along the fabric, whichever way it is measured. */
-export function setFabricLength(shape: Shape, segment: number, mm: number): Shape {
-  const { kind } = shape.segments[segment].placement;
-  const measured = spaceNodes(measurePlacement(shape, segment, 'fabricLength'), segment, mm);
-  return kind === 'rise' ? measurePlacement(measured, segment, kind) : measured;
-}
+/** Gives a part a length along the fabric, which it keeps when something else changes. */
+export const setFabricLength = (shape: Shape, segment: number, mm: number): Shape =>
+  spaceNodes(measurePlacement(shape, segment, 'fabricLength'), segment, mm);
+
+/** Gives a part a height, which it keeps when something else changes. */
+export const setRise = (shape: Shape, segment: number, mm: number): Shape =>
+  spaceNodes(measurePlacement(shape, segment, 'rise'), segment, mm);
 
 const directionOf = (from: MeridianPoint, to: MeridianPoint): number =>
   (Math.atan2(to.r - from.r, to.z - from.z) * 360) / TURN;
@@ -241,7 +242,10 @@ export function moveHandle(shape: Shape, index: number, side: Side, to: Meridian
     const along = directionOf(positions[segment], positions[segment + 1]);
     const bend = normalAngle(side === 'in' ? along - dragged : dragged - along);
     const size = Math.min(LARGEST_BEND, Math.max(SMALLEST_BEND, Math.abs(bend)));
-    return reshaped(shape, segment, { kind: 'round', bend: bend < 0 ? -size : size });
+    const curve: SideCurve = { kind: 'round', bend: bend < 0 ? -size : size };
+    const made = withSegment(shape, segment, { curve });
+    const isMet = offPlacement(made, segment) <= UNMOVED;
+    return isMet ? made : withSegment(measurePlacement(shape, segment, 'rise'), segment, { curve });
   }
   const chord = distanceOf(positions[free.segment], positions[free.segment + 1]);
   const reach = distanceOf(from, to) / chord;
@@ -387,21 +391,28 @@ function sideMove(before: Shape, after: Shape, segment: number): number {
   return Math.max(distanceToLine(from, to), distanceToLine(to, from));
 }
 
+/** By how many mm the fabric of a side is off the length that it is placed by. A height always holds. */
+function offPlacement(shape: Shape, segment: number): number {
+  const { kind, mm } = shape.segments[segment].placement;
+  return kind === 'rise' ? 0 : Math.abs(sketchOf(shape)[segment].fabricMm - mm);
+}
+
 /** Which sides take their directions from which: each kind follows those before it. */
 const LEADING: readonly SideCurve['kind'][] = ['straight', 'round', 'oval', 'free'];
 
 /**
  * Makes ways to tell sides to stay as they are drawn. What a side is changes only if it does not stay so
- * otherwise, as an oval that has turned. Of the one that is `exchanged` the height alone stays. `off` is
- * by how many mm they are still off, if any.
+ * otherwise, as an oval that has turned. Of the one that is `exchanged` the height or the length alone
+ * stays, whichever it is placed by. `off` is by how many mm they are still off, if any.
  */
 function keeperOf(before: Shape, kept: readonly number[], exchanged: number | null = null) {
   const waysOf = (side: number): readonly ((shape: Shape) => Shape)[] => {
     const { curve } = before.segments[side];
     const as = (change: Partial<Shape['segments'][number]>) => (shape: Shape) =>
       withSegment(shape, side, change);
+    if (side === exchanged) return [as({ placement: before.segments[side].placement })];
     const height = as({ placement: { kind: 'rise', mm: riseOf(before, side) } });
-    if (side === exchanged || curve.kind === 'straight') return [height];
+    if (curve.kind === 'straight') return [height];
     const free = as({ curve: freed(before, side) });
     // A free side follows also where the one before could not, and has no curvature of its own.
     const loosen = (shape: Shape) =>
@@ -423,9 +434,16 @@ function keeperOf(before: Shape, kept: readonly number[], exchanged: number | nu
     .map((side) => ({ side, ways: waysOf(side), rank: rankOf(side) }))
     .toSorted((a, b) => a.rank - b.rank);
   const offOf = (shape: Shape, side: number) =>
-    side === exchanged
-      ? Math.abs(riseOf(shape, side) - riseOf(before, side))
-      : sideMove(before, shape, side);
+    side === exchanged ? offPlacement(shape, side) : sideMove(before, shape, side);
+  /** Places the sides by their lengths again that were placed so. One that cannot have it keeps its height. */
+  const placedAgain = (made: Shape) =>
+    sides.reduce((shape, { side }) => {
+      const { placement } = before.segments[side];
+      if (shape.segments[side].placement.kind === placement.kind) return shape;
+      const same = withSegment(shape, side, { placement });
+      const isMet = offPlacement(same, side) <= offPlacement(before, side) + UNMOVED;
+      return isMet ? same : shape;
+    }, made);
 
   return (after: Shape): { readonly shape: Shape; readonly off: number } => {
     let shape = after;
@@ -437,7 +455,7 @@ function keeperOf(before: Shape, kept: readonly number[], exchanged: number | nu
       shape = way(shape);
     }
     const off = Math.max(...sides.map(({ side }) => offOf(shape, side)));
-    return { shape, off: off > UNMOVED ? off : 0 };
+    return { shape: placedAgain(shape), off: off > UNMOVED ? off : 0 };
   };
 }
 
@@ -473,12 +491,12 @@ function curvesLike(shape: Shape, segment: number, kind: SideCurve['kind']): rea
     const radians = (direction * TURN) / 360;
     return (radius - start.r) * Math.cos(radians) - (z - start.z) * Math.sin(radians);
   });
-  const closest = bendFor(Math.max(0, ...aside) + Math.min(0, ...aside), chord);
+  const nearest = bendFor(Math.max(0, ...aside) + Math.min(0, ...aside), chord);
   const least = Math.max(SMALLEST_BEND, Math.min(SHORT_BEND, bendFor(LEAST_BULGE, chord)));
-  const isBent = Math.abs(closest) >= Math.min(CLEARLY_BENT, least);
+  const isBent = Math.abs(nearest) >= Math.min(CLEARLY_BENT, least);
   const { out, in: arriving } = directionsOf(curve);
   const onward = [out - direction, direction - arriving].map(normalAngle);
-  return [...(isBent ? [closest, ...onward] : []), least, -least]
+  return [...(isBent ? [nearest, ...onward] : []), least, -least]
     .filter((bend) => Math.abs(bend) >= SMALLEST_BEND && Math.abs(bend) <= LARGEST_BEND)
     .map((bend) => ({ kind, bend }));
 }
@@ -514,19 +532,31 @@ export function turnOver(shape: Shape, segment: number): Shape {
 /** Whether a side can be another kind of curve without running through the centre line or another side. */
 export const hasRoomFor = (shape: Shape, segment: number, kind: SideCurve['kind']): boolean =>
   kind === shape.segments[segment].curve.kind ||
-  !exchanges(shape, segment, curvesLike(shape, segment, kind)).next().done;
+  canExchange(shape, segment, curvesLike(shape, segment, kind));
 
 /** Whether an arc or an oval has as much room on its other side. */
 export function hasRoomToTurn(shape: Shape, segment: number): boolean {
   const curve = turnedCurve(shape, segment);
-  return curve === null || !exchanges(shape, segment, [curve]).next().done;
+  return curve === null || canExchange(shape, segment, [curve]);
 }
+
+const canExchange = (shape: Shape, segment: number, curves: readonly SideCurve[]): boolean =>
+  [shape, measurePlacement(shape, segment, 'rise')].some(
+    (from) => !exchanges(from, segment, curves).next().done,
+  );
 
 /**
  * Gives a side the one of some curves that comes closest to how it is drawn. The others stay as they are
- * drawn. Where the side cannot run on smoothly into one of those, there is a corner.
+ * drawn. Where the side cannot run on smoothly into one of those, there is a corner. A fixed fabric
+ * length stays, unless none of the curves can have it. Then the height is fixed instead.
  */
 function exchanged(shape: Shape, segment: number, curves: readonly SideCurve[]): Shape {
+  const byHeight = () => closest(measurePlacement(shape, segment, 'rise'), segment, curves);
+  return closest(shape, segment, curves) ?? byHeight() ?? shape;
+}
+
+/** The shape with the one of some curves that comes closest, or null if none of them has room. */
+function closest(shape: Shape, segment: number, curves: readonly SideCurve[]): Shape | null {
   const nodes = [segment, segment + 1].filter((node) => node > 0 && node < lastNode(shape));
   let best = { shape, off: Number.POSITIVE_INFINITY, cost: Number.POSITIVE_INFINITY };
   for (const { shape: made, off, price } of exchanges(shape, segment, curves)) {
@@ -537,6 +567,7 @@ function exchanged(shape: Shape, segment: number, curves: readonly SideCurve[]):
       best = { shape: made, off, cost };
     }
   }
+  if (best.cost === Number.POSITIVE_INFINITY) return null;
   return nodes.reduce(
     (next, node) => withSmoothAt(shape, next, node),
     withJoinsOf(shape, best.shape),
@@ -581,7 +612,7 @@ function* exchanges(shape: Shape, segment: number, curves: readonly SideCurve[])
       drawn,
     );
     for (const curve of curves) {
-      const { shape: made, off } = keepOthers(reshaped(joined, segment, curve));
+      const { shape: made, off } = keepOthers(withSegment(joined, segment, { curve }));
       const sketch = sketchOf(made);
       const isJoined = nodes.every(
         (node, i) => !isInner(node) || sketch[node - 1].join === wanted[i],
@@ -590,7 +621,12 @@ function* exchanges(shape: Shape, segment: number, curves: readonly SideCurve[])
       const isAsked =
         curve.kind !== 'round' ||
         Math.abs(bendOf(sketch[segment].curve) - curve.bend) < SAME_DIRECTION;
-      if (!isJoined || !isAsked) continue;
+      if (
+        !isJoined ||
+        !isAsked ||
+        offPlacement(made, segment) > offPlacement(shape, segment) + UNMOVED
+      )
+        continue;
       const hasRoom = narrowest(made, segment) >= least && crossingsOf(made) <= crossings;
       if (hasRoom) yield { shape: made, off, price };
     }

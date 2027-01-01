@@ -280,7 +280,7 @@ function explainRefusal(
     case 'fabric-length-not-met':
       return {
         title: 'The fabric length does not work out',
-        help: `The closest possible is ${length(diagnostic.reachedMm)}. Measure it in height instead.`,
+        help: `The closest possible is ${length(diagnostic.reachedMm)}. Set its height instead.`,
       };
     case 'negative-radius':
       return {

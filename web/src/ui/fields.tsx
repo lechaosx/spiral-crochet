@@ -1,4 +1,13 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  Fragment,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { formatNumber, parseLength, parseNumber, UNITS, type Unit } from '../units.ts';
 
 interface FieldProps {
@@ -6,6 +15,8 @@ interface FieldProps {
   readonly isLabelHidden?: boolean;
   /** What to say below it, where an error stands instead. Without it that covers the label. */
   readonly hint?: ReactNode;
+  /** What stands in the line of the label, at its end. */
+  readonly corner?: ReactNode;
 }
 
 /** What follows from a field, or what is wrong with it, always in the same place. */
@@ -131,6 +142,7 @@ function TextNumber(props: TextNumberProps) {
         </div>
         {props.children}
       </div>
+      {props.corner}
       <Below id={`${id}-below`} {...{ hint, error }} />
     </div>
   );
@@ -342,6 +354,13 @@ export function RangeField({ slider, onPreview, ...field }: RangeFieldProps) {
   );
 }
 
+/** A reason, which shows while what stands before it is pointed at or has the focus. */
+export const Why = ({ children, ...rest }: ComponentProps<'small'>) => (
+  <small role="tooltip" className="why" {...rest}>
+    {children}
+  </small>
+);
+
 interface ChoiceProps<T extends string> extends FieldProps {
   readonly value: T | null;
   readonly options: readonly {
@@ -349,6 +368,8 @@ interface ChoiceProps<T extends string> extends FieldProps {
     readonly label: string;
     readonly picture?: ReactNode;
     readonly isDisabled?: boolean;
+    /** Why it cannot be chosen, or why it does not hold although it is. */
+    readonly why?: string | null;
   }[];
   readonly onChange: (value: T) => void;
   /** The one that is chosen already is pressed. */
@@ -357,30 +378,38 @@ interface ChoiceProps<T extends string> extends FieldProps {
 
 /** One of a few options, all in view. */
 export function Choice<T extends string>(props: ChoiceProps<T>) {
-  const { label, isLabelHidden, hint, value, options, onChange, onConfirm } = props;
+  const { label, isLabelHidden, hint, corner, value, options, onChange, onConfirm } = props;
   const id = useId();
   const isPictured = options.some(({ picture }) => picture !== undefined);
   return (
     <fieldset className="field" aria-describedby={hint ? `${id}-below` : undefined}>
       <legend className={isLabelHidden ? 'visually-hidden' : undefined}>{label}</legend>
       <div className={isPictured ? 'options pictured' : 'options'}>
-        {options.map((option) => (
-          <label key={option.value}>
-            <input
-              type="radio"
-              name={id}
-              checked={value === option.value}
-              disabled={option.isDisabled}
-              onChange={() => onChange(option.value)}
-              onClick={() => value === option.value && onConfirm?.()}
-            />
-            <span>
-              {option.picture}
-              {option.label}
-            </span>
-          </label>
+        {options.map(({ value: own, label, picture, isDisabled, why }) => (
+          <Fragment key={own}>
+            <label>
+              <input
+                type="radio"
+                name={id}
+                checked={value === own}
+                disabled={isDisabled}
+                // It still takes the focus and a press, which say why.
+                aria-disabled={(why && value !== own) || undefined}
+                aria-invalid={(why && value === own) || undefined}
+                aria-describedby={why ? `${id}-${own}` : undefined}
+                onChange={() => !why && onChange(own)}
+                onClick={() => value === own && onConfirm?.()}
+              />
+              <span>
+                {picture}
+                {label}
+              </span>
+            </label>
+            {why && <Why id={`${id}-${own}`}>{why}</Why>}
+          </Fragment>
         ))}
       </div>
+      {corner}
       <Below id={`${id}-below`} error={null} hint={hint} />
     </fieldset>
   );

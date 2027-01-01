@@ -3,7 +3,6 @@ import { expect, type Page } from '@playwright/test';
 import {
   beginningSeen,
   choosePart,
-  choosePoint,
   details,
   goTo,
   madeBy,
@@ -412,8 +411,8 @@ test('the object of an earlier shape is marked as such', async ({ page }) => {
   await options(page).nth(12).click();
   const own = await details(page).innerText();
   await goTo(page, 'Design');
-  await choosePoint(page, 6);
-  await type(page, 'Along the fabric', '1');
+  await choosePart(page, 'Brim');
+  await type(page, 'Length', '1');
   await expect(page.locator('.findings')).toContainText('Not enough fabric');
   await page.keyboard.press('Escape');
   const whole = page.locator('.whole-panel');
@@ -442,7 +441,7 @@ test('what was asked for is drawn over what can be made', async ({ page }) => {
   await page.locator('.parts').getByRole('button', { name: /^Brim/ }).click();
   const wanted = page.locator('.outlines .wanted');
   await expect(wanted).toHaveAttribute('d', '');
-  await type(page, 'Along the fabric', '1');
+  await type(page, 'Length', '1');
   await expect(wanted).toHaveAttribute('d', /^M/);
   await page.locator('.findings .remedy').click();
   await expect(page.locator('.findings')).not.toContainText('Not enough fabric');
@@ -490,7 +489,7 @@ for (const [name, which] of [
       .locator('.parts')
       .getByRole('button', { name: /^Belly/ })
       .click();
-    await type(page, 'Across', '20');
+    await type(page, 'Across its end', '20');
     await holds();
     await page.getByRole('button', { name: 'Undo' }).click();
     await holds();

@@ -15,12 +15,9 @@ import {
   menuOf,
   nameField,
   objectShown,
-  openFull,
   openMenu,
-  openRest,
   openSettings,
   openShare,
-  openStart,
   openYarn,
   patternLines,
   placeBy,
@@ -34,6 +31,7 @@ import {
   test,
   toWhole,
   type,
+  zoomIn,
 } from './helpers.ts';
 
 type Places = readonly { x: number; y: number }[];
@@ -61,12 +59,10 @@ test('a drag that would change what is crocheted leaves a word, clear of the dra
   page,
 }) => {
   await startWithWalledHat(page);
-  const fabric = 'More stitches than lie flat';
+  const fabric = 'Extra fabric';
   await choosePart(page, 'Crown');
-  await openRest(page, 'Extra fabric');
   await type(page, fabric, '50');
   await choosePart(page, 'Cylinder');
-  await openFull(page);
   await type(page, fabric, '100');
   await startCrocheting(page);
   await page.getByRole('button', { name: 'Pattern', exact: true }).tap();
@@ -85,7 +81,7 @@ test('a drag that would change what is crocheted leaves a word, clear of the dra
   await settled(page);
   await expect(refusal).toBeVisible();
   expect((await refusal.boundingBox())?.height).toBeLessThan(60);
-  await page.getByRole('button', { name: 'Show all of it' }).click();
+  await page.getByRole('button', { name: 'Snap' }).tap();
   await expect(refusal).toHaveCount(0);
 });
 
@@ -192,7 +188,8 @@ test('all buttons can be pressed on the narrowest phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await startWith(page, 'Mushroom hat');
   await choosePoint(page, 2);
-  for (const name of ['Show all of it', 'Snap', 'Undo', 'Redo', 'Done']) {
+  await zoomIn(page);
+  for (const name of ['Show all', 'Snap', 'Undo', 'Redo', 'Done']) {
     const button = page.getByRole('button', { name, exact: true });
     await expect(button).toBeInViewport({ ratio: 1 });
   }
@@ -292,27 +289,23 @@ test('numbers can be read and typed at every size of a touch screen', async ({ p
   await draw(page);
   await choosePart(page, 'Neck');
   await page.getByRole('radio', { name: 'Round' }).check();
-  await openRest(page);
-  const details = page.locator('.panel summary');
-  await expect(details).toHaveCount(4);
-  for (const summary of (await details.all()).slice(1)) await summary.tap();
-  await type(page, 'Around', '123.4');
+  await type(page, 'Around its end', '123.4');
   await type(page, 'Width to depth', '1.25');
   for (const [width, height] of TOUCHED) {
     await page.setViewportSize({ width, height });
     for (const [name, count] of [
       ['Start', 7],
-      ['Belly', 8],
-      ['Neck', 8],
+      ['Belly to Neck', 6],
+      ['Belly', 7],
+      ['Neck', 7],
       ['Yarn and stitch', 3],
     ] as const) {
       if (name === 'Yarn and stitch') {
         await openYarn(page);
-      } else if (name === 'Start') {
-        await openStart(page, 'Bottom');
+      } else if (name === 'Start' || name === 'Belly to Neck') {
+        await choosePoint(page, name === 'Start' ? 1 : 3);
       } else {
         await choosePart(page, name);
-        await expect(details).toHaveCount(4);
       }
       const fields = page.locator('.panel .number input');
       await expect(fields).toHaveCount(count);
@@ -327,12 +320,7 @@ test('numbers can be read and typed at every size of a touch screen', async ({ p
         expect(needed, what).toBeLessThanOrEqual(room);
       }
     }
-    const [done, bar] = await Promise.all([
-      page.getByRole('button', { name: 'Done' }).boundingBox(),
-      page.locator('.mode-bar').boundingBox(),
-    ]);
-    const right = (box: typeof bar) => (box === null ? Number.NaN : box.x + box.width);
-    expect(right(done), `Done at ${width} × ${height}`).toBeLessThanOrEqual(right(bar));
+    await expect(page.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
   }
 });
 
@@ -341,11 +329,11 @@ test('the sizes of a part can be read below the object, and why they cannot be c
 }) => {
   await startWith(page, 'Mushroom hat');
   await choosePart(page, 'Crown');
-  await type(page, 'Around', '123.4');
+  await type(page, 'Around its end', '123.4');
   await settled(page);
   for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 640 });
-    for (const label of ['Around', 'In height']) {
+    for (const label of ['Around its end', 'Height']) {
       const isCut = await field(page, label).evaluate((one) => one.scrollWidth > one.clientWidth);
       expect(isCut, `${label} at ${width}`).toBe(false);
     }
@@ -354,9 +342,8 @@ test('the sizes of a part can be read below the object, and why they cannot be c
   for (let i = 0; i < 3; i++) await done(page).tap();
   await goTo(page, 'Design');
   await choosePart(page, 'Antenna');
-  await expect(field(page, 'Around')).toBeDisabled();
+  await expect(field(page, 'Around its end')).toBeDisabled();
   await expect(page.getByText('Crocheted already')).toBeInViewport({ ratio: 1 });
-  await openFull(page);
   await expect(page.getByText('Crocheted already')).toHaveCount(1);
 });
 
@@ -368,7 +355,7 @@ test('nothing on the picture covers the object, or a size of it, once it is begu
   for (let i = 0; i < 3; i++) await done(page).tap();
   await goTo(page, 'Design');
   await choosePart(page, 'Brim');
-  await type(page, 'Around', '67');
+  await type(page, 'Around its end', '67');
   await settled(page);
   await toWhole(page);
   const [count, wide] = [page.locator('.stitch-count'), page.locator('.size.wide button')];
@@ -535,10 +522,9 @@ test('handles are held where they are seen, and so are the points beside them', 
     [768, 1024],
   ]) {
     await page.setViewportSize({ width, height });
-    await page.getByRole('button', { name: 'Show all of it' }).tap();
     for (const [index, name] of ['Belly', 'Neck', 'Rim'].entries()) {
       await choosePart(page, name);
-      const around = await field(page, 'Around').inputValue();
+      const around = await field(page, 'Around its end').inputValue();
       const handles = page.locator('.handle');
       await expect(handles).toHaveCount(2);
       for (const id of [`handle-${index + 2}-out`, `handle-${index + 3}-in`]) {
@@ -550,12 +536,13 @@ test('handles are held where they are seen, and so are the points beside them', 
             return Math.hypot(x - before.x, y - before.y);
           }, `${id} at ${width}`)
           .toBeGreaterThan(5);
-        await expect(field(page, 'Around'), id).toHaveValue(around);
+        await expect(field(page, 'Around its end'), id).toHaveValue(around);
         await expect(undo).toBeEnabled();
         await undo.tap();
       }
       await drag(await pointAt(page, index + 3));
-      await expect(field(page, 'Around'), name).not.toHaveValue(around);
+      await choosePart(page, name);
+      await expect(field(page, 'Around its end'), name).not.toHaveValue(around);
       await undo.tap();
     }
   }
@@ -565,17 +552,17 @@ test('what is typed is kept when the object is tapped', async ({ page }) => {
   await startWith(page, 'Vase');
   await objectShown(page);
   await choosePart(page, 'Belly');
-  await field(page, 'Around').fill('50');
+  await field(page, 'Around its end').fill('50');
   await page.getByRole('application').tap({ position: { x: 20, y: 20 } });
   await expect(page.locator('.whole-panel')).toBeVisible();
   await choosePart(page, 'Belly');
-  await expect(field(page, 'Around')).toHaveValue('50');
+  await expect(field(page, 'Around its end')).toHaveValue('50');
 });
 
 test('the sign of a problem leads to what it says and what helps', async ({ page }) => {
   await startWithWalledHat(page);
   await choosePart(page, 'Brim');
-  await type(page, 'Along the fabric', '1');
+  await type(page, 'Length', '1');
   const sign = page.locator('.chip');
   await sign.tap();
   await expect(page.locator('.findings .help')).toBeInViewport({ ratio: 1 });
@@ -622,8 +609,7 @@ test('a problem can be read whole, and fixed', async ({ page }) => {
   await startWithWalledHat(page);
   await objectShown(page);
   await choosePart(page, 'Brim');
-  await type(page, 'Along the fabric', '1');
-  await openFull(page);
+  await type(page, 'Length', '1');
   const findings = page.locator('.findings');
   await expect(findings).toContainText('Not enough fabric');
   for (const [width, height] of [[740, 360], ...TOUCHED]) {
@@ -654,7 +640,6 @@ test('a size is tapped with a finger, and nothing lies over it', async ({ page }
   await startWithWalledHat(page);
   await draw(page);
   await page.setViewportSize({ width: 844, height: 390 });
-  await page.getByRole('button', { name: 'Show all of it' }).tap();
   const isFree = (element: Element) => {
     const { x, y, width, height } = element.getBoundingClientRect();
     const middle = document.elementFromPoint(x + width / 2, y + height / 2);
@@ -694,7 +679,6 @@ test('a second tap in the panel of a part does not meet another control', async 
   for (const part of ['Bottom', 'Belly', 'Neck', 'Rim']) {
     for (const name of ['Split in two', 'Remove']) {
       await choosePart(page, part);
-      await openRest(page);
       const button = page.locator('.panel').getByRole('button', { name });
       await button.evaluate((element) => element.scrollIntoView({ block: 'end' }));
       // Nothing in it is met right after the step before.
@@ -707,7 +691,7 @@ test('a second tap in the panel of a part does not meet another control', async 
         (all) =>
           all.map(([left, top]) => {
             const met = document.elementFromPoint(left, top);
-            const control = met?.closest('button, input, summary, label');
+            const control = met?.closest('button, input, label');
             return control ? control.textContent || control.outerHTML : null;
           }),
         places,
@@ -789,7 +773,7 @@ test('a second tap in the same place does nothing once the first has changed the
 test('a second tap on the way to a problem meets nothing', async ({ page }) => {
   await startWithWalledHat(page);
   await choosePart(page, 'Brim');
-  await type(page, 'Along the fabric', '1');
+  await type(page, 'Length', '1');
   await settled(page);
   // A slow machine can take longer to look than nothing may be met.
   const session = await page.context().newCDPSession(page);

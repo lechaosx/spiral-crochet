@@ -7,7 +7,7 @@ import { formatLength, MEASURES } from '../units.ts';
 
 interface SizesProps {
   readonly shape: Shape;
-  /** The one that is chosen, -1 for the start and null for the whole object. */
+  /** The one that is chosen, or null for the whole object. */
   readonly part: number | null;
   /** Opens the drawing to type the size with this key there. */
   readonly onType: (key: string) => void;
@@ -47,10 +47,12 @@ export function Sizes({ shape, part, onType, ref }: SizesProps) {
       return (
         <>
           {size('at-end', named(around, measure), () => onType(`size ${end}`))}
-          {part >= 0 &&
-            size('along', named(formatLength(fabricOf(shape, part), unit), 'long'), () =>
-              onType(`length ${part}`),
-            )}
+          <svg className="outlines" aria-hidden="true">
+            <path className="along-line" />
+          </svg>
+          {size('along', named(formatLength(fabricOf(shape, part), unit), 'long'), () =>
+            onType(`length ${part}`),
+          )}
         </>
       );
     }

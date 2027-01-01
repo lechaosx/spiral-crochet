@@ -10,7 +10,10 @@ export interface SizeTag {
   readonly mm: number;
   /** Less than this is refused. */
   readonly least: number;
-  readonly column: 'left' | 'right';
+  /** More than this is refused. */
+  readonly most?: number;
+  /** In one of the two columns, or around the middle of a line that it is the length of. */
+  readonly place: 'left' | 'right' | { readonly x: number };
   readonly y: number;
   readonly isChosen: boolean;
   readonly isWrong?: boolean;
@@ -64,13 +67,13 @@ export function SizeTags({ tags, unit, columns, height, openKey }: SizeTagsProps
   }, [typingKey]);
 
   /** Takes what was typed. Returns false if it was refused. */
-  const take = ({ mm, least, onCommit }: SizeTag): boolean => {
+  const take = ({ mm, least, most = LONGEST, onCommit }: SizeTag): boolean => {
     if (typing === null || typing.text === null) return true;
     const value = parseLength(typing.text, unit);
     const problem =
       value === null
         ? `Type a number, such as ${lengthExample(unit)}`
-        : refuseLength(value, unit, least, LONGEST);
+        : refuseLength(value, unit, least, most);
     if (problem !== null) {
       setTyping({ ...typing, problem });
       return false;
@@ -85,19 +88,20 @@ export function SizeTags({ tags, unit, columns, height, openKey }: SizeTagsProps
   };
 
   /** What can be tapped around a size, as far as the next ones in its column leave room. */
-  const spareOf = ({ column, y }: SizeTag) => {
+  const spareOf = ({ place, y }: SizeTag) => {
     const gaps = tags.flatMap((other) =>
-      other.column === column && other.y !== y ? [Math.abs(other.y - y)] : [],
+      other.place === place && other.y !== y ? [Math.abs(other.y - y)] : [],
     );
     return (Math.min(TOUCHABLE, ...gaps) - height) / 2;
   };
 
   return tags.map((tag, i) => {
-    const { key, label, mm, column, y, isChosen, isWrong, isLocked } = tag;
+    const { key, label, mm, place, y, isChosen, isWrong, isLocked } = tag;
     const text = formatNumber(mm, unit);
-    const place = {
+    const column = typeof place === 'string' ? place : 'line';
+    const style = {
       top: y - height / 2,
-      left: columns[column],
+      left: typeof place === 'string' ? columns[place] : place.x,
       height,
       '--spare': `${spareOf(tag)}px`,
     } as CSSProperties;
@@ -111,7 +115,7 @@ export function SizeTags({ tags, unit, columns, height, openKey }: SizeTagsProps
           }}
           type="button"
           className={`tag in-${column} ${isChosen ? 'chosen' : ''} ${isWrong ? 'wrong' : ''} ${isLocked ? 'locked' : ''}`}
-          style={place}
+          style={style}
           aria-label={`${label}, ${text} ${unit}`}
           title={isLocked ? 'Crocheted already' : undefined}
           onClick={() => open(tag)}
@@ -121,7 +125,8 @@ export function SizeTags({ tags, unit, columns, height, openKey }: SizeTagsProps
             event.preventDefault();
             event.stopPropagation();
             const next = stepLength(mm, unit, steps * (event.shiftKey ? 10 : 1));
-            tag.onCommit(Math.max(tag.least, next), `${key} by steps`);
+            const { least, most = LONGEST } = tag;
+            tag.onCommit(Math.min(most, Math.max(least, next)), `${key} by steps`);
           }}
         >
           {text}
@@ -129,7 +134,7 @@ export function SizeTags({ tags, unit, columns, height, openKey }: SizeTagsProps
       );
     }
     return (
-      <span key={key} className={`tag typing in-${column}`} style={place}>
+      <span key={key} className={`tag typing in-${column}`} style={style}>
         <input
           ref={input}
           type="text"

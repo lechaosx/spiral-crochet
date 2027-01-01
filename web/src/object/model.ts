@@ -69,6 +69,10 @@ export interface StitchTable {
 export interface DrawnShape {
   /** Places all over it. */
   readonly positions: Float32Array<ArrayBuffer>;
+  /** So many of them are in every row. */
+  readonly around: number;
+  /** The first row of every part, and the last. */
+  readonly parts: readonly (readonly [first: number, last: number])[];
   /** The row through every point of the design, as a closed line. */
   readonly points: readonly Float32Array<ArrayBuffer>[];
   /** The side that is edited, from every point to the next. */
@@ -275,6 +279,11 @@ function describeDrawn(surface: Surface, show: (at: Vec3) => Vec3): DrawnShape {
     );
   return {
     positions,
+    around,
+    parts: surface.segments.map((_, part) => [
+      rows.findIndex(({ segment }) => segment === part),
+      rows.findLastIndex(({ segment }) => segment === part),
+    ]),
     points: surface.nodeDistances.map((distance) => flat(ring(rowAt(surface, distance).value, 96))),
     sides: surface.segments.map(({ rows: own }) =>
       flat(own.map(({ value }) => show(rowPoint(value, 0)))),

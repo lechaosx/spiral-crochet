@@ -1,13 +1,5 @@
 import { formatCount, partNames } from '@spiral-crochet/core';
-import {
-  ArrowLeft,
-  Check,
-  ChevronUp,
-  LocateFixed,
-  Maximize,
-  PencilRuler,
-  Share,
-} from 'lucide-react';
+import { ArrowLeft, Check, LocateFixed, PencilRuler, Share } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { addressOf } from '../address.ts';
@@ -21,6 +13,7 @@ import { undo as back, commit, redo as forth, type History } from '../history.ts
 import { ObjectView } from '../object/ObjectView.tsx';
 import { partOfStitch } from '../object/parts.ts';
 import type { ObjectScene } from '../object/scene.ts';
+import type { Plane } from '../object/stand.ts';
 import type { Seen } from '../object/viewpoint.ts';
 import type { Finding } from '../pattern/summary.ts';
 import { patternSheet, workedBy } from '../pattern/text.ts';
@@ -36,8 +29,6 @@ import type { ProjectStorage } from '../projects/storage.ts';
 import { begin, goBack, goTo, isAlike, isSameObject, partAt } from '../projects/work.ts';
 import { withPartsOf } from '../shape/edits.ts';
 import type { Shape } from '../shape/nodes.ts';
-import type { SeenFrom } from '../shape/view.ts';
-import { KeepDetailsOpen } from '../ui/Details.tsx';
 import { downloadProject } from '../ui/download.ts';
 import { Choice, NameField } from '../ui/fields.tsx';
 import { HistoryButtons } from '../ui/HistoryButtons.tsx';
@@ -50,7 +41,7 @@ import { useWalkKeys } from '../ui/use-walk-keys.ts';
 import { Drawing } from './Drawing.tsx';
 import { type FindingEntry, Findings, isUrgent, topicOf } from './Findings.tsx';
 import { FromAbove } from './FromAbove.tsx';
-import { PartPanel, StartPanel } from './PartPanel.tsx';
+import { PartPanel, PointPanel } from './PartPanel.tsx';
 import { Parts } from './Parts.tsx';
 import type { Made } from './PatternLines.tsx';
 import { PatternPanel } from './PatternPanel.tsx';
@@ -58,9 +49,10 @@ import { PrintSheet } from './PrintSheet.tsx';
 import { ShareWays } from './Share.tsx';
 import { Sizes } from './Sizes.tsx';
 import { SnapButton } from './SnapButton.tsx';
-import { partIn, selectionIn, type Topic } from './selection.ts';
+import { asPart, asPoint, selectionIn, type Topic } from './selection.ts';
 import { ShowAllButton } from './sheet.tsx';
 import { type Saving, useSaving } from './use-saving.ts';
+import { useTurn } from './use-turn.ts';
 import { WeightIcon } from './WeightIcon.tsx';
 import { WholePanel } from './WholePanel.tsx';
 import { YarnPanel } from './YarnPanel.tsx';
@@ -73,7 +65,6 @@ interface EditorProps {
 }
 
 type Stage = 'design' | 'crochet';
-type Plane = SeenFrom | 'above';
 
 const WEIGHTS = ['stop', 'change', 'note'];
 
@@ -112,13 +103,16 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const [chosen, setChosen] = useState<number | null>(null);
   /** The list is open where it would take the place of the step. */
   const [isListed, setListed] = useState(false);
-  /** All about the chosen part is in view, where there is room for its sizes alone else. */
-  const [isFull, setFull] = useState(false);
   const [lookingAt, setLookingAt] = useState<Seen>('front');
   const [{ unit, step: stepSize, isSnapping }, setPreferences] = usePreferences();
   const view = useRef<ObjectScene | null>(null);
+  const {
+    turn,
+    begin: beginTurn,
+    stand,
+    onFaded,
+  } = useTurn(view, stage === 'design' && isDrawing ? plane : null);
   const sizes = useRef<HTMLDivElement>(null);
-  const showAllOfDrawing = useRef(() => {});
   const takeOver = useCallback(({ work: saved, past, future, ...drawn }: Edited) => {
     setHistory(({ present }) => ({
       present: isAlike(present, drawn) ? present : drawn,
@@ -251,9 +245,12 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   // Undoing can take away what was chosen.
   const wanted = selectionIn(wantedTopic);
   const isGone = wanted !== null && wanted.index >= count + (wanted.kind === 'point' ? 1 : 0);
-  const topic = isGone ? null : wantedTopic;
+  const isFlat = isDesign && isDrawing;
+  // Points are only chosen on the drawing, and from above there is nothing else.
+  const shownAs = !isFlat ? asPart : plane === 'above' ? asPoint : (chosen: Topic) => chosen;
+  const topic = isGone ? null : shownAs(wantedTopic);
   const selection = selectionIn(topic);
-  const part = partIn(topic);
+  const part = selection?.kind === 'section' ? selection.index : null;
 
   const entries = useMemo(
     (): readonly FindingEntry[] =>
@@ -261,52 +258,44 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
         ? []
         : result.findings
             .map((finding) => {
-              const about = partIn(topicOf(finding));
+              const about = selectionIn(topicOf(finding));
+              const at = selectionIn(asPart(about))?.index;
+              const isStart = about?.kind === 'point' && about.index === 0;
               const where =
-                about === null
-                  ? null
-                  : about < 0
-                    ? 'Start'
-                    : partNames(explained.design.shape)[about];
+                at === undefined ? null : isStart ? 'Start' : partNames(explained.design.shape)[at];
               return { finding, where, ...explain(finding, explained.design, unit) };
             })
             .sort((a, b) => WEIGHTS.indexOf(a.weight) - WEIGHTS.indexOf(b.weight)),
     [result, explained, unit],
   );
   const urgent = entries.filter(isUrgent);
-  const hasFindings = part !== null || topic === null;
+  const hasFindings = selection !== null || topic === null;
+  /** Whether it is about what is chosen. What is found at the end of a part is about that part too,
+   * and the size of a point decides about the parts beside it. */
+  const isHere = ({ finding }: FindingEntry) => {
+    const about = selectionIn(topicOf(finding));
+    if (selection === null || about === null) return selection === about;
+    const { kind, index } = selection;
+    if (kind === 'section') return selectionIn(asPart(about))?.index === index;
+    return about.index === index || (about.kind === 'section' && about.index === index - 1);
+  };
   // Notes that need no action would only be in the way of drawing.
-  const here = (isDrawing ? urgent : entries).filter(
-    ({ finding }) => hasFindings && partIn(topicOf(finding)) === part,
-  );
+  const here = hasFindings ? (isDrawing ? urgent : entries).filter(isHere) : [];
   const open = here.find(({ finding }) => keyOf(finding) === openFinding) ?? here[0] ?? null;
   const right = useRef<HTMLElement>(null);
   const showFinding = useCallback((finding: Finding) => {
     flushSync(() => {
       setOpenFinding(keyOf(finding));
       setTopic(topicOf(finding));
-      setFull(true);
       setStage('design');
     });
     right.current?.querySelector('.findings [aria-expanded="true"]')?.scrollIntoView();
   }, []);
-  const chooseTopic = useCallback((next: Topic) => {
-    setTopic(next);
-    setFull(false);
-  }, []);
-  /** The panel takes the focus along, which the point on the drawing keeps when it leads there. */
-  const openStart = () => {
-    flushSync(() => setTopic({ kind: 'point', index: 0 }));
-    right.current?.querySelector<HTMLElement>('.start-panel')?.focus({ preventScroll: true });
-  };
-  /** Goes back to where what is chosen was opened from, and the focus to what led away from there. */
+  /** Leaves what is chosen or opened, and the focus where that was opened from. */
   const close = () => {
-    const isStart = part !== null && part < 0;
-    const from = isStart ? 'start' : selection === null ? topic?.kind : 'parts';
-    const isInside = right.current?.contains(document.activeElement);
-    flushSync(() => (isStart ? setTopic({ kind: 'section', index: 0 }) : chooseTopic(null)));
-    // What the first part was opened from has the focus once its start is closed.
-    if (isStart ? !isInside : document.activeElement !== document.body) return;
+    const from = selection === null ? topic?.kind : 'parts';
+    flushSync(() => setTopic(null));
+    if (document.activeElement !== document.body) return;
     right.current?.querySelector<HTMLElement>(`.to-${from} button`)?.focus();
   };
   const canLeave = isDesign && !isDrawing && topic !== null;
@@ -330,7 +319,6 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const counted = state === 'old' ? null : pattern;
   const around = counted?.around.length === count + 1 ? counted.around : null;
   const model = pattern?.object ?? null;
-  const isFlat = isDesign && isDrawing;
 
   /** The step that is looked at, unless that is the one to do. */
   const canLook = isCrochet && seenState !== 'old' && steps !== null;
@@ -370,7 +358,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
       setChosen(step ? step.first : null);
       return;
     }
-    chooseTopic(
+    setTopic(
       stitch === null || parts === null
         ? null
         : { kind: 'section', index: partOfStitch(parts, stitch) },
@@ -397,7 +385,8 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     onPreview: previewShape,
     onCommit: commitShape,
     begun,
-    showAll: showAllOfDrawing,
+    stand,
+    typedSize,
   };
   const isBusy = state === 'updating';
   const panel = {
@@ -408,15 +397,28 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     onClose: close,
   };
 
+  // The stitches have to be those of what is drawn, or the one would not come in the place of the other.
+  const canTurn = model !== null && state === 'current' && !isHeld;
   /** Opens the drawing, to type one of its sizes if it has a key. */
   const draw = (size: string | null = null) => {
+    if (canTurn) beginTurn();
     setTypedSize(size);
+    setTopic(asPart);
     if (size !== null) {
       const [kind, index] = size.split(' ');
       setTopic({ kind: kind === 'size' ? 'point' : 'section', index: Number(index) });
       setPlane('front');
     }
     setDrawing(true);
+  };
+  const seeFrom = (next: Plane) => {
+    if (canTurn) beginTurn();
+    setPlane(next);
+    setTypedSize(null);
+  };
+  const leaveDrawing = () => {
+    if (canTurn) beginTurn();
+    setDrawing(false);
   };
   const goToStage = (next: Stage) => {
     leaveField();
@@ -491,14 +493,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
   const wayBack =
     hook === null
       ? lookingAt !== 'front' && (
-          <button
-            type="button"
-            className="way-back"
-            onClick={(event) => turnBack(event, () => view.current?.showAll())}
-          >
-            <Maximize aria-hidden="true" />
-            Show all
-          </button>
+          <ShowAllButton onClick={(event) => turnBack(event, () => view.current?.showAll())} />
         )
       : lookingAt !== 'near' && (
           <button
@@ -540,17 +535,15 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
 
   /** What is beside the object in Design. */
   const about = (): ReactNode => {
+    if (selection?.kind === 'point') return <PointPanel {...panel} index={selection.index} />;
     if (part !== null) {
-      if (part < 0) return <StartPanel {...panel} />;
       return (
         <PartPanel
           {...panel}
           settled={history.present.design.shape}
           keepBegun={keepBegun}
           part={part}
-          chosen={isFlat ? (selection?.kind === 'point' ? 'end' : 'side') : null}
           onTopic={setTopic}
-          onStart={openStart}
         />
       );
     }
@@ -561,7 +554,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
         return (
           <WholePanel
             content={content}
-            onOpen={(kind) => chooseTopic({ kind })}
+            onOpen={(kind) => setTopic({ kind })}
             isBegun={begun > 0}
             isAllKept={isAllKept}
             onCommit={change}
@@ -580,7 +573,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
       className="editor"
       data-stage={stage}
       data-mode={isFlat ? 'drawing' : '3d'}
-      data-topic={isDesign ? (part === null ? (topic?.kind ?? 'none') : 'part') : undefined}
+      data-topic={isDesign ? (selection === null ? (topic?.kind ?? 'none') : 'part') : undefined}
       data-tab={isCrochet ? (now === null || isAway ? 'pattern' : 'step') : undefined}
       data-led={isLed || undefined}
       onPointerDownCapture={() => setRefused(false)}
@@ -615,7 +608,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
           <Parts
             content={content}
             topic={topic}
-            onTopic={chooseTopic}
+            onTopic={setTopic}
             onEdit={() => draw()}
             onCommit={commitShape}
             around={around}
@@ -640,11 +633,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
       </aside>
 
       <main className="middle">
-        <div
-          {...(isFlat
-            ? { className: 'mode-bar', role: 'toolbar', 'aria-label': 'Drawing' }
-            : { className: 'over-mat' })}
-        >
+        <div className="over-mat" {...(isFlat && { role: 'toolbar', 'aria-label': 'Drawing' })}>
           {isFlat && (
             <>
               <Choice<Plane>
@@ -656,22 +645,13 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
                   { value: 'side', label: 'Side' },
                   { value: 'above', label: 'Above' },
                 ]}
-                onChange={(next) => {
-                  setPlane(next);
-                  setTypedSize(null);
-                }}
+                onChange={seeFrom}
               />
               <SnapButton
                 isOn={isSnapping}
-                isDisabled={plane === 'above'}
-                title={
-                  plane === 'above'
-                    ? 'Outlines have nothing to line up with'
-                    : 'To each other and to round sizes. Hold Alt for the opposite.'
-                }
+                title="To each other and to round sizes. Hold Alt for the opposite."
                 onChange={(isSnapping) => setPreferences({ isSnapping })}
               />
-              <ShowAllButton onClick={() => showAllOfDrawing.current()} />
             </>
           )}
           {isByOld && (
@@ -688,14 +668,18 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
               className="way"
               // A key that is held would go in and out again and again.
               onKeyDown={(event) => event.repeat && event.preventDefault()}
-              onClick={() => (isFlat ? setDrawing(false) : draw())}
+              onClick={() => (isFlat ? leaveDrawing() : draw())}
             >
               {isFlat ? <Check aria-hidden="true" /> : <PencilRuler aria-hidden="true" />}
-              {isFlat ? 'Done' : 'Edit drawing'}
+              <span>{isFlat ? 'Done' : 'Edit drawing'}</span>
             </button>
           )}
         </div>
-        <div className="mat">
+        <div
+          className="mat"
+          data-turn={turn ?? undefined}
+          onAnimationEnd={({ animationName }) => animationName === 'surface' && onFaded()}
+        >
           {isRefused && (
             <p className="mat-note refusal" role="status">
               {names[begun - 1]} is crocheted, so that was not done.
@@ -712,7 +696,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
             selection={isDesign ? selection : null}
             parts={parts}
             wanted={seenState === 'old' ? shape : null}
-            isHidden={isFlat}
+            isHidden={isFlat && turn === null}
             onChoose={(stitch) => pick(isChosen(stitch) ? null : stitch)}
             onWalk={walkedTo === null ? null : goOn}
             onOpen={(stitch) => {
@@ -762,75 +746,62 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
               findings={urgent}
               activeFinding={open?.finding ?? null}
               onFinding={showFinding}
-              typedSize={typedSize}
             />
           )}
         </div>
       </main>
 
-      <KeepDetailsOpen>
-        <aside
-          ref={right}
-          className={`right ${isFull ? '' : 'brief'}`}
-          aria-label={isDesign ? 'What is chosen' : 'What to do'}
-        >
-          {isDesign ? (
-            <>
-              {about()}
-              {selection !== null && !isFull && !isFlat && (
-                <button type="button" className="quiet fuller" onClick={() => setFull(true)}>
-                  <ChevronUp aria-hidden="true" />
-                  More about it
-                </button>
-              )}
-              {hasFindings && (
-                <Findings
-                  entries={[...here, ...urgent.filter((entry) => !here.includes(entry))]}
-                  open={open}
-                  isBusy={isBusy}
-                  onRemedy={commitShape}
-                  onChoose={showFinding}
-                />
-              )}
-            </>
-          ) : now === null ? (
-            <>
-              <AcceptPanel
-                state={state}
-                stitches={pattern?.stitches ?? null}
-                workedBy={workedBy(content)}
-                findings={entries}
-                onFinding={goToFinding}
-                onAccept={accept}
+      <aside ref={right} className="right" aria-label={isDesign ? 'What is chosen' : 'What to do'}>
+        {isDesign ? (
+          <>
+            {about()}
+            {hasFindings && (
+              <Findings
+                entries={[...here, ...urgent.filter((entry) => !here.includes(entry))]}
+                open={open}
+                isBusy={isBusy}
+                onRemedy={commitShape}
+                onChoose={showFinding}
               />
-              {looked && aboutStep(looked)}
-            </>
-          ) : isAway ? (
-            aboutStep(looked ?? next ?? now.steps[now.steps.length - 1])
-          ) : (
-            <CrochetPanel
-              {...now}
-              part={next ? partOf(next) : (seenNames.at(-1) ?? '')}
-              abbreviation={abbreviation}
-              onList={openList}
-              onDone={() => {
-                if (next === null) return;
-                navigator.vibrate?.(20);
-                goFrom(next.first + next.moves);
-              }}
-              onBack={() => {
-                const before = goBack(now.work);
-                flushSync(() => {
-                  setWork(before);
-                  letGo();
-                });
-                // Not its button, which the same key would press.
-                if (before === null) right.current?.querySelector<HTMLElement>('.accept')?.focus();
-              }}
+            )}
+          </>
+        ) : now === null ? (
+          <>
+            <AcceptPanel
+              state={state}
+              stitches={pattern?.stitches ?? null}
+              workedBy={workedBy(content)}
+              findings={entries}
+              onFinding={goToFinding}
+              onAccept={accept}
             />
-          )}
-        </aside>
-      </KeepDetailsOpen>
+            {looked && aboutStep(looked)}
+          </>
+        ) : isAway ? (
+          aboutStep(looked ?? next ?? now.steps[now.steps.length - 1])
+        ) : (
+          <CrochetPanel
+            {...now}
+            part={next ? partOf(next) : (seenNames.at(-1) ?? '')}
+            abbreviation={abbreviation}
+            onList={openList}
+            onDone={() => {
+              if (next === null) return;
+              navigator.vibrate?.(20);
+              goFrom(next.first + next.moves);
+            }}
+            onBack={() => {
+              const before = goBack(now.work);
+              flushSync(() => {
+                setWork(before);
+                letGo();
+              });
+              // Not its button, which the same key would press.
+              if (before === null) right.current?.querySelector<HTMLElement>('.accept')?.focus();
+            }}
+          />
+        )}
+      </aside>
 
       <PrintSheet sheet={sheet} />
     </div>
