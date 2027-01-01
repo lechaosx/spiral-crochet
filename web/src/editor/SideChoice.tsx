@@ -1,5 +1,4 @@
 import type { SideCurve } from '@spiral-crochet/core';
-import type { ReactNode } from 'react';
 import { Choice } from '../ui/fields.tsx';
 
 /** Pictures of sides, drawn from the upper left to the lower right as on the drawing. */
@@ -21,14 +20,12 @@ interface SideChoiceProps {
   readonly value: SideCurve['kind'];
   /** Kinds that the side cannot be. */
   readonly closed?: readonly SideCurve['kind'][];
-  readonly hint?: ReactNode;
   readonly onChange: (kind: SideCurve['kind']) => void;
 }
 
 export const SideChoice = ({ closed = [], ...choice }: SideChoiceProps) => (
   <Choice
     {...choice}
-    lines={2}
     options={(Object.keys(SIDES) as SideCurve['kind'][]).map((kind) => ({
       value: kind,
       label: SIDES[kind].label,

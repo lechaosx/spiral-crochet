@@ -3,21 +3,24 @@ import { expect, type Page } from '@playwright/test';
 import {
   choosePoint,
   chooseStitch,
-  count,
   done,
   draw,
   goOnAt,
   goTo,
-  openDetails,
   openMenu,
-  openView,
+  openRest,
+  openSetting,
+  openSettings,
+  openShare,
   placeBy,
   settled,
-  show,
+  splitByRound,
   startCrocheting,
   startWith,
   startWithWalledHat,
+  stopped,
   test,
+  toWhole,
   type,
 } from './helpers.ts';
 
@@ -46,15 +49,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await check('a new object');
     await startWithWalledHat(page);
     await check('the whole object');
-    await page.locator('.yarn').click();
+    await openSetting(page, 'Yarn and stitch');
     await check('the yarn');
     await draw(page);
     await page.getByRole('radio', { name: 'Above' }).check();
     await check('from above');
     await page.getByRole('radio', { name: 'Front' }).check();
     await choosePoint(page, 6);
-    for (const summary of await page.locator('.panel summary').all()) await summary.click();
-    await type(page, 'Lobes', '20');
+    for (const title of ['Extra fabric', 'Outline', 'Sideways shift'] as const) {
+      await openRest(page, title);
+    }
+    await type(page, 'Square', '20');
     await type(page, 'Along the fabric', '1');
     await expect(page.locator('.findings')).toContainText('Not enough fabric');
     await settled(page);
@@ -62,31 +67,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Control+z');
     await page.keyboard.press('Control+z');
     await page.getByRole('button', { name: 'Done' }).click();
-    await page.locator('.row.whole').click();
+    await toWhole(page);
+    await openSettings(page);
+    await check('the settings');
+    await page.keyboard.press('Escape');
     await placeBy(page, 'Even rounds');
     await check('increases in even rounds');
     await placeBy(page, 'Stitch by stitch');
-    await page.getByRole('button', { name: 'Compare the two' }).click();
-    await check('the two ways compared');
-    await page.keyboard.press('Escape');
     await goTo(page, 'Crochet');
     await settled(page);
     await chooseStitch(page, 500);
     await check('a place in the pattern');
-    await openDetails(page);
-    await check('a stitch');
-    await page.getByRole('button', { name: 'Close' }).click();
-    for (const way of ['Drawn shape', 'Cut open', 'Split the pattern by round'] as const) {
-      await show(page, way);
-    }
-    await openView(page);
-    await check('a cut, and the pattern split by round');
-    await page.getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('button', { name: 'How to read it' }).click();
-    await check('how to read the pattern');
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Share' }).click();
-    await check('what can be done with the pattern');
+    await splitByRound(page);
+    await check('the pattern split by round');
+    await openShare(page);
+    await check('what can be shared');
     await page.goto('/');
     await expect(page.getByRole('link', { name: /^Walled hat/ })).toBeVisible();
     await check('objects');
@@ -107,8 +102,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.locator('.lines').getByRole('option').nth(9).click();
     await check('another stitch');
     await page.getByRole('button', { name: 'Back to my stitch' }).click();
-    await count(page).click();
-    await check('a count');
+    while (!(await stopped(page).isVisible())) await done(page).click();
+    await stopped(page).click();
+    await check('a place within a step');
     await goTo(page, 'Design');
     await page
       .locator('.parts')

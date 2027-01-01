@@ -30,6 +30,7 @@ export {
 } from './gauge.ts';
 export { type Generation, generate } from './generate.ts';
 export {
+  formatCount,
   formatInstruction,
   formatPhrases,
   type Instruction,
@@ -58,7 +59,6 @@ export {
   startingProfile,
   type Working,
 } from './material.ts';
-export { stackedShare } from './measures.ts';
 export { type Place, placeIn, type RoundCount } from './measuring.ts';
 export { layNet, type Net, placeNet, TILES } from './net.ts';
 export type { Pattern, Start, Stitch, WorkedOperation } from './pattern.ts';

@@ -1,5 +1,5 @@
 import { TILES } from '@spiral-crochet/core';
-import { type Color, DoubleSide, ShaderMaterial, Vector2, Vector4 } from 'three';
+import { type Color, DoubleSide, ShaderMaterial, Vector2 } from 'three';
 import { CORNERS } from './model.ts';
 
 /** Colours of the scene and the style tokens they come from, so that both follow the theme. */
@@ -8,17 +8,9 @@ export const COLOURS = {
   shade: '--fabric-shade',
   increase: '--increase',
   decrease: '--decrease',
-  drawnLine: '--drawn-line',
   spiral: '--spiral',
   marker: '--marker',
   ground: '--mat',
-  section: '--section',
-  inside1: '--inside-1',
-  inside2: '--inside-2',
-  inside3: '--inside-3',
-  outside1: '--outside-1',
-  outside2: '--outside-2',
-  outside3: '--outside-3',
 } as const;
 
 export type Colours = Readonly<Record<keyof typeof COLOURS, Color>>;
@@ -26,9 +18,6 @@ export type Colours = Readonly<Record<keyof typeof COLOURS, Color>>;
 /** What the tiles that are worked already and those that are still to come have in common. */
 export const tileUniforms = (colours: Colours) => ({
   ...Object.fromEntries(Object.entries(colours).map(([name, value]) => [name, { value }])),
-  /** Takes away the side that its direction points to. */
-  cut: { value: new Vector4(0, 0, 0, 1) },
-  hasDrawn: { value: false },
   isOld: { value: false },
   /** Index of the chosen stitch, or -1. */
   chosen: { value: -1 },
@@ -56,25 +45,23 @@ export const tileMaterial = (uniforms: ReturnType<typeof tileUniforms>, isToCome
     depthWrite: !isToCome,
     uniforms,
     vertexShader: /* glsl */ `
-      attribute vec4 looks;
-      flat varying vec4 vLooks;
+      attribute vec3 looks;
+      flat varying vec3 vLooks;
       varying vec4 vSides;
       varying vec3 vNormal;
-      varying vec3 vWorld;
       void main() {
         int corner = gl_VertexID % ${CORNERS};
         // How far it is from each side of the tile. Every side leads to the next corner.
         vSides = vec4(1.0);
         vSides[corner] = 0.0;
         vSides[(corner + 3) % 4] = 0.0;
-        if (looks.w == 3.0) {
+        if (looks.z == 3.0) {
           // The third side leads back to the first corner.
           vSides.w = corner == 1 ? 1.0 : 0.0;
           vSides.z = 1.0;
         }
         vLooks = looks;
         vNormal = normalMatrix * normal;
-        vWorld = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
@@ -82,18 +69,15 @@ export const tileMaterial = (uniforms: ReturnType<typeof tileUniforms>, isToCome
       ${Object.keys(COLOURS)
         .map((name) => `uniform vec3 ${name};`)
         .join('\n')}
-      uniform vec4 cut;
-      uniform bool hasDrawn;
       uniform bool isOld;
       uniform float chosen;
       uniform vec2 stretch;
       uniform vec2 over;
       uniform vec2 below;
       uniform float worked;
-      flat varying vec4 vLooks;
+      flat varying vec3 vLooks;
       varying vec4 vSides;
       varying vec3 vNormal;
-      varying vec3 vWorld;
 
       /** Lit from over the shoulder, so that whatever is turned towards the viewer is bright. */
       float lightOn(vec3 normal) {
@@ -102,25 +86,15 @@ export const tileMaterial = (uniforms: ReturnType<typeof tileUniforms>, isToCome
         return clamp(0.12 + 0.82 * key + 0.22 * fill, 0.0, 1.0);
       }
 
-      vec3 differenceColour(float off) {
-        float size = abs(off);
-        if (off < 0.0) return size <= 2.0 ? inside1 : size <= 4.0 ? inside2 : inside3;
-        return size <= 2.0 ? outside1 : size <= 4.0 ? outside2 : outside3;
-      }
-
       void main() {
         float stitch = vLooks.x;
         bool isChosen = stitch == chosen;
-        if (dot(vWorld, cut.xyz) > cut.w) discard;
         if (stitch ${isToCome ? '<=' : '>'} worked) discard;
 
         bool isIncrease = vLooks.y == ${TILES.increase}.0;
         bool isDecrease = vLooks.y == ${TILES.decrease}.0;
-        bool isFarOff = hasDrawn && abs(vLooks.z) > 1.0;
-        vec3 colour = isFarOff
-          ? differenceColour(vLooks.z)
-          : isIncrease ? increase : isDecrease ? decrease : fabric;
-        bool isPlain = isFarOff || !(isIncrease || isDecrease);
+        vec3 colour = isIncrease ? increase : isDecrease ? decrease : fabric;
+        bool isPlain = !(isIncrease || isDecrease);
         if (stitch >= stretch.x && stitch < stretch.y) colour = mix(colour, marker, 0.4);
         else if (stitch >= over.x && stitch < over.y) colour = mix(colour, marker, 0.18);
         if (isChosen) colour = marker;
@@ -149,35 +123,6 @@ export const tileMaterial = (uniforms: ReturnType<typeof tileUniforms>, isToCome
           colour = mix(mix(colour, vec3(grey), 0.75), ground, 0.45);
         }
         gl_FragColor = vec4(colour, ${isToCome ? '0.22' : '1.0'});
-      }
-    `,
-  });
-
-/**
- * Triangles that lie at `position` and reach from there by `offset`, in the given number of mm. So
- * they can keep their size on the screen.
- */
-export const arrowMaterial = (colour: Color) =>
-  new ShaderMaterial({
-    side: DoubleSide,
-    clipping: true,
-    uniforms: { colour: { value: colour }, size: { value: 1 } },
-    vertexShader: /* glsl */ `
-      attribute vec3 offset;
-      uniform float size;
-      #include <clipping_planes_pars_vertex>
-      void main() {
-        vec4 mvPosition = modelViewMatrix * vec4(position + size * offset, 1.0);
-        #include <clipping_planes_vertex>
-        gl_Position = projectionMatrix * mvPosition;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 colour;
-      #include <clipping_planes_pars_fragment>
-      void main() {
-        #include <clipping_planes_fragment>
-        gl_FragColor = vec4(colour, 1.0);
       }
     `,
   });

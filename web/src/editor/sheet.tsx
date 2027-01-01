@@ -1,4 +1,4 @@
-import { Maximize, Minus, Plus } from 'lucide-react';
+import { Maximize } from 'lucide-react';
 import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   type Bounds,
@@ -88,8 +88,7 @@ export function useSheet<G>(
   };
   const showAll = () => {
     if (size.width === 0) return;
-    const next = fitView(bounds, size, startsAt, margins);
-    showView(next);
+    showView(fitView(bounds, size, startsAt, margins));
     isFitted.current = true;
   };
 
@@ -342,25 +341,6 @@ export function Grid({ view, size, startsAt, hasAxis = true }: GridProps) {
     </g>
   );
 }
-
-interface ViewButtonsProps {
-  readonly onZoom: (factor: number) => void;
-  readonly onShowAll: () => void;
-}
-
-export const ViewButtons = ({ onZoom, onShowAll }: ViewButtonsProps) => (
-  <div className="views">
-    <button type="button" className="icon" title="Zoom in" onClick={() => onZoom(1.25)}>
-      <Plus aria-hidden="true" />
-      <span className="visually-hidden">Zoom in</span>
-    </button>
-    <button type="button" className="icon" title="Zoom out" onClick={() => onZoom(0.8)}>
-      <Minus aria-hidden="true" />
-      <span className="visually-hidden">Zoom out</span>
-    </button>
-    <ShowAllButton onClick={onShowAll} />
-  </div>
-);
 
 export const ShowAllButton = ({ onClick }: { readonly onClick: () => void }) => (
   <button type="button" className="icon" title="Show all of it" onClick={onClick}>

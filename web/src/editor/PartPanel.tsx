@@ -1,33 +1,18 @@
-import {
-  type Join,
-  type JoinObstacle,
-  LARGEST_BEND,
-  partNames,
-  type SideCurve,
-} from '@spiral-crochet/core';
-import { Lock, Scissors, Trash2 } from 'lucide-react';
+import { type Join, type JoinObstacle, partNames, type SideCurve } from '@spiral-crochet/core';
+import { Scissors, Trash2 } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
-import type { PatternSummary } from '../pattern/summary.ts';
 import { nameNode } from '../pattern/wording.ts';
-import type { KnownSize } from '../projects/material.ts';
 import {
   addNode,
   arcOf,
   bulgeOf,
   canBeOval,
   canRemoveNode,
-  fabricOf,
   hasRoomFor,
   hasRoomToTurn,
-  isEven,
-  letGo,
-  makeEven,
   measurePlacement,
   removePart,
-  reshaped,
   resizeEven,
-  riseOf,
-  SMALLEST_BEND,
   setCurve,
   setJoin,
   sizeOf,
@@ -37,9 +22,10 @@ import {
 } from '../shape/edits.ts';
 import { nodesOf, type Placement, type Shape, sketchOf } from '../shape/nodes.ts';
 import { isRoundOutline } from '../shape/view.ts';
-import { Choice, LengthField, NameField, NumberField } from '../ui/fields.tsx';
+import { Details } from '../ui/Details.tsx';
+import { Choice, LengthField, NameField } from '../ui/fields.tsx';
 import { usePreferences } from '../ui/preferences.ts';
-import { formatLength } from '../units.ts';
+import { CloseButton, useOpened } from '../ui/Sheet.tsx';
 import { PointDetails } from './PointDetails.tsx';
 import { Picture, SIDES, SideChoice } from './SideChoice.tsx';
 import type { Topic } from './selection.ts';
@@ -48,11 +34,9 @@ export interface PanelProps {
   readonly shape: Shape;
   readonly onPreview: (shape: Shape | null) => void;
   readonly onCommit: (shape: Shape, joins?: string) => void;
-  /** Stitches at each point, where they are known. */
-  readonly around: PatternSummary['around'] | null;
-  readonly isBusy: boolean;
   /** Parts that are crocheted, or begun, and stay as they are. */
   readonly begun: number;
+  readonly onClose: () => void;
 }
 
 interface PartPanelProps extends PanelProps {
@@ -61,19 +45,17 @@ interface PartPanelProps extends PanelProps {
   /** A shape in which what is begun stays as it is drawn. Null if it cannot. */
   readonly keepBegun: (shape: Shape) => Shape | null;
   readonly part: number;
-  /** Which of the two things that belong to a part is chosen in the drawing. */
-  readonly chosen: 'side' | 'end';
-  readonly stitchWidth: KnownSize;
-  readonly rowHeight: number;
+  /** Which of the two things that belong to a part is chosen, where they can be chosen apart. */
+  readonly chosen: 'side' | 'end' | null;
   readonly onTopic: (topic: Topic) => void;
 }
 
-const LOCKED =
-  'It is crocheted, or begun, and stays as it is. The parts after it can still change.';
+/** Why none of it can be changed. */
+const Locked = () => <p className="settled">Crocheted already</p>;
 
-/** Everything about one part. All of it stays in its place whatever the part is like. */
+/** Everything about one part, with what is rarely needed put away. */
 export function PartPanel(props: PartPanelProps) {
-  const { shape, part, chosen, onCommit, onTopic } = props;
+  const { shape, part, chosen, onCommit, onTopic, onClose } = props;
   const [{ unit }] = usePreferences();
   const segment = shape.segments[part];
   const names = partNames(shape);
@@ -81,12 +63,9 @@ export function PartPanel(props: PartPanelProps) {
   // Undoing repeated steps together must not reach over to another part.
   const commit = (next: Shape, joins?: string) => onCommit(next, joins && `part ${part}: ${joins}`);
   const { placement } = segment;
-  const fabricMm = fabricOf(shape, part);
   const isFabric = placement.kind === 'fabricLength';
-  const times = (fabricMm / props.rowHeight).toFixed(1);
-  const canBeEven = sizeOf(shape, part) > 0;
-  const isLast = part === names.length - 1;
   const isLocked = part < props.begun;
+  const press = useOpened(onClose);
   const fields = useRef<HTMLFieldSetElement>(null);
   const before = useRef(chosen);
   useEffect(() => {
@@ -94,163 +73,163 @@ export function PartPanel(props: PartPanelProps) {
     before.current = chosen;
     fields.current?.querySelector('.chosen')?.scrollIntoView({ block: 'nearest' });
   }, [chosen]);
+  const markOf = (what: 'side' | 'end') => (chosen === what ? 'chosen' : undefined);
+  const next = names[end] ?? null;
+  const curveObstacles = useCurveObstacles(props);
+  const joinObstacles = useJoinObstacles(shape, end);
+  const reasons = isLocked
+    ? []
+    : [
+        reasonsForCurve(props, curveObstacles),
+        next === null ? '' : reasonsForJoin(shape, end, joinObstacles),
+      ].filter((text) => text !== '');
   return (
-    <>
-      <h2 className="visually-hidden">{names[part]}</h2>
+    <section className="panel part-panel" aria-labelledby="part-title" onKeyDown={press}>
+      <h2 id="part-title" className="visually-hidden">
+        {names[part]}
+      </h2>
       <div className="heading">
         <NameField
           label="Name of the part"
           name={names[part]}
+          key={part}
           onRename={(name) => {
             const segments = shape.segments.with(part, { ...segment, name: name.trim() || null });
             commit({ ...shape, segments });
           }}
         />
-        <button
-          type="button"
-          className="icon quiet"
-          disabled={!canRemoveNode(shape) || isLocked}
-          title={
-            isLocked
-              ? 'It is crocheted already'
-              : canRemoveNode(shape)
-                ? isLast || part === 0
-                  ? 'Remove'
-                  : `${names[end]} will begin where ${names[part]} does`
-                : 'It is the only part'
-          }
-          onClick={() => {
-            commit(removePart(shape, part));
-            onTopic(null);
-          }}
-        >
-          {isLocked ? <Lock aria-hidden="true" /> : <Trash2 aria-hidden="true" />}
-          <span className="visually-hidden">Remove</span>
-        </button>
+        <CloseButton onClose={onClose} />
       </div>
-      <div className="which">
-        <Choice
-          label="What is chosen of it"
-          isLabelHidden
-          value={chosen}
-          options={[
-            { value: 'side', label: 'Its side' },
-            { value: 'end', label: 'Point at its end' },
-          ]}
-          onChange={(value) =>
-            onTopic(
-              value === 'side' ? { kind: 'section', index: part } : { kind: 'point', index: end },
-            )
-          }
-        />
-      </div>
-      <fieldset ref={fields} className="lockable" disabled={isLocked}>
-        <section className={chosen === 'end' ? 'chosen' : undefined}>
-          <SizeFields {...{ shape, index: end, onCommit: commit }} />
-          {isLocked ? (
-            <p className="hint even">{LOCKED}</p>
-          ) : (
-            <label className="check even">
-              <input
-                type="checkbox"
-                disabled={!canBeEven}
-                checked={isEven(shape, part)}
-                onChange={(event) =>
-                  commit(event.target.checked ? makeEven(shape, part) : letGo(shape, part))
-                }
+      {isLocked && <Locked />}
+      {chosen !== null && (
+        <div className="which">
+          <Choice
+            label="What is chosen of it"
+            isLabelHidden
+            value={chosen}
+            options={[
+              { value: 'side', label: 'Its side' },
+              { value: 'end', label: 'Point at its end' },
+            ]}
+            onChange={(value) =>
+              onTopic(
+                value === 'side' ? { kind: 'section', index: part } : { kind: 'point', index: end },
+              )
+            }
+          />
+        </div>
+      )}
+      <fieldset key={part} ref={fields} className="lockable" disabled={isLocked}>
+        <section className="sizes-of-part">
+          <h3>Size</h3>
+          <div className={markOf('end')}>
+            <SizeFields {...{ shape, index: end, onCommit: commit }} />
+          </div>
+          <div className={markOf('side')}>
+            <div className="pair">
+              <LengthField
+                label={isFabric ? 'Along the fabric' : 'In height'}
+                mm={placement.mm}
+                unit={unit}
+                min={isFabric ? 1 : -2000}
+                onCommit={(mm, joins) => commit(spaceNodes(shape, part, mm), joins)}
               />
-              <span>
-                As wide as where it begins
-                {!canBeEven && <small> (it begins closed)</small>}
-              </span>
-            </label>
+              <Choice<Placement['kind']>
+                label="Measured"
+                value={placement.kind}
+                options={[
+                  { value: 'fabricLength', label: 'Fabric' },
+                  { value: 'rise', label: 'Height' },
+                ]}
+                onChange={(kind) => commit(measurePlacement(shape, part, kind))}
+              />
+            </div>
+          </div>
+        </section>
+        <section>
+          <h3>Shape</h3>
+          <div className={markOf('side')}>
+            <SideFields {...{ shape, part, obstacles: curveObstacles, onCommit: commit }} />
+          </div>
+          {next !== null && (
+            <div className={markOf('end')}>
+              <JoinField
+                {...{ shape, index: end, next, obstacles: joinObstacles, onCommit: commit }}
+              />
+            </div>
           )}
         </section>
-        <section className={chosen === 'side' ? 'chosen' : undefined}>
-          <div className="pair">
-            <LengthField
-              label={isFabric ? 'Along the fabric' : 'In height'}
-              mm={placement.mm}
-              unit={unit}
-              min={isFabric ? 1 : -2000}
-              onCommit={(mm, joins) => commit(spaceNodes(shape, part, mm), joins)}
-            />
-            <Choice<Placement['kind']>
-              label="Measured"
-              value={placement.kind}
-              options={[
-                { value: 'fabricLength', label: 'Fabric' },
-                { value: 'rise', label: 'Height' },
-              ]}
-              onChange={(kind) => commit(measurePlacement(shape, part, kind))}
-            />
+        <Details title="More" summary="Extra fabric, outline, split">
+          <PointDetails
+            {...{
+              shape,
+              index: end,
+              onCommit: commit,
+              onPreview: props.onPreview,
+              isBegun: props.begun > 0,
+            }}
+          />
+          <div className="actions">
+            <button
+              type="button"
+              onClick={({ currentTarget }) => {
+                // A second press would split the half, or meet its fields.
+                currentTarget.closest('.panel')?.animate({ pointerEvents: ['none', 'none'] }, 600);
+                commit(addNode(shape, part, 0.5));
+                onTopic({ kind: 'section', index: part });
+              }}
+            >
+              <Scissors aria-hidden="true" />
+              Split in two
+            </button>
+            <button
+              type="button"
+              disabled={!canRemoveNode(shape)}
+              title={canRemoveNode(shape) ? undefined : 'It is the only part'}
+              onClick={() => {
+                commit(removePart(shape, part));
+                onTopic(null);
+              }}
+            >
+              <Trash2 aria-hidden="true" />
+              Remove
+            </button>
           </div>
-          <p className="below">
-            {isFabric
-              ? `${formatLength(riseOf(shape, part), unit)} high`
-              : `${formatLength(fabricMm, unit)} of fabric`}
-            , {times} times around
-          </p>
-          <SideFields {...props} onCommit={commit} />
-        </section>
-        <section className={chosen === 'end' ? 'chosen' : undefined}>
-          <JoinField shape={shape} index={end} next={names[end] ?? null} onCommit={commit} />
-        </section>
-        <WhatComesOut {...props} />
-        <button
-          type="button"
-          onClick={() => {
-            commit(addNode(shape, part, 0.5));
-            onTopic({ kind: 'section', index: part });
-          }}
-        >
-          <Scissors aria-hidden="true" />
-          Split in two
-        </button>
-        <PointDetails
-          {...{
-            shape,
-            index: end,
-            onCommit: commit,
-            onPreview: props.onPreview,
-            isBegun: props.begun > 0,
-          }}
-        />
+        </Details>
       </fieldset>
-    </>
+      {reasons.map((text) => (
+        <p key={text} className="hint">
+          {text}
+        </p>
+      ))}
+    </section>
   );
 }
 
 /** The row with which the work begins. */
-export function StartPanel(props: PanelProps & { readonly start: PatternSummary['start'] | null }) {
-  const { shape, onCommit, onPreview, around, isBusy, start, begun } = props;
+export function StartPanel(props: PanelProps) {
+  const { shape, onCommit, onPreview, begun, onClose } = props;
   const commit = (next: Shape, joins?: string) => onCommit(next, joins && `start: ${joins}`);
+  const press = useOpened(onClose);
   return (
-    <>
-      <h2>Start</h2>
+    <section className="panel part-panel" aria-labelledby="part-title" onKeyDown={press}>
+      <div className="heading">
+        <h2 id="part-title">Start</h2>
+        <CloseButton onClose={onClose} />
+      </div>
+      {begun > 0 && <Locked />}
       <fieldset className="lockable" disabled={begun > 0}>
-        <section>
-          <h3>Where the work begins</h3>
+        <section className="sizes-of-part">
+          <h3>Size</h3>
           <SizeFields {...{ shape, index: 0, onCommit: commit }} />
-          <p className={`below counted ${isBusy ? 'busy' : ''}`}>
-            {countText(around?.[0] ?? null)}
-          </p>
-          <p className="below lines-2">
-            {begun > 0
-              ? LOCKED
-              : start === 'chain'
-                ? 'It is wide enough for a chain, joined into a ring, which stays open.'
-                : 'It is narrow enough for a magic ring, which pulls closed.'}
-          </p>
         </section>
-        <PointDetails {...{ shape, index: 0, onCommit: commit, onPreview, isBegun: begun > 0 }} />
+        <Details title="More" summary="Extra fabric, outline, shift">
+          <PointDetails {...{ shape, index: 0, onCommit: commit, onPreview, isBegun: begun > 0 }} />
+        </Details>
       </fieldset>
-    </>
+    </section>
   );
 }
-
-const countText = (count: number | null) =>
-  count === null ? 'No stitches yet' : `${count.toLocaleString('en')} stitches around`;
 
 interface SizeFieldsProps extends Pick<PanelProps, 'shape' | 'onCommit'> {
   readonly index: number;
@@ -273,27 +252,6 @@ function SizeFields({ shape, index, onCommit }: SizeFieldsProps) {
         onCommit={(across, joins) => resize(across * Math.PI, joins)}
       />
     </div>
-  );
-}
-
-/** The size that whole stitches come to, and how far that is to be trusted. */
-function WhatComesOut({ part, around, isBusy, stitchWidth }: PartPanelProps) {
-  const [{ unit }] = usePreferences();
-  const count = around?.[part + 1] ?? null;
-  const { uncertainty } = stitchWidth;
-  return (
-    <section className="comes-out" aria-label="What comes out">
-      <h3>What comes out</h3>
-      <p className={`counted ${isBusy ? 'busy' : ''}`}>
-        <b>{countText(count)}</b>
-        {count !== null && `, ${formatLength(count * stitchWidth.mm, unit)}`}
-      </p>
-      <p className="hint">
-        {uncertainty === null
-          ? 'Every piece turns out a little different, easily by a few per cent.'
-          : `Yours can easily be ${Math.round(100 * uncertainty)} % off, as this gauge was not measured on your work.`}
-      </p>
-    </section>
   );
 }
 
@@ -325,67 +283,65 @@ function useCurveObstacles({ settled, part, begun, keepBegun }: SideFieldsProps)
   }, [shape, part, begun, keepBegun]);
 }
 
-function SideFields(props: SideFieldsProps) {
-  const { shape, part, begun, onCommit } = props;
+type Obstacles = ReturnType<typeof useCurveObstacles>;
+
+const isOvalClosed = (shape: Shape, part: number) =>
+  shape.segments[part].curve.kind !== 'oval' && !canBeOval(shape, part);
+const canTurn = (shape: Shape, part: number) =>
+  shape.segments[part].curve.kind === 'oval' || arcOf(shape, part)?.isOwn === true;
+
+/** Why a side cannot run in every way, in words. */
+function reasonsForCurve({ shape, part, begun }: SideFieldsProps, { kinds, turn }: Obstacles) {
+  const { curve } = shape.segments[part];
+  const [lastBegun] = partNames(shape).slice(begun - 1);
+  const all = kinds
+    .filter(({ kind }) => kind !== curve.kind)
+    .map(({ kind, obstacle }) => `${SIDES[kind].label} ${BLOCKED[obstacle](lastBegun)}.`);
+  if (canTurn(shape, part) && turn !== null) {
+    all.push(`Bulging the other way, it ${BLOCKED[turn](lastBegun)}.`);
+  }
+  if (all.length > 0) return all.join(' ');
+  if (arcOf(shape, part)?.isOwn === false) {
+    return 'Its bend follows from the side that it runs on from.';
+  }
+  return isOvalClosed(shape, part) ? 'Oval needs two ends that differ in height and in size.' : '';
+}
+
+function SideFields(
+  props: Pick<PanelProps, 'shape' | 'onCommit'> & { part: number; obstacles: Obstacles },
+) {
+  const { shape, part, onCommit } = props;
+  const { kinds, turn } = props.obstacles;
   const { curve } = shape.segments[part];
   const bulges = bulgeOf(shape, part);
-  const arc = arcOf(shape, part);
-  const isOwn = arc?.isOwn === true;
-  const isOvalClosed = curve.kind !== 'oval' && !canBeOval(shape, part);
-  const canTurn = curve.kind === 'oval' || isOwn;
-  const canBulge = (to: 'outward' | 'inward') => to === bulges || turn === null;
-  const { kinds, turn } = useCurveObstacles(props);
-  const about = () => {
-    const [lastBegun] = partNames(shape).slice(begun - 1);
-    const reasons = kinds
-      .filter(({ kind }) => kind !== curve.kind)
-      .map(({ kind, obstacle }) => `${SIDES[kind].label} ${BLOCKED[obstacle](lastBegun)}.`);
-    if (canTurn && turn !== null) {
-      reasons.push(`Bulging the other way, it ${BLOCKED[turn](lastBegun)}.`);
-    }
-    if (reasons.length > 0) return reasons.join(' ');
-    if (curve.kind === 'free') return 'Pull its square handles to bend it.';
-    if (arc !== null && !isOwn) return 'Its bend follows from the side that it runs on from.';
-    if (isOvalClosed) return 'Oval needs two ends that differ in height and in size.';
-    return '';
-  };
+  const closed = kinds.map(({ kind }) => kind);
   return (
     <>
       <SideChoice
         label="Side"
         value={curve.kind}
-        closed={[...kinds.map(({ kind }) => kind), ...(isOvalClosed ? (['oval'] as const) : [])]}
+        closed={isOvalClosed(shape, part) ? [...closed, 'oval'] : closed}
         onChange={(kind) => onCommit(setCurve(shape, part, kind))}
-        hint={about()}
       />
-      <div className="pair">
-        <Choice
-          label="Bulges"
-          value={canTurn ? bulges : null}
-          options={[
-            { value: 'outward', label: 'Out', isDisabled: !canTurn || !canBulge('outward') },
-            { value: 'inward', label: 'In', isDisabled: !canTurn || !canBulge('inward') },
-          ]}
-          onChange={() => onCommit(turnOver(shape, part))}
-        />
-        <NumberField
-          label="Bend at each end"
-          value={arc === null ? null : Math.abs(arc.bend)}
-          suffix="°"
-          min={SMALLEST_BEND}
-          max={LARGEST_BEND}
-          isDisabled={!isOwn}
-          onCommit={(degrees, joins) =>
-            onCommit(
-              reshaped(shape, part, {
-                kind: 'round',
-                bend: bulges === 'inward' ? -degrees : degrees,
-              }),
-              joins,
-            )
-          }
-        />
-      </div>
+      {canTurn(shape, part) && (
+        <div className="pair">
+          <Choice
+            label="Bulges"
+            value={bulges}
+            options={(
+              [
+                ['outward', 'Out'],
+                ['inward', 'In'],
+              ] as const
+            ).map(([value, label]) => ({
+              value,
+              label,
+              isDisabled: value !== bulges && turn !== null,
+            }))}
+            onChange={() => onCommit(turnOver(shape, part))}
+          />
+        </div>
+      )}
     </>
   );
 }
@@ -414,54 +370,57 @@ function explainObstacle(obstacle: JoinObstacle | { kind: 'no-room' }, shape: Sh
   }
 }
 
-interface JoinFieldProps extends Pick<PanelProps, 'shape' | 'onCommit'> {
-  readonly index: number;
-  /** The part that follows, if there is one. */
-  readonly next: string | null;
-}
-
-function JoinField({ shape, index, next, onCommit }: JoinFieldProps) {
-  const join = next === null ? null : nodesOf(shape)[index].join;
+/** What keeps the sides beside a point from being joined in each way. */
+function useJoinObstacles(shape: Shape, index: number) {
   // Finding out takes longer than drawing, and must not hold up a drag.
   const settled = useDeferredValue(shape);
-  const obstacles = useMemo(() => {
+  return useMemo(() => {
     const isInner = index > 0 && index < settled.segments.length;
     const find = (wanted: Join) => (isInner ? whyNotJoined(settled, index, wanted) : null);
-    return { smooth: find('smooth'), 'extra-smooth': find('extra-smooth') };
+    return { corner: null, smooth: find('smooth'), 'extra-smooth': find('extra-smooth') };
   }, [settled, index]);
-  const drawn = next === null ? null : sketchOf(shape)[index - 1].join;
+}
 
-  const hint = () => {
-    if (next === null) return 'Nothing follows this part.';
-    const unmet = join !== null && join !== 'corner' && drawn !== join ? obstacles[join] : null;
-    const reasons = (['smooth', 'extra-smooth'] as const).flatMap((other) => {
-      const obstacle = obstacles[other];
-      if (obstacle === null || other === join) return [];
-      // Both are often in the way for the same reason, which is said once.
-      if (unmet?.kind === obstacle.kind) return [];
-      if (other === 'extra-smooth' && obstacles.smooth?.kind === obstacle.kind) return [];
-      return [`${JOINS[other].label} cannot be: ${explainObstacle(obstacle, shape)}.`];
-    });
-    if (unmet === null || drawn === null) return reasons.join(' ');
-    return [
-      `${JOINS[join ?? 'smooth'].label} does not hold now: ${explainObstacle(unmet, shape)}. It returns by itself once it can.`,
-      ...reasons,
-    ].join(' ');
-  };
+type JoinObstacles = ReturnType<typeof useJoinObstacles>;
+
+/** Why two parts cannot be joined in every way, in words. */
+function reasonsForJoin(shape: Shape, index: number, obstacles: JoinObstacles): string {
+  const { join } = nodesOf(shape)[index];
+  const unmet = sketchOf(shape)[index - 1].join === join ? null : obstacles[join];
+  const reasons = (['smooth', 'extra-smooth'] as const).flatMap((other) => {
+    const obstacle = obstacles[other];
+    if (obstacle === null || other === join) return [];
+    // Both are often in the way for the same reason, which is said once.
+    if (unmet?.kind === obstacle.kind) return [];
+    if (other === 'extra-smooth' && obstacles.smooth?.kind === obstacle.kind) return [];
+    return [`${JOINS[other].label} cannot be: ${explainObstacle(obstacle, shape)}.`];
+  });
+  if (unmet !== null) {
+    reasons.unshift(`${JOINS[join].label} does not hold now: ${explainObstacle(unmet, shape)}.`);
+  }
+  return reasons.join(' ');
+}
+
+interface JoinFieldProps extends Pick<PanelProps, 'shape' | 'onCommit'> {
+  readonly index: number;
+  /** The part that follows. */
+  readonly next: string;
+  readonly obstacles: JoinObstacles;
+}
+
+function JoinField({ shape, index, next, obstacles, onCommit }: JoinFieldProps) {
+  const { join } = nodesOf(shape)[index];
   return (
     <Choice
-      label={next === null ? 'Join to the next part' : `Join to ${next}`}
+      label={`Join to ${next}`}
       value={join}
       options={(Object.keys(JOINS) as Join[]).map((kind) => ({
         value: kind,
         label: JOINS[kind].label,
         picture: <Picture path={JOINS[kind].path} />,
-        isDisabled:
-          next === null || (kind !== 'corner' && kind !== join && obstacles[kind] !== null),
+        isDisabled: kind !== join && obstacles[kind] !== null,
       }))}
       onChange={(value) => onCommit(setJoin(shape, index, value))}
-      hint={hint()}
-      lines={4}
     />
   );
 }

@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { expect } from '@playwright/test';
 import {
   choosePoint,
@@ -10,11 +9,14 @@ import {
   goOnAt,
   goTo,
   menuOf,
+  nameField,
   openMenu,
+  openSetting,
+  openShare,
   patternLines,
   placeBy,
   settled,
-  show,
+  splitByRound,
   startCrocheting,
   startWith,
   test,
@@ -83,8 +85,10 @@ test('an object saved by the first version opens with the same pattern', async (
   await settled(page);
   // Parts had no names then.
   expect(await patternLines(page)).toBe(pattern?.replace('Side', 'Part 1'));
-  await page.locator('.yarn').click();
-  await expect(page.getByLabel('Short name in the pattern')).toHaveValue('HDC');
+  await openSetting(page, 'Yarn and stitch');
+  await expect(page.getByLabel('Stitch', { exact: true })).toHaveValue(
+    'HDC, half double crochet (US)',
+  );
 });
 
 test('a damaged object does not hide the others', async ({ page }) => {
@@ -108,14 +112,14 @@ test('a damaged object does not hide the others', async ({ page }) => {
 test('an exported project opens in a browser that has never seen it', async ({ page, browser }) => {
   await startWith(page, 'Mushroom hat');
   await dragPoint(page, 2, { x: 10, y: 0 });
-  await page.getByLabel('Name of the object').fill('Čepice');
-  await page.getByLabel('Name of the object').press('Enter');
+  await nameField(page).fill('Čepice');
+  await nameField(page).press('Enter');
   await page.getByRole('button', { name: 'Done' }).click();
-  await page.locator('.row.whole').click();
   await placeBy(page, 'Even rounds');
   const pattern = await patternLines(page);
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export' }).click();
+  const share = await openShare(page);
+  await share.getByRole('button', { name: 'Save a copy' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('cepice.crochet.json');
 
@@ -123,11 +127,11 @@ test('an exported project opens in a browser that has never seen it', async ({ p
   const other = await elsewhere.newPage();
   await other.goto('/');
   await other.getByLabel('Project file').setInputFiles(await file.path());
-  await expect(other.getByLabel('Name of the object')).toHaveValue('Čepice');
+  await expect(nameField(other)).toHaveValue('Čepice');
   await settled(other);
   expect(await patternLines(other)).toBe(pattern);
   await other.reload();
-  await expect(other.getByLabel('Name of the object')).toHaveValue('Čepice');
+  await expect(nameField(other)).toHaveValue('Čepice');
   await elsewhere.close();
 });
 
@@ -138,7 +142,7 @@ test('a file that is no project is refused and changes nothing', async ({ page }
     mimeType: 'application/json',
     buffer: Buffer.from('{"width": 3}'),
   });
-  await expect(page.getByRole('alert')).toContainText('photo.json could not be opened');
+  await expect(page.getByRole('alert')).toContainText('photo.json');
   await expect(objects(page)).toHaveCount(0);
 });
 
@@ -236,39 +240,55 @@ test('two windows on one project stay together', async ({ page, context }) => {
   await expect(field(other, 'Across')).toHaveValue('15');
 });
 
-test('the pattern can be copied, saved as text and printed', async ({ page, context }) => {
+test('the pattern can be copied and printed, with what one needs to work from it', async ({
+  page,
+  context,
+}) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await startWith(page, 'Cone');
   await goTo(page, 'Crochet');
   await settled(page);
   const share = page.getByRole('button', { name: 'Share' });
+  const copy = page.getByRole('button', { name: 'Copy as text' });
+  const copied = () => page.evaluate(() => navigator.clipboard.readText());
   await share.click();
-  await page.getByRole('button', { name: 'Copy' }).click();
+  await expect(page.getByRole('dialog').getByRole('button')).toHaveCount(3);
+  await copy.click();
   await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
   await page.keyboard.press('Escape');
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copied).toContain('Magic ring:');
-  expect(copied).not.toContain('Round 1');
+  expect(await copied()).toMatch(/^Cone\n.* high, .* wide\nhalf double crochet/);
+  expect(await copied()).not.toContain('Round 1');
 
-  await show(page, 'Split the pattern by round');
+  await splitByRound(page);
   await share.click();
   // It is another pattern, which has not been copied.
-  await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Save as text' }).click();
-  const file = await download;
-  expect(file.suggestedFilename()).toBe('cone-pattern.txt');
-  const saved = await readFile(await file.path(), 'utf8');
-  expect(saved).toContain('\nRound 1: ');
+  await copy.click();
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+  const text = await copied();
+  expect(text).toContain('\nRound 1: ');
 
   await page.evaluate(() => {
     window.print = () => window.dispatchEvent(new Event('beforeprint'));
   });
-  await share.click();
-  await page.getByRole('button', { name: 'Print' }).click();
-  await expect(page.locator('.print-sheet')).toHaveText(saved);
+  await page.getByRole('button', { name: 'Print or save as PDF' }).click();
+  await expect(page.locator('.print-sheet')).toHaveText(text);
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.editor')).toBeHidden();
+});
+
+test('the pattern is handed to other apps where the device can do that', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.share = async (what) => {
+      document.title = JSON.stringify(what);
+    };
+  });
+  await startWith(page, 'Cone');
+  await startCrocheting(page);
+  const share = await openShare(page);
+  await expect(share.getByRole('button', { name: 'Copy as text' })).toHaveCount(0);
+  await share.getByRole('button', { name: 'Send as text' }).click();
+  await expect.poll(() => page.title()).toContain('Magic ring:');
+  expect(JSON.parse(await page.title()).title).toBe('Cone');
 });
 
 test('what was typed without Enter is kept when going back', async ({ page }) => {
@@ -289,11 +309,11 @@ test('work that could not be saved stays until the page is closed, which is aske
   await fillStorage(page);
   await choosePoint(page, 3);
   await type(page, 'Across', '14.3');
-  await expect(page.getByText('Not saved in this browser. Export')).toBeVisible();
+  await expect(page.getByText('Not saved in this browser. Save a copy')).toBeVisible();
   await page.getByRole('link', { name: 'All objects' }).click();
   await expect(objects(page)).toContainText('Not saved in this browser');
   await page.getByRole('link', { name: /^Vase/ }).click();
-  await expect(page.getByText('Not saved in this browser. Export')).toBeVisible();
+  await expect(page.getByText('Not saved in this browser. Save a copy')).toBeVisible();
   await choosePoint(page, 3);
   await expect(field(page, 'Across')).toHaveValue('14.3');
 
@@ -323,8 +343,14 @@ test('objects can be made and copying is explained over plain HTTP', async ({ pa
   await goTo(page, 'Crochet');
   await settled(page);
   await page.getByRole('button', { name: 'Share' }).click();
-  await page.getByRole('button', { name: 'Copy' }).click();
-  await expect(page.getByRole('alert')).toContainText('Choose “Save as text” instead');
+  await page.getByRole('button', { name: 'Copy as text' }).click();
+  await expect(page.getByRole('alert')).toContainText('Copy it from here');
+  const byHand = page.getByRole('dialog').getByRole('textbox');
+  await expect(byHand).toBeFocused();
+  const selected = await byHand.evaluate((area: HTMLTextAreaElement) =>
+    area.value.slice(area.selectionStart, area.selectionEnd),
+  );
+  expect(selected).toMatch(/^Cone\n[\s\S]*Magic ring:/);
 });
 
 test('an object deleted in another window can be brought back', async ({ page, context }) => {
@@ -396,7 +422,7 @@ test('a window with an older version of the app cannot take away what is crochet
   );
   await page.reload();
   await expect(done(page)).toBeVisible();
-  await expect(page.getByLabel('Name of the object')).toHaveValue('Red ball');
+  await expect(nameField(page)).toHaveValue('Red ball');
   expect(await toDo(page)).toBe(place);
 });
 
@@ -458,6 +484,6 @@ test('a step that the browser gives up storing is said to be unsaved', async ({ 
     };
   });
   await done(page).click();
-  await expect(page.getByText('Not saved in this browser. Export')).toBeVisible();
+  await expect(page.getByText('Not saved in this browser. Save a copy')).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -9,7 +9,6 @@ import {
 } from './course.ts';
 import type { Design } from './design.ts';
 import { type Diagnostic, diagnoseShaping, diagnoseSurface } from './diagnostics.ts';
-import { largestLean } from './measures.ts';
 import { meridianStitches } from './meridian.ts';
 import { lastIndexAtOrBelow } from './numerics.ts';
 import {
@@ -40,11 +39,6 @@ export type Generation =
       /** Where on the shape the working edge is, by the turns that `Stitch.turn` counts. */
       readonly path: Path;
       readonly pattern: Pattern;
-      /**
-       * The furthest that shaping pushes a stitch along its row, away from where the drawn shape has
-       * it, in stitches. None on surfaces of revolution.
-       */
-      readonly lean: number;
       readonly diagnostics: readonly Diagnostic[];
     }
   | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] };
@@ -225,7 +219,6 @@ export function generateWith(design: Design, resolution: number): Generation {
     surface,
     path,
     pattern,
-    lean: largestLean(course),
     diagnostics: [
       ...diagnoseSurface(surface, design, lastRowDistance(surface, design)),
       ...diagnoseShaping(pattern, course, design),

@@ -1,6 +1,5 @@
-import type { Course } from './course.ts';
-import { lastIndexAtOrBelow } from './numerics.ts';
-import type { Pattern } from './pattern.ts';
+import { lastIndexAtOrBelow } from '../src/numerics.ts';
+import type { Pattern } from '../src/pattern.ts';
 
 /**
  * Part of the increases and decreases that sit within a stitch of one in the turn below. Null for a
@@ -22,7 +21,3 @@ export function stackedShare({ operations, stitches }: Pattern): number | null {
   });
   return stacked.length / shaped.length;
 }
-
-/** The furthest that a stitch is pushed along its row off its fabric column, in stitches. */
-export const largestLean = ({ leans }: Course): number =>
-  leans.reduce((largest, lean) => Math.max(largest, Math.abs(lean)), 0);

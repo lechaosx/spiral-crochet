@@ -1,33 +1,40 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import {
   centreOf,
+  choosePart,
   choosePoint,
   chooseStitch,
   controls,
-  count,
+  details,
   done,
   draw,
-  expectNothingUnderEdit,
+  expectNoWayBackAtOnce,
   field,
   fillStorage,
   goOnAt,
   goTo,
   menuOf,
+  nameField,
   objectShown,
   openDetails,
-  openIncreases,
+  openFull,
   openMenu,
-  openView,
+  openRest,
+  openSetting,
+  openSettings,
+  openShare,
   patternLines,
   placeBy,
   pointAt,
   seen,
   settled,
-  show,
+  splitByRound,
   startCrocheting,
   startWith,
   startWithWalledHat,
+  stopped,
   test,
+  toWhole,
   type,
 } from './helpers.ts';
 
@@ -57,10 +64,11 @@ test('a drag that would change what is crocheted leaves a word, clear of the dra
 }) => {
   await startWithWalledHat(page);
   const fabric = 'More stitches than lie flat';
-  await page.getByRole('button', { name: /^Crown, / }).click();
-  await page.locator('summary', { hasText: 'Extra fabric' }).click();
+  await choosePart(page, 'Crown');
+  await openRest(page, 'Extra fabric');
   await type(page, fabric, '50');
-  await page.getByRole('button', { name: /^Cylinder, / }).click();
+  await choosePart(page, 'Cylinder');
+  await openFull(page);
   await type(page, fabric, '100');
   await startCrocheting(page);
   await page.getByRole('button', { name: 'Pattern', exact: true }).tap();
@@ -73,13 +81,13 @@ test('a drag that would change what is crocheted leaves a word, clear of the dra
   const at = await pointAt(page, 5);
   await touch('touchStart', [at]);
   for (const x of [10, 20, 30]) await touch('touchMove', [{ x: at.x + x, y: at.y }]);
-  const refusal = page.getByText('That would change Crown, which is crocheted');
+  const refusal = page.getByText('Crown is crocheted, so that was not done');
   await expect(refusal).toBeVisible();
   await touch('touchEnd', []);
   await settled(page);
   await expect(refusal).toBeVisible();
   expect((await refusal.boundingBox())?.height).toBeLessThan(60);
-  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.getByRole('button', { name: 'Show all of it' }).click();
   await expect(refusal).toHaveCount(0);
 });
 
@@ -186,14 +194,17 @@ test('all buttons can be pressed on the narrowest phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await startWith(page, 'Mushroom hat');
   await choosePoint(page, 2);
-  for (const name of ['Zoom in', 'Zoom out', 'Show all of it', 'Snap', 'Undo', 'Redo', 'Done']) {
+  for (const name of ['Show all of it', 'Snap', 'Undo', 'Redo', 'Done']) {
     const button = page.getByRole('button', { name, exact: true });
     await expect(button).toBeInViewport({ ratio: 1 });
   }
-  await page.getByRole('button', { name: 'View, name, colours and file' }).tap();
-  await type(page, 'Name of the object', 'Beak');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await toWhole(page);
+  await nameField(page).fill('Beak');
+  await nameField(page).press('Enter');
   await expect(page.getByRole('heading', { name: 'Beak' })).toBeAttached();
-  await expect(page.getByRole('button', { name: 'Export' })).toBeInViewport({ ratio: 1 });
+  const share = await openShare(page);
+  await expect(share.getByRole('button', { name: 'Save a copy' })).toBeInViewport({ ratio: 1 });
 });
 
 test('what can be done with an object is in reach on the first page, and nothing lies over it', async ({
@@ -233,7 +244,8 @@ test('a stitch tapped on the object is found in the pattern and back', async ({ 
   await expect(line).toBeInViewport();
   await expect((await openDetails(page)).getByText('Worked into')).toBeVisible();
   await expect(page.getByRole('application')).toBeInViewport();
-  await page.getByRole('button', { name: 'Close' }).tap();
+  await page.locator('.place-card').tap();
+  await expect(details(page)).toBeHidden();
   await expect(line).toBeInViewport();
 });
 
@@ -263,27 +275,28 @@ const WITH_BARS = [
 test('numbers can be read and typed at every size of a touch screen', async ({ page }) => {
   await startWith(page, 'Vase');
   await draw(page);
-  const row = (name: string) => page.locator('.parts').getByRole('button', { name });
-  await row('Neck').tap();
+  await choosePart(page, 'Neck');
   await page.getByRole('radio', { name: 'Round' }).check();
+  await openRest(page);
   const details = page.locator('.panel summary');
-  for (const summary of await details.all()) await summary.tap();
+  await expect(details).toHaveCount(4);
+  for (const summary of (await details.all()).slice(1)) await summary.tap();
   await type(page, 'Around', '123.4');
   await type(page, 'Width to depth', '1.25');
-  await type(page, 'Lobes', '12');
-  await page.locator('.row.whole').tap();
   for (const [width, height] of TOUCHED) {
     await page.setViewportSize({ width, height });
     for (const [name, count] of [
-      ['Whole object', 0],
-      ['Start', 10],
-      ['Belly', 14],
-      ['Neck', 14],
-      ['hook', 4],
+      ['Start', 7],
+      ['Belly', 8],
+      ['Neck', 8],
+      ['Yarn and stitch', 3],
     ] as const) {
-      // What is asked for here is room, and a row can be out of view.
-      await row(name).evaluate((button: HTMLElement) => button.click());
-      if (name !== 'Whole object' && name !== 'hook') await expect(details).toHaveCount(4);
+      if (name === 'Yarn and stitch') {
+        await openSetting(page, name);
+      } else {
+        await choosePart(page, name);
+        await expect(details).toHaveCount(4);
+      }
       const fields = page.locator('.panel .number input');
       await expect(fields).toHaveCount(count);
       for (const input of await fields.all()) {
@@ -306,36 +319,95 @@ test('numbers can be read and typed at every size of a touch screen', async ({ p
   }
 });
 
-test('a place in the pattern and a cut can be read and changed at every size of a touch screen', async ({
+test('the sizes of a part can be read below the object, and why they cannot be changed', async ({
   page,
 }) => {
-  test.slow();
+  await startWith(page, 'Mushroom hat');
+  await choosePart(page, 'Crown');
+  await type(page, 'Around', '123.4');
+  await settled(page);
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 640 });
+    for (const label of ['Around', 'In height']) {
+      const isCut = await field(page, label).evaluate((one) => one.scrollWidth > one.clientWidth);
+      expect(isCut, `${label} at ${width}`).toBe(false);
+    }
+  }
+  await startCrocheting(page);
+  for (let i = 0; i < 3; i++) await done(page).tap();
+  await goTo(page, 'Design');
+  for (const part of ['Start', 'Antenna']) {
+    await choosePart(page, part);
+    await expect(field(page, 'Around')).toBeDisabled();
+    await expect(page.getByText('Crocheted already')).toBeInViewport({ ratio: 1 });
+    await openFull(page);
+    await expect(page.getByText('Crocheted already')).toHaveCount(1);
+  }
+});
+
+test('nothing on the picture covers the object of a changed plan, or a size of it', async ({
+  page,
+}) => {
+  await startWith(page, 'Mushroom hat');
+  await startCrocheting(page);
+  for (let i = 0; i < 3; i++) await done(page).tap();
+  await goTo(page, 'Design');
+  await choosePart(page, 'Brim');
+  await type(page, 'Around', '67');
+  await settled(page);
+  await toWhole(page);
+  const [count, wide] = [page.locator('.stitch-count'), page.locator('.size.wide button')];
+  const [notice, high] = [page.locator('.plan-notice'), page.locator('.size.high')];
+  for (const [width, height] of [
+    [390, 844],
+    [360, 640],
+    [320, 568],
+    [740, 360],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(count).toContainText('stitches stay');
+    const places = async () => {
+      const [below, label, above, object] = await Promise.all(
+        [count, wide, notice, high].map(boxOf),
+      );
+      return {
+        isBeside: below.x + below.width <= label.x || below.y >= label.y + label.height,
+        isBelow: above.y + above.height <= object.y,
+      };
+    };
+    await expect.poll(places, `${width} × ${height}`).toEqual({ isBeside: true, isBelow: true });
+  }
+});
+
+test('the place on the object leads to what there is to know, at every size of a touch screen', async ({
+  page,
+}) => {
   await startWith(page, 'Mushroom hat');
   await goTo(page, 'Crochet');
   await settled(page);
   await chooseStitch(page, 3236);
-  await show(page, 'Cut open');
+  const place = page.locator('.place-card');
+  const object = page.getByRole('application');
+  const start = page.getByRole('button', { name: 'Start crocheting' });
   for (const [width, height] of [...TOUCHED, ...WITH_BARS]) {
     await page.setViewportSize({ width, height });
     const at = `at ${width} × ${height}`;
-    for (const name of ['Details', 'Choose no stitch']) {
-      const button = page.getByRole('button', { name, exact: true });
-      await expect(button, `${name} ${at}`).toBeInViewport({ ratio: 1 });
-      expect(await button.evaluate(isWhole), `${name} ${at}`).toBe(true);
+    if (await place.isVisible()) {
+      await expect(place, at).toHaveText('Brim, round 85');
+      expect(await place.evaluate(isWhole), at).toBe(true);
+      const before = [await boxOf(place), await boxOf(object), await boxOf(start)];
+      // Taps that follow each other as fast as here are a double tap.
+      await place.press('Enter');
+      await expect(details(page), at).toBeVisible();
+      expect([await boxOf(place), await boxOf(object), await boxOf(start)], at).toEqual(before);
     }
-    expect((await boxOf(page.locator('.place-name'))).width, at).toBeGreaterThan(60);
-    const sheet = await openView(page);
-    for (const part of [
-      sheet.locator('label', { hasText: 'Cut open' }),
-      sheet.locator('label', { hasText: 'Lengthwise' }),
-      sheet.getByRole('slider'),
-      ...(await sheet.locator('.cut-sizes dd').all()),
-    ]) {
-      await part.scrollIntoViewIfNeeded();
-      expect(await part.evaluate(isWhole), at).toBe(true);
+    const last = details(page).locator('.facts dd').last();
+    await last.scrollIntoViewIfNeeded();
+    await expect.poll(() => last.evaluate(isWhole), at).toBe(true);
+    if (await place.isVisible()) {
+      await place.press('Enter');
+      await expect(details(page), at).toBeHidden();
     }
-    await expect(page.getByRole('application'), at).toBeInViewport({ ratio: 1 });
-    await sheet.getByRole('button', { name: 'Close' }).tap();
     const length = await page.evaluate(() => document.documentElement.scrollHeight);
     expect(length, `the page ${at}`).toBeLessThanOrEqual(height);
   }
@@ -374,52 +446,9 @@ test('nothing in the bar at the top lies over anything else', async ({ page }) =
   }
 });
 
-test('a cut leaves what is said about the stitch where it is', async ({ page }) => {
-  test.slow();
-  await startWith(page, 'Mushroom hat');
-  await goTo(page, 'Crochet');
-  await settled(page);
-  await chooseStitch(page, 1200);
-  const place = page.locator('.place-card');
-  for (const [width, height] of [...TOUCHED, ...WITH_BARS]) {
-    await page.setViewportSize({ width, height });
-    const at = `at ${width} × ${height}`;
-    const before = await boxOf(place);
-    await show(page, 'Cut open');
-    expect(await boxOf(place), at).toEqual(before);
-    await expect(place, at).toBeInViewport({ ratio: 1 });
-    await show(page, 'Cut open', false);
-  }
-});
-
-test('every colour of the stitches is explained on the smallest screens', async ({ page }) => {
-  await startWith(page, 'Vase');
-  await page.locator('.parts').getByRole('button', { name: 'Neck' }).tap();
-  await page.locator('summary', { hasText: 'Sideways shift' }).tap();
-  await type(page, 'To the right', '4');
-  await page.locator('.row.whole').tap();
-  await placeBy(page, 'Even rounds');
-  await show(page, 'Drawn shape');
-  const colours = page.getByRole('list', { name: 'Stitches that are off the drawn shape' });
-  for (const [width, height] of [
-    [375, 553],
-    [390, 844],
-    [740, 360],
-    [320, 568],
-  ]) {
-    await page.setViewportSize({ width, height });
-    for (const text of ['over 3.3 mm outside', 'over 3.3 mm inside']) {
-      await openView(page);
-      const colour = colours.getByRole('listitem').filter({ hasText: text });
-      await colour.scrollIntoViewIfNeeded();
-      await expect(colour, `${width} × ${height}`).toBeInViewport({ ratio: 1 });
-    }
-  }
-});
-
 test('the way to place increases is chosen by touch at every size', async ({ page }) => {
   await startWith(page, 'Ball');
-  await openIncreases(page);
+  await openSetting(page, 'Increases');
   for (const [width, height] of [...TOUCHED, ...WITH_BARS]) {
     await page.setViewportSize({ width, height });
     const at = `at ${width} × ${height}`;
@@ -447,8 +476,8 @@ test('the chosen step is seen in the pattern while the bars of the browser show'
   for (const [width, height] of [...WITH_BARS, [740, 300], [1000, 300]] as const) {
     await page.setViewportSize({ width, height });
     for (const isSplit of [false, true]) {
-      await show(page, 'Split the pattern by round', isSplit);
-      for (const stitch of [2996, 1500]) {
+      await splitByRound(page, isSplit);
+      for (const stitch of [2887, 1095]) {
         await chooseStitch(page, stitch);
         // The arrow keys bring into view what the pointer has left where it was.
         await page.keyboard.press('ArrowRight');
@@ -469,18 +498,20 @@ test('what is chosen by touch is large enough for a finger', async ({ page }) =>
     expect(await heightOf(one)).toBeGreaterThanOrEqual(42);
   }
   await chooseStitch(page, 1200);
-  for (const name of ['Details', 'Choose no stitch', 'Share', 'Start crocheting']) {
+  for (const name of [/, round \d+$/, 'Show all', 'Settings', 'Share', 'Start crocheting']) {
     const button = page.getByRole('button', { name, exact: true });
-    expect(await heightOf(button), name).toBeGreaterThanOrEqual(42);
+    expect(await heightOf(button), `${name}`).toBeGreaterThanOrEqual(42);
   }
-  const details = await openDetails(page);
-  expect(await heightOf(details.locator('.facts .link').first())).toBeGreaterThanOrEqual(42);
-  await details.getByRole('button', { name: 'Close' }).tap();
-  await show(page, 'Cut open');
-  const sheet = await openView(page);
-  expect(await heightOf(sheet.getByRole('slider'))).toBeGreaterThanOrEqual(42);
-  for (const way of await sheet.locator('.check').all()) {
-    expect(await heightOf(way)).toBeGreaterThanOrEqual(42);
+  const facts = await openDetails(page);
+  for (const one of [
+    facts.locator('.link').first(),
+    facts.getByRole('button', { name: 'Close' }),
+  ]) {
+    expect(await heightOf(one)).toBeGreaterThanOrEqual(42);
+  }
+  const settings = await openSettings(page);
+  for (const one of await settings.locator('.check, .options label').all()) {
+    expect(await heightOf(one)).toBeGreaterThanOrEqual(42);
   }
 });
 
@@ -490,9 +521,8 @@ test('handles are held where they are seen, and so are the points beside them', 
   await startWith(page, 'Vase');
   await draw(page);
   const touch = await fingers(page);
-  const row = (name: string) => page.locator('.parts').getByRole('button', { name });
   const undo = page.getByRole('button', { name: 'Undo' });
-  await row('Rim').tap();
+  await choosePart(page, 'Rim');
   await page.getByRole('radio', { name: 'Free' }).check();
   await settled(page);
   const drag = async ({ x, y }: { x: number; y: number }) => {
@@ -505,9 +535,9 @@ test('handles are held where they are seen, and so are the points beside them', 
     [768, 1024],
   ]) {
     await page.setViewportSize({ width, height });
-    await page.locator('.drawing').getByRole('button', { name: 'Show all of it' }).tap();
+    await page.getByRole('button', { name: 'Show all of it' }).tap();
     for (const [index, name] of ['Belly', 'Neck', 'Rim'].entries()) {
-      await row(name).tap();
+      await choosePart(page, name);
       const around = await field(page, 'Around').inputValue();
       const handles = page.locator('.handle');
       await expect(handles).toHaveCount(2);
@@ -534,24 +564,23 @@ test('handles are held where they are seen, and so are the points beside them', 
 test('what is typed is kept when the object is tapped', async ({ page }) => {
   await startWith(page, 'Vase');
   await objectShown(page);
-  const belly = page.locator('.parts').getByRole('button', { name: /^Belly/ });
-  await belly.tap();
+  await choosePart(page, 'Belly');
   await field(page, 'Around').fill('50');
   await page.getByRole('application').tap({ position: { x: 20, y: 20 } });
   await expect(page.getByRole('heading', { name: 'Whole object' })).toBeVisible();
-  await belly.tap();
+  await choosePart(page, 'Belly');
   await expect(field(page, 'Around')).toHaveValue('50');
 });
 
 test('the sign of a problem leads to what it says and what helps', async ({ page }) => {
   await startWithWalledHat(page);
-  await page.locator('.parts').getByRole('button', { name: /^Brim/ }).tap();
+  await choosePart(page, 'Brim');
   await type(page, 'Along the fabric', '1');
-  const sign = page.locator('.chip button');
+  const sign = page.locator('.chip');
   await sign.tap();
-  await expect(page.locator('.findings .what')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.findings .help')).toBeInViewport({ ratio: 1 });
   await expect(page.locator('.findings .remedy')).toBeInViewport({ ratio: 1 });
-  await page.locator('.row.whole').tap();
+  await toWhole(page);
   await sign.tap();
   await expect(page.locator('.findings .remedy')).toBeInViewport({ ratio: 1 });
 });
@@ -574,9 +603,9 @@ test('a bar beside the piece of a long run says how far along it is', async ({ p
   await done(page).tap();
   await expect(step).toContainText('51–100 of 161');
   expect(await share()).toEqual([0.3, 0.6]);
-  await count(page).tap();
+  await stopped(page).tap();
   await type(page, 'Made of these 50', '3');
-  await count(page).tap();
+  await stopped(page).tap();
   await expect(step).toContainText('left of 50');
   for (const [width, height] of [[740, 360], ...TOUCHED, ...WITH_BARS]) {
     await page.setViewportSize({ width, height });
@@ -593,51 +622,21 @@ test('a bar beside the piece of a long run says how far along it is', async ({ p
   }
 });
 
-test('a problem can be read whole, and its fix is shown before it is taken', async ({ page }) => {
+test('a problem can be read whole, and fixed', async ({ page }) => {
   await startWithWalledHat(page);
   await objectShown(page);
-  await page.locator('.parts').getByRole('button', { name: /^Brim/ }).tap();
+  await choosePart(page, 'Brim');
   await type(page, 'Along the fabric', '1');
+  await openFull(page);
   const findings = page.locator('.findings');
   await expect(findings).toContainText('Not enough fabric');
-  const [fix, show] = [findings.locator('.remedy'), findings.getByText('Show it first')];
-  const proposal = page.locator('.outlines .fixed');
   for (const [width, height] of [[740, 360], ...TOUCHED]) {
     await page.setViewportSize({ width, height });
-    for (const text of ['.what', '.help']) {
-      await findings.locator(text).scrollIntoViewIfNeeded();
-      await expect(findings.locator(text)).toBeInViewport({ ratio: 0.99 });
-    }
-    const isInside = findings
-      .locator('.advice')
-      .evaluate(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth);
-    expect(await isInside, `${width}x${height}`).toBe(true);
-    await show.tap();
-    await expect(proposal).toHaveAttribute('d', /^M/);
-    await expect(findings).toContainText('Not enough fabric');
-    await show.tap();
-    await expect(proposal).toHaveAttribute('d', '');
+    await findings.locator('.help').scrollIntoViewIfNeeded();
+    await expect(findings.locator('.help')).toBeInViewport({ ratio: 0.99 });
   }
-  await show.tap();
-  await fix.tap();
+  await findings.locator('.remedy').tap();
   await expect(findings).not.toContainText('Not enough fabric');
-});
-
-test('the row of parts keeps its places and shows the one that is chosen', async ({ page }) => {
-  await startWithWalledHat(page);
-  await draw(page);
-  const tabs = page.locator('.parts .row');
-  const widths = () =>
-    tabs.evaluateAll((all) => all.map((tab) => tab.getBoundingClientRect().width));
-  const before = await widths();
-  await choosePoint(page, 7);
-  await expect(tabs.filter({ hasText: 'Edge' })).toBeInViewport({ ratio: 1 });
-  await choosePoint(page, 2);
-  await expect(tabs.filter({ hasText: 'Antenna' })).toBeInViewport({ ratio: 1 });
-  await choosePoint(page, 6);
-  await type(page, 'Along the fabric', '1');
-  await expect(tabs.locator('.weight.stop')).toHaveCount(1);
-  expect(await widths()).toEqual(before);
 });
 
 test('a size is tapped with a finger, and nothing lies over it', async ({ page }) => {
@@ -659,7 +658,7 @@ test('a size is tapped with a finger, and nothing lies over it', async ({ page }
   await startWithWalledHat(page);
   await draw(page);
   await page.setViewportSize({ width: 844, height: 390 });
-  await page.locator('.drawing').getByRole('button', { name: 'Show all of it' }).tap();
+  await page.getByRole('button', { name: 'Show all of it' }).tap();
   const isFree = (element: Element) => {
     const { x, y, width, height } = element.getBoundingClientRect();
     const middle = document.elementFromPoint(x + width / 2, y + height / 2);
@@ -680,7 +679,9 @@ test('two taps on the button for a new part add one', async ({ page }) => {
   await startWith(page, 'Vase');
   const add = page.getByRole('button', { name: 'Add a part at the end' });
   for (const share of [0.1, 0.5, 0.9]) {
-    await add.scrollIntoViewIfNeeded();
+    await toWhole(page);
+    await page.locator('.to-parts button').tap();
+    await add.tap({ trial: true });
     const { x, y, width, height } = await boxOf(add);
     const count = await page.locator('.parts li').count();
     const seen = Math.min(x + width, page.viewportSize()?.width ?? 0) - x;
@@ -696,13 +697,12 @@ test('a second tap in the panel of a part does not meet another control', async 
   const undo = page.getByRole('button', { name: 'Undo' });
   for (const part of ['Bottom', 'Belly', 'Neck', 'Rim']) {
     for (const name of ['Split in two', 'Remove']) {
-      await page.locator('.parts').getByRole('button', { name: part }).tap();
-      const direction = page.locator('details', { hasText: 'Direction of the curve' });
-      if (!(await direction.evaluate((details: HTMLDetailsElement) => details.open))) {
-        await direction.locator('summary').tap();
-      }
+      await choosePart(page, part);
+      await openRest(page);
       const button = page.locator('.panel').getByRole('button', { name });
       await button.evaluate((element) => element.scrollIntoView({ block: 'end' }));
+      // Nothing in it is met right after the step before.
+      await button.tap({ trial: true });
       const { x, y, width, height } = await boxOf(button);
       const places = [0.1, 0.5, 0.9].map((share) => [x + share * width, y + height / 2]);
       await page.touchscreen.tap(places[1][0], places[1][1]);
@@ -726,43 +726,10 @@ test('a second tap in the panel of a part does not meet another control', async 
 test('a second tap on the way into the drawing changes nothing', async ({ page }) => {
   await startWith(page, 'Basket');
   await objectShown(page);
-  await expectNothingUnderEdit(page, [...TOUCHED, [360, 740], [560, 320], [667, 375], [820, 1180]]);
+  await expectNoWayBackAtOnce(page, [...TOUCHED, [360, 740], [560, 320], [667, 375], [820, 1180]]);
 });
 
-test('the row of parts shows that more follows the one that is chosen', async ({ page }) => {
-  await startWith(page, 'Vase');
-  const parts = page.locator('.parts li');
-  const items = page.locator('.parts :is(li, .add)');
-  for (const name of ['Bottom', 'Belly', 'Neck', 'Rim']) {
-    await parts.getByRole('button', { name }).tap();
-    const next = items.nth(['Bottom', 'Belly', 'Neck', 'Rim'].indexOf(name) + 2);
-    await expect
-      .poll(async () => (page.viewportSize()?.width ?? 0) - (await boxOf(next)).x, name)
-      .toBeGreaterThan(40);
-  }
-
-  // What only shows at the edge can be tapped as well, and twice.
-  const count = await parts.count();
-  for (const name of ['Rim', 'Neck', 'Start']) {
-    const tab = parts.getByRole('button', { name });
-    for (const edge of ['left', 'right'] as const) {
-      await parts.getByRole('button', { name: 'Belly' }).tap();
-      const at = await tab.evaluate((element, isLeft) => {
-        const list = element.closest('.parts') as HTMLElement;
-        const { left, right } = element.getBoundingClientRect();
-        list.scrollLeft += isLeft ? right - 30 : left - list.clientWidth + 30;
-        const seen = element.getBoundingClientRect();
-        return isLeft ? Math.max(seen.right - 15, 5) : Math.min(seen.left + 15, innerWidth - 5);
-      }, edge === 'left');
-      const { y, height } = await boxOf(tab);
-      for (let i = 0; i < 2; i++) await page.touchscreen.tap(at, y + height / 2);
-      await expect(tab, `${name} at the ${edge}`).toHaveAttribute('aria-pressed', 'true');
-      await expect(parts).toHaveCount(count);
-    }
-  }
-});
-
-const CROCHETING = '.crochet :is(.tools button, .done, .now)';
+const CROCHETING = '.crochet :is(.list-button, .done, .now)';
 const places = (page: Page) =>
   page
     .locator(CROCHETING)
@@ -782,9 +749,10 @@ test('nothing moves from one step of the work to the next', async ({ page }) => 
       await done(page).tap();
       expect(await places(page)).toEqual(before);
     }
-    await count(page).tap();
+    while (!(await stopped(page).isVisible())) await done(page).tap();
+    await stopped(page).tap();
     expect(await places(page)).toEqual(before);
-    await count(page).tap();
+    await stopped(page).tap();
     const object = page.getByRole('application');
     const seen = await boxOf(object);
     await button('Pattern').tap();
@@ -825,7 +793,7 @@ test('a second tap in the same place does nothing once the first has changed the
   await page.locator('.lines').getByRole('option').nth(6).tap();
   await tapTwice('I am here');
   await goTo(page, 'Design');
-  await page.locator('.parts').getByRole('button', { name: /^Neck/ }).tap();
+  await choosePart(page, 'Neck');
   await type(page, 'Around', '20');
   await settled(page);
   await tapTwice('Look at it');
@@ -835,14 +803,14 @@ test('a second tap in the same place does nothing once the first has changed the
 });
 
 test('a second tap on the way to a problem meets nothing', async ({ page }) => {
+  await startWithWalledHat(page);
+  await choosePart(page, 'Brim');
+  await type(page, 'Along the fabric', '1');
+  await settled(page);
   // A slow machine can take longer to look than nothing may be met.
   const session = await page.context().newCDPSession(page);
   await session.send('Animation.enable');
   await session.send('Animation.setPlaybackRate', { playbackRate: 0 });
-  await startWithWalledHat(page);
-  await page.locator('.parts').getByRole('button', { name: /^Brim/ }).tap();
-  await type(page, 'Along the fabric', '1');
-  await settled(page);
   for (const [width, height] of [[740, 360], [375, 553], ...TOUCHED]) {
     await page.setViewportSize({ width, height });
     await goTo(page, 'Crochet');
@@ -858,23 +826,12 @@ test('a second tap on the way to a problem meets nothing', async ({ page }) => {
   }
 });
 
-test('the keys go on from the menu once the view is closed', async ({ page }) => {
-  await startWith(page, 'Vase');
-  for (const stage of ['Design', 'Crochet'] as const) {
-    await goTo(page, stage);
-    const sheet = await openView(page);
-    await sheet.getByRole('button', { name: 'Close' }).press('Enter');
-    await expect(sheet).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'View, name, colours and file' })).toBeFocused();
-  }
-});
-
 test('that a change is not in the pattern yet is read whole at every size', async ({ page }) => {
   await startWith(page, 'Mushroom hat');
   await startCrocheting(page);
   await done(page).tap();
   await goTo(page, 'Design');
-  await page.locator('.parts').getByRole('button', { name: /^Brim/ }).tap();
+  await choosePart(page, 'Brim');
   await type(page, 'Around', '67');
   const notice = page.locator('.plan-notice');
   for (const [width, height] of [[740, 360], ...TOUCHED, ...WITH_BARS]) {
@@ -882,7 +839,7 @@ test('that a change is not in the pattern yet is read whole at every size', asyn
     const at = `${width} × ${height}`;
     await expect(notice, at).toContainText('ot in the pattern');
     const [bar, text, look] = [
-      await boxOf(page.locator('.mode-bar')),
+      await boxOf(page.locator('.over-mat')),
       await boxOf(notice.locator('p')),
       await boxOf(notice.getByRole('button')),
     ];
@@ -920,7 +877,9 @@ test('that a step was not saved is said without moving anything', async ({ page 
   const [before, objectBefore] = [await places(page), await boxOf(object)];
   await fillStorage(page);
   await done(page).tap();
-  await expect(page.getByText('Not saved in this browser. Export')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('Not saved in this browser. Save a copy')).toBeInViewport({
+    ratio: 1,
+  });
   expect(await places(page)).toEqual(before);
   expect(await boxOf(object)).toEqual(objectBefore);
 });
@@ -948,10 +907,17 @@ test('all that there is to decide on is in view at every size', async ({ page })
       }
     }
   };
-  await count(page).tap();
-  await inView(page.locator('.counting :is(button, input[type="text"])'), 'a count');
-  await type(page, 'Stitches around now', '90');
-  await page.getByRole('button', { name: 'Plan with 90' }).tap();
+  await done(page).tap();
+  await stopped(page).tap();
+  await inView(
+    page.locator('.within :is(button, input), .step :is(strong, svg), .done small'),
+    'a place within a step',
+  );
+  await goTo(page, 'Design');
+  await choosePart(page, 'Brim');
+  await type(page, 'Around', '67');
+  await settled(page);
+  await page.getByRole('button', { name: 'Look at it' }).tap();
   await expect(page.locator('.new-plan table')).toBeVisible();
   await page.getByRole('button', { name: 'Decide later' }).tap({ trial: true });
   await inView(page.locator('.new-plan :is(button:not(.list-button), p, td, th)'), 'a plan');

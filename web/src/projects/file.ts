@@ -1,4 +1,4 @@
-import { type DesignIssue, parseDesign, parseRecord } from '@spiral-crochet/core';
+import { parseDesign, parseRecord } from '@spiral-crochet/core';
 import { readMaterial, withUnknownMaterial } from './material.ts';
 import { type Creation, contentOf, type ProjectContent } from './project.ts';
 import { movesIn, operationsIn, type Plan, type Work } from './work.ts';
@@ -31,43 +31,6 @@ const refuse = (reason: string): Refused => ({ ok: false, reason });
 
 const DAMAGED = 'It is damaged: a part of it is missing or has been changed.';
 
-const PLACES: Record<string, string> = {
-  name: 'name',
-  tip: 'the start',
-  size: 'size',
-  placement: 'length',
-  curve: 'side',
-  join: 'join',
-  keepsWidth: 'as wide as where it begins',
-  tangent: 'direction of the curve',
-  section: 'outline',
-  aspect: 'width to depth',
-  squareness: 'square',
-  lobeDepth: 'lobes',
-  twist: 'turned',
-  offset: 'sideways shift',
-  fullness: 'extra fabric',
-  lobes: 'number of lobes',
-  end: 'end',
-  gauge: 'yarn and tension',
-  stitchWidth: 'stitch width',
-  rowHeight: 'row height',
-  thickness: 'thickness',
-  stitch: 'stitch',
-  abbreviation: 'abbreviation',
-  method: 'way to place increases and decreases',
-  ridgeAvoidance: 'distance between increases',
-};
-
-/** Names a place in the design the way the app does, such as "part 3, size". */
-function describePath(path: DesignIssue['path']): string {
-  const words = path.flatMap((key, i) => {
-    if (path[i - 1] === 'segments') return [`part ${Number(key) + 1}`];
-    return PLACES[String(key)] ?? [];
-  });
-  return words.join(', ') || 'the design';
-}
-
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -88,11 +51,7 @@ export function readProjectFile(text: string): ParsedFile {
   const read = readContent(file, !WITHOUT_MATERIAL.includes(file.version));
   if (!read.ok) return read;
   const work = WITHOUT_WORK.includes(file.version) ? null : readWork(file.work);
-  if (work === undefined) {
-    return refuse(
-      'It is damaged. What it says about the crocheted stitches is missing or makes no sense.',
-    );
-  }
+  if (work === undefined) return refuse(DAMAGED);
   return { ...read, work };
 }
 
@@ -103,13 +62,7 @@ function readContent(
   const noted = hasMaterial && readMaterial(material, setGauges);
   if ((startsAt !== 'top' && startsAt !== 'bottom') || noted === null) return refuse(DAMAGED);
   const parsed = parseDesign(design);
-  if (!parsed.ok) {
-    const places = [...new Set(parsed.issues.map(({ path }) => describePath(path)))];
-    const more = places.length > 1 ? ` The same goes for ${places.length - 1} more.` : '';
-    return refuse(
-      `It is damaged. What it says about ${places[0]} is missing or makes no sense.${more}`,
-    );
-  }
+  if (!parsed.ok) return refuse(DAMAGED);
   const read = { design: parsed.design, startsAt } as const;
   return { ok: true, content: noted ? { ...read, ...noted } : withUnknownMaterial(read) };
 }

@@ -196,44 +196,6 @@ small {
   margin-top: 8px;
 }
 
-.popup dl {
-  display: grid;
-  gap: 4px;
-}
-
-.popup dl > div {
-  display: grid;
-  grid-template-columns: 64px 1fr;
-}
-
-.popup dt {
-  font-weight: 650;
-}
-
-.help-button {
-  position: relative;
-  width: 24px;
-  min-height: 24px;
-  flex: none;
-  padding: 0;
-  border-color: transparent;
-  background: none;
-  color: var(--ink-soft);
-}
-
-.help-button svg {
-  width: 18px;
-}
-
-/* A finger needs more than what is seen. */
-@media (pointer: coarse) {
-  .help-button::before {
-    content: "";
-    position: absolute;
-    inset: calc((24px - var(--control)) / 2);
-  }
-}
-
 /* Fields */
 
 .field {
@@ -329,7 +291,13 @@ input[aria-invalid="true"] {
 }
 
 .number > .stepper {
-  display: none;
+  width: 42px;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  flex: none;
 }
 
 /* In the place of the label, where nothing has to move for it. */
@@ -355,18 +323,13 @@ input[aria-invalid="true"] {
   margin-top: 4px;
 }
 
-@media (pointer: coarse), (width < 760px) {
-  .number > .stepper {
-    display: inline-flex;
-    width: 42px;
-    min-height: 0;
-    height: 100%;
-    padding: 0;
-    border: 0;
-    background: none;
-    flex: none;
+@media (not (pointer: coarse)) and (width >= 760px) {
+  :not(.within) > .field .stepper {
+    display: none;
   }
+}
 
+@media (pointer: coarse), (width < 760px) {
   input[type="text"],
   input:not([type]) {
     font-size: 16px;
@@ -409,23 +372,12 @@ input[aria-invalid="true"] {
   }
 }
 
-/* What follows from a field, or why it was refused. Its room is there before it is. */
+/* What follows from a field, or why it was refused */
 .below {
-  min-height: 19px;
   margin-top: 4px;
   color: var(--ink-soft);
   font-size: 13px;
   line-height: 19px;
-}
-
-.below.lines-2 {
-  min-height: 38px;
-}
-
-/* What has no certain length scrolls rather than move the rest. */
-.below.lines-4 {
-  height: 76px;
-  overflow-y: auto;
 }
 
 .below.error {
@@ -480,9 +432,11 @@ input[type="radio"] {
   white-space: nowrap;
 }
 
+/* What is set, which is quieter than what is to be pressed */
 .options input:checked + span {
-  background: var(--ink);
-  color: var(--on-ink);
+  border-radius: 2px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 
 .options input:focus-visible + span {
@@ -514,13 +468,12 @@ input[type="radio"] {
   cursor: default;
 }
 
-.options input:disabled:not(:checked) + span {
+.options input:disabled + span {
   color: var(--ink-faint);
-  background: var(--well);
 }
 
 .options input:disabled:checked + span {
-  background: var(--ink-faint);
+  box-shadow: inset 0 0 0 1.5px var(--ink-faint);
 }
 
 .options input:hover:not(:disabled, :checked) + span {
@@ -575,22 +528,12 @@ details > summary::-webkit-details-marker {
 summary .result {
   margin-left: auto;
   color: var(--ink-soft);
+  font-size: 13px;
   font-weight: 400;
 }
 
 .details {
   position: relative;
-}
-
-/* What explains it comes beside it, clear of what was just pressed. */
-.details summary {
-  margin-right: var(--control);
-}
-
-.details .help-button {
-  position: absolute;
-  top: calc((var(--control) - 24px) / 2);
-  right: calc((var(--control) - 24px) / 2);
 }
 
 .weight {
@@ -630,8 +573,7 @@ summary .result {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .busy,
-  [aria-busy="true"] .fades {
+  .busy {
     /* Most results come sooner than this, and would only flicker. */
     transition: opacity 0.1s 0.2s;
   }

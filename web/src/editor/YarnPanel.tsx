@@ -1,107 +1,56 @@
 import { type Gauge, isTakenAbbreviation } from '@spiral-crochet/core';
-import { knownGauge, withMaterial, withSetGauge } from '../projects/material.ts';
+import { hookText, swatchOf } from '../pattern/text.ts';
+import { EARLIER_HAT, knownGauge, withMaterial, withSetGauge } from '../projects/material.ts';
 import type { ProjectContent } from '../projects/project.ts';
 import { LengthField, NumberField, TextField } from '../ui/fields.tsx';
-import { Help } from '../ui/Popup.tsx';
 import { usePreferences } from '../ui/preferences.ts';
+import { Sheet } from '../ui/Sheet.tsx';
 import type { Unit } from '../units.ts';
-import { KNOWN_STITCHES, renameStitch } from './stitch-names.ts';
+import { KNOWN_STITCHES, readStitchText, stitchText } from './stitch-names.ts';
 
 interface YarnPanelProps {
   readonly content: ProjectContent;
   readonly onCommit: (content: ProjectContent, joins?: string) => void;
+  readonly onClose: () => void;
 }
 
-export function materialText({ yarn, hookMm }: ProjectContent['material']): string {
-  const hook = hookMm === null ? null : `${Number(hookMm.toFixed(2))} mm hook`;
-  return [yarn || (hook ? 'Yarn not noted' : 'Yarn and hook not noted'), hook]
-    .filter(Boolean)
-    .join(', ');
+/** What it is worked with, in a few words: what was noted, or else the stitch and its width. */
+export function workedWith({ material, design }: ProjectContent, unit: Unit): string {
+  const { yarn, hookMm } = material;
+  const isNoted = yarn !== '' && yarn !== EARLIER_HAT.material.yarn;
+  if (!isNoted) {
+    const { stitches, size } = swatchOf(design.gauge, unit);
+    return `${design.generation.stitch.abbreviation}, ${stitches} stitches in ${size}`;
+  }
+  return hookMm === null ? yarn : `${yarn}, ${hookText(hookMm)}`;
 }
 
-const swatchIn = (unit: Unit) =>
-  unit === 'in' ? { mm: 101.6, name: '4 inches' } : { mm: 100, name: '10 cm' };
-
-/** What the gauge comes to in a swatch, and where it is from. */
-export function gaugeText(content: ProjectContent, unit: Unit): string {
-  const { gauge } = content.design;
-  const swatch = swatchIn(unit);
-  const [stitches, rows] = [gauge.stitchWidth, gauge.rowHeight].map((mm) =>
-    Number((swatch.mm / mm).toFixed(1)),
-  );
-  const { stitchWidth, rowHeight } = knownGauge(content);
-  const isGuess = [stitchWidth, rowHeight].some(({ origin }) => origin === 'estimate');
-  return `${stitches} stitches, ${rows} rows in ${swatch.name}${isGuess ? ', estimated' : ''}`;
+function refuseStitch(text: string): string | null {
+  const { abbreviation } = readStitchText(text);
+  if (abbreviation === '') return 'Type a short name, such as DC';
+  return isTakenAbbreviation(abbreviation) ? `${abbreviation} already means something else` : null;
 }
 
-function refuseAbbreviation(text: string): string | null {
-  if (text === '') return 'Type a short name, such as DC';
-  return isTakenAbbreviation(text) ? `${text} already means something else` : null;
-}
-
-const NAMES = { stitchWidth: 'width', rowHeight: 'height', thickness: 'thickness' } as const;
-
-const listed = (words: readonly string[]) => new Intl.ListFormat('en-GB').format(words);
-
-/** Where the sizes of the gauge come from, and how far to trust them. */
-function originText(known: ReturnType<typeof knownGauge>): string {
-  const sizes = (Object.keys(NAMES) as (keyof typeof NAMES)[]).map((key) => ({
-    name: NAMES[key],
-    ...known[key],
-  }));
-  const set = sizes.filter(({ origin }) => origin === 'set');
-  const others = sizes.filter(({ origin }) => origin !== 'set');
-  const off = others.map(
-    ({ name, uncertainty }) => `${Math.round(100 * (uncertainty ?? 0))}\u00a0% in ${name}`,
-  );
-  const from = {
-    estimate: 'Estimated and not measured',
-    'earlier-hat': 'Measured on an earlier hat in this yarn, hook and stitch',
-    set: '',
-  };
-  const setHere = listed(set.map(({ name }) => name));
-  return [
-    ...others
-      .slice(0, 1)
-      .map(({ origin }) => `${from[origin]}. Yours can easily differ by ${listed(off)}.`),
-    set.length === sizes.length
-      ? 'Set for this project. Every piece still turns out a little different.'
-      : set.length > 0 &&
-        `${setHere.charAt(0).toUpperCase()}${setHere.slice(1)} ${set.length === 1 ? 'is' : 'are'} set for this project.`,
-  ]
-    .filter(Boolean)
-    .join(' ');
+/** How far off the sizes can be that were not measured, or null if all were. */
+function doubtAbout({ stitchWidth, rowHeight }: ReturnType<typeof knownGauge>): string | null {
+  const [width, height] = [stitchWidth, rowHeight].map(({ uncertainty }) => uncertainty ?? 0);
+  const off = Math.round(100 * Math.max(width, height));
+  if (off === 0) return null;
+  const what = width === 0 ? 'Height' : height === 0 ? 'Width' : 'Sizes';
+  return `${what} can be off by ${off}\u00a0% with your yarn. Measure a small piece.`;
 }
 
 /** The yarn, the hook, the stitch, and how large a stitch comes out with them. */
-export function YarnPanel({ content, onCommit }: YarnPanelProps) {
+export function YarnPanel({ content, onCommit, onClose }: YarnPanelProps) {
   const [{ unit }] = usePreferences();
   const { material, design } = content;
   const { gauge, generation } = design;
   const { stitch } = generation;
-  const known = knownGauge(content);
+  const doubt = doubtAbout(knownGauge(content));
   const setGauge = (part: Partial<Gauge>, joins?: string) =>
     onCommit(withSetGauge(content, part), joins);
   return (
-    <>
-      <div className="heading">
-        <h2>Yarn and tension</h2>
-        <Help about="About yarn and tension">
-          <p>
-            The yarn can have any name that you will know it by. Any kind of stitch will do, as long
-            as you work the whole piece in it.
-          </p>
-          <p>
-            The sizes belong to the yarn, the hook and the stitch together, and change when you
-            change one of them. Crochet a small piece and measure it. The size of your object stays
-            as it is, and the number of stitches follows.
-          </p>
-          <p>
-            The thickness is only used to tell where a bend is too tight and where layers touch. It
-            does not change the pattern.
-          </p>
-        </Help>
-      </div>
+    <Sheet title="Yarn and stitch" from="Whole object" onClose={onClose}>
       <TextField
         label="Yarn"
         text={material.yarn}
@@ -118,22 +67,14 @@ export function YarnPanel({ content, onCommit }: YarnPanelProps) {
           digits={2}
           onCommit={(hookMm, joins) => onCommit(withMaterial(content, { hookMm }), joins)}
         />
-        <TextField
-          label="Short name in the pattern"
-          text={stitch.abbreviation}
-          refuse={refuseAbbreviation}
-          onCommit={(abbreviation) =>
-            onCommit(withMaterial(content, { stitch: { ...stitch, abbreviation } }))
-          }
-        />
       </div>
       <TextField
-        label="Kind of stitch"
-        text={stitch.name}
-        suggestions={KNOWN_STITCHES.map(({ name }) => name)}
-        onCommit={(name) => onCommit(withMaterial(content, { stitch: renameStitch(stitch, name) }))}
+        label="Stitch"
+        text={stitchText(stitch)}
+        suggestions={KNOWN_STITCHES.map(stitchText)}
+        refuse={refuseStitch}
+        onCommit={(text) => onCommit(withMaterial(content, { stitch: readStitchText(text) }))}
       />
-      <h3>How large it comes out</h3>
       <LengthField
         label="Width of 10 stitches"
         mm={gauge.stitchWidth * 10}
@@ -152,16 +93,7 @@ export function YarnPanel({ content, onCommit }: YarnPanelProps) {
         extraDigits={1}
         onCommit={(mm, joins) => setGauge({ rowHeight: mm / 10 }, joins)}
       />
-      <LengthField
-        label="Thickness of the fabric"
-        mm={gauge.thickness}
-        unit={unit}
-        min={0.1}
-        max={100}
-        extraDigits={1}
-        onCommit={(thickness, joins) => setGauge({ thickness }, joins)}
-      />
-      <p className="hint">{originText(known)}</p>
-    </>
+      {doubt !== null && <p className="hint">{doubt}</p>}
+    </Sheet>
   );
 }

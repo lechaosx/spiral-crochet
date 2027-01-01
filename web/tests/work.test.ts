@@ -2,7 +2,7 @@ import type { Worked } from '@spiral-crochet/core';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { placeAfter, stepsOf } from '../src/crochet/steps.ts';
-import { type Asked, type Offer, patternOf } from '../src/pattern/rest.ts';
+import { patternOf } from '../src/pattern/rest.ts';
 import { workOut } from '../src/pattern/summary.ts';
 import { readProjectFile, writeProjectFile } from '../src/projects/file.ts';
 import type { Creation, ProjectContent } from '../src/projects/project.ts';
@@ -20,6 +20,7 @@ import {
   withNamesOf,
 } from '../src/projects/work.ts';
 import { resizeNode, setOffset, spaceNodes } from '../src/shape/edits.ts';
+import { withCount } from './counted.ts';
 
 const contentOf = (id: string): ProjectContent =>
   STARTING_SHAPES.find((shape) => shape.id === id)!.content;
@@ -39,12 +40,10 @@ const codes = ({ steps }: Worked) =>
   steps.flatMap((step) =>
     'times' in step ? Array<string>(step.times).fill(step.code) : [`${step.liveStitches}`],
   );
-const offerFor = (content: ProjectContent, work: Work | null, counted: number | null = null) => {
-  const asked: Asked = { ...content, work: work && { ...work, counted } };
-  return patternOf(asked).offer;
-};
-const taken = (content: ProjectContent, work: Work | null, counted: number | null = null) => {
-  const offer = offerFor(content, work, counted)!;
+const offerFor = (content: ProjectContent, work: Work | null) =>
+  patternOf({ ...content, work }).offer;
+const taken = (content: ProjectContent, work: Work | null) => {
+  const offer = offerFor(content, work)!;
   return take(work, { content, record: offer.record, kept: offer.kept }, offer.made);
 };
 const wider = (content: ProjectContent, mm: number): ProjectContent => {
@@ -67,7 +66,7 @@ describe('an accepted pattern', () => {
       const { offer, pattern } = workOut(content);
       const work = take(null, { content, record: offer!.record, kept: null }, offer!.made);
       expect(work.made).toBe(0);
-      const again = workOut({ ...content, work: { ...work, counted: null } });
+      const again = workOut({ ...content, work: work });
       expect(again.pattern).toEqual(pattern);
       expect(again.offer?.isOther).toBe(false);
     }
@@ -89,7 +88,7 @@ describe('an accepted pattern', () => {
     };
     const read = reopened({ ...cone, work });
     expect(read).toEqual({ ok: true, content: cone, work });
-    const { offer: kept, pattern } = workOut({ ...read.content, work: { ...work, counted: null } });
+    const { offer: kept, pattern } = workOut({ ...read.content, work: work });
     expect(kept).toEqual({ record, kept: null, made: 9, isOther: false });
     expect(pattern?.stitches).toBe(5 + 11 + 2 + 2 + 170);
   });
@@ -113,7 +112,7 @@ describe('an accepted pattern', () => {
     file.work = damage(file.work);
     expect(readProjectFile(JSON.stringify(file))).toEqual({
       ok: false,
-      reason: expect.stringContaining('crocheted stitches'),
+      reason: expect.stringContaining('damaged'),
     });
   });
 });
@@ -213,8 +212,8 @@ describe('a change ahead', () => {
       design: { ...cone.design, shape: setOffset(shape, 1, { x: 12, y: 7 }) },
     };
     const work = goOn(taken(top, null), 60);
-    const before = workOut({ ...top, work: { ...work, counted: null } }).pattern!;
-    const after = workOut({ ...wider(top, 330), work: { ...work, counted: null } }).pattern!;
+    const before = workOut({ ...top, work: work }).pattern!;
+    const after = workOut({ ...wider(top, 330), work: work }).pattern!;
     const near = after.object.places.slice(0, 3 * 40);
     before.object.places.slice(0, 3 * 40).forEach((mm, i) => {
       expect(Math.abs(mm - near[i])).toBeLessThan(3);
@@ -222,33 +221,24 @@ describe('a change ahead', () => {
   });
 });
 
-describe('a count of the live stitches', () => {
+describe('a count of the live stitches that an earlier version took', () => {
   const begun = goOn(taken(cone, null), 80);
-  const live = (work: Work) => {
-    const steps = stepsOf(followed(work).record, {
-      piece: 1,
-      hasRounds: false,
-      starts: [],
-      end: 'open',
-    });
-    return placeAfter(steps, work.made).around;
-  };
+  const counted = withCount(cone, begun, 20);
 
-  it('that agrees changes nothing', () => {
-    expect(offerFor(cone, begun, live(begun))).toMatchObject({ isOther: false, made: 80 });
+  it('is followed as it was planned, and can be taken back', () => {
+    expect(codes(followed(counted).record)[79]).toBe('20');
+    const read = reopened({ ...cone, work: counted });
+    expect(read).toEqual({ ok: true, content: cone, work: counted });
+    expect(offerFor(cone, counted)).toMatchObject({ isOther: false, made: 81 });
+    expect(takeBack(counted, 5)).toEqual(begun);
   });
 
-  it('that does not is kept in the pattern, and can be corrected or taken back', () => {
-    const counted = taken(cone, begun, live(begun) - 2);
-    expect(counted.made).toBe(81);
-    expect(codes(followed(counted).record)[79]).toBe(`${live(begun) - 2}`);
-    expect(takeBack(counted, 5)).toEqual(begun);
-    const corrected = taken(cone, counted, live(begun) + 1);
-    expect(codes(followed(corrected).record).slice(79, 81)).toEqual([
-      `${live(begun) + 1}`,
-      expect.not.stringMatching(/^\d/),
-    ]);
-    expect(taken(cone, counted, live(begun))).toEqual(begun);
+  it('stays when the rest is planned again', () => {
+    const further = goOn(counted, 100);
+    const again = taken(wider(cone, 330), further);
+    expect(codes(followed(again).record).slice(0, 99)).toEqual(
+      codes(followed(counted).record).slice(0, 99),
+    );
   });
 });
 
@@ -318,19 +308,16 @@ it('never changes a stitch that is worked, whatever is done in whatever order', 
         } else if (one.kind === 'reopen') {
           const read = reopened({ ...content, work });
           expect(read).toEqual({ ok: true, content, work });
-        } else if (one.kind === 'take' || one.kind === 'count') {
+        } else if (one.kind === 'take') {
+          if (offerFor(content, work) === null) continue;
+          work = taken(content, work);
+          expect(worked(work)).toEqual(worked(before));
+        } else if (one.kind === 'count' && operationsMade(work) > 0) {
           const { around } = placeAfter(steps, work.made);
-          const counted = one.kind === 'count' ? Math.max(3, around + one.off) : null;
-          const offer: Offer | null = offerFor(content, work, work.made === 0 ? null : counted);
-          if (offer === null) continue;
-          work = take(work, { content, record: offer.record, kept: offer.kept }, offer.made);
-          const kept = Math.min(worked(before).length, worked(work).length);
-          // A count that is corrected replaces the one before.
-          const isCount = (code: string | undefined) => /^\d/.test(code ?? '');
-          const same =
-            kept - +(isCount(worked(before)[kept - 1]) || isCount(worked(work)[kept - 1]));
-          expect(same).toBeGreaterThanOrEqual(worked(before).length - 1);
-          expect(worked(work).slice(0, same)).toEqual(worked(before).slice(0, same));
+          const count = Math.max(3, around + one.off);
+          if (count === around || /^\d/.test(worked(work).at(-1) ?? '')) continue;
+          work = withCount(content, work, count);
+          expect(worked(work)).toEqual([...worked(before), `${count}`]);
         }
         if (one.kind !== 'take' && one.kind !== 'count' && one.kind !== 'back') {
           expect(work.plans).toBe(before.plans);

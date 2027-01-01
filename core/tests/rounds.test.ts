@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { Design } from '../src/design.ts';
 import { generate, generateWith } from '../src/generate.ts';
 import { formatInstruction, inRounds } from '../src/instructions.ts';
-import { stackedShare } from '../src/measures.ts';
 import type { Pattern, WorkedOperation } from '../src/pattern.ts';
 import { MUSHROOM_HAT } from '../validation/examples.ts';
 import { replay } from '../validation/replay.ts';
 import { cone, cylinder, GAUGE, SHAPES, WALLED_HAT } from '../validation/shapes.ts';
 import { anySmallDesign } from './any-design.ts';
+import { stackedShare } from './stacked-share.ts';
 
 const inEvenRounds = (shape: Design): Design => ({
   ...shape,

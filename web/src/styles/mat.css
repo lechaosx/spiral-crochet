@@ -23,59 +23,49 @@
   display: none;
 }
 
-.views {
-  position: absolute;
-  z-index: 1;
-  right: 12px;
-  bottom: 12px;
-  display: flex;
-  gap: 6px;
-}
-
-.views button {
-  color: var(--ink);
-  border-color: transparent;
-}
-
-/* Where the chosen stitch is */
+/* What can be pressed on the picture, as the button is that the drawing ends with */
+.over-mat .way,
+.way-back,
 .place-card {
-  position: absolute;
-  z-index: 1;
-  left: 12px;
-  bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  /* What the view is changed by is beside it. */
-  max-width: calc(100% - var(--control) - 104px);
-  min-height: var(--control);
-  padding: 0 2px 0 8px;
-  border-left: 4px solid var(--marker);
-  border-radius: 3px;
+  border-color: var(--rule-strong);
   background: var(--panel);
   color: var(--ink);
-  font-weight: 550;
-}
-
-.place-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.place-card > .link:last-child {
-  margin-right: 8px;
+/* Only there once the object is turned or zoomed */
+.way-back {
+  position: absolute;
+  z-index: 1;
+  right: var(--gap);
+  bottom: var(--gap);
 }
 
-.place-card > button {
-  flex: none;
+/* Where the chosen stitch is. A desktop has room to say it beside the object. */
+.place-card {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  left: var(--gap);
+  bottom: var(--gap);
+  max-width: calc(100% - 2 * var(--gap));
+  border-left: 4px solid var(--marker);
+}
+
+.place-card span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.place-card[aria-expanded="true"] .lucide {
+  rotate: 90deg;
 }
 
 .mat-note {
   position: absolute;
   left: 12px;
   bottom: 12px;
-  max-width: min(420px, 100% - 160px);
+  max-width: min(420px, 100% - 24px);
   padding: 6px 10px;
   border-radius: 3px;
   background: var(--panel);
@@ -84,20 +74,11 @@
   pointer-events: none;
 }
 
-/* The buttons beside it are larger. */
-@media (pointer: coarse) {
-  .mat-note {
-    max-width: min(420px, 100% - 176px);
-  }
-}
-
 /* The object stands near the lower edge. */
 .mat-note.old-note,
 .mat-note.refusal {
   top: 12px;
   bottom: auto;
-  /* On narrow windows the drawing lifts all notes from its lower edge, which would stretch these. */
-  height: fit-content;
 }
 
 /* It is about what was just done, whatever else there is to say. */
@@ -123,6 +104,8 @@
   inset: 0;
   overflow: hidden;
   cursor: grab;
+  /* Free for its sizes, and the same where there are none, so that it stays where it is. */
+  padding: 24px 84px 52px 24px;
 }
 
 .turntable:active {
@@ -140,28 +123,12 @@
   touch-action: none;
 }
 
-.flag {
+/* A ring around the stitch, so that it is found at any size */
+.stitch-flag {
   position: absolute;
   top: 0;
   left: 0;
   pointer-events: none;
-}
-
-.start-flag {
-  margin: -30px 0 0 10px;
-  padding: 1px 8px;
-  border-radius: 3px;
-  background: var(--spiral);
-  color: #fff;
-  font-size: 13px;
-}
-
-.start-flag.is-behind {
-  opacity: 0.45;
-}
-
-/* A ring around the stitch, so that it is found at any size */
-.stitch-flag {
   width: 28px;
   height: 28px;
   margin: -14px;
@@ -243,7 +210,6 @@
   stroke: #fff;
   stroke-width: 2.5;
   stroke-linecap: round;
-  margin: 0;
 }
 
 .side:hover .line {
@@ -407,15 +373,6 @@
   stroke-dasharray: 7 5;
 }
 
-.proposal,
-.outlines .fixed {
-  fill: none;
-  stroke: var(--tape);
-  stroke-width: 2.5;
-  stroke-dasharray: 7 5;
-  pointer-events: none;
-}
-
 .mark {
   cursor: pointer;
 }
@@ -575,79 +532,201 @@ button.tag-head:hover:not(:disabled) {
   background: color-mix(in srgb, var(--tape) 25%, var(--mat));
 }
 
-/* Sizes of what is chosen, below the object, which ends above them */
+/* Sizes of what is chosen, beside the object that they are measured on */
 
 .sizes {
   position: absolute;
-  z-index: 1;
-  left: 12px;
-  bottom: 12px;
-  display: flex;
-  flex-wrap: wrap-reverse;
-  gap: 6px;
-  /* The buttons for the view are beside them. */
-  max-width: calc(100% - 3 * var(--control) - 40px);
+  inset: 0;
+  pointer-events: none;
   color: var(--tape);
-  font: 500 16px var(--font-narrow);
+  font: 600 18px / 1 var(--font-narrow);
+  white-space: nowrap;
 }
 
-.sizes > * {
+.sizes[hidden] {
+  display: none;
+}
+
+.size {
+  position: absolute;
   display: flex;
   align-items: center;
-  min-height: var(--control);
-  gap: 5px;
-  padding: 0 10px;
+  border: 0 solid var(--tape);
 }
 
-.sizes button {
-  border-color: var(--tape);
-  background: var(--mat);
+.size button {
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
   color: inherit;
   font: inherit;
+  pointer-events: auto;
 }
 
-.sizes button:hover:not(:disabled) {
+.size button:hover {
   background: color-mix(in srgb, var(--tape) 25%, var(--mat));
 }
 
-.sizes b {
-  font-weight: 650;
+.size p {
+  padding: 0 8px;
 }
 
-[data-stage="design"] .turntable {
-  bottom: calc(12px + var(--control));
+.size:is(.along, .at-end) button {
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  /* The object can lie behind it. */
+  background: color-mix(in srgb, var(--mat) 88%, transparent);
 }
 
-/* Beside the corner in which the drawing, to which they lead, has a button */
-@media (width < 1024px) {
-  .sizes {
-    left: calc(20px + var(--control));
-    max-width: calc(100% - 4 * var(--control) - 48px);
+.size.at-end button {
+  align-items: flex-end;
+}
+
+.size small {
+  color: inherit;
+  font-size: 15px;
+}
+
+.size:is(.high, .along) {
+  left: calc(min(var(--right), 100% - 78px) + 12px);
+  border-left-width: 1.5px;
+}
+
+.size.high {
+  top: var(--top);
+  height: calc(var(--bottom) - var(--top));
+}
+
+.size.along {
+  top: min(var(--from-y), var(--end-y));
+  height: calc(max(var(--from-y), var(--end-y)) - min(var(--from-y), var(--end-y)));
+}
+
+.size.wide {
+  justify-content: center;
+  top: calc(min(var(--bottom), 100% - 46px) + 12px);
+  left: var(--left);
+  width: calc(var(--right) - var(--left));
+  border-top-width: 1.5px;
+}
+
+/* The ends of what is measured */
+.size:is(.high, .along, .wide)::before,
+.size:is(.high, .along, .wide)::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 0 solid var(--tape);
+}
+
+.size:is(.high, .along)::before {
+  top: 0;
+  left: -5px;
+  border-top-width: 1.5px;
+}
+
+.size:is(.high, .along)::after {
+  bottom: 0;
+  left: -5px;
+  border-bottom-width: 1.5px;
+}
+
+.size.wide::before {
+  top: -5px;
+  left: 0;
+  border-left-width: 1.5px;
+}
+
+.size.wide::after {
+  top: -5px;
+  right: 0;
+  border-right-width: 1.5px;
+}
+
+/* A line leads from it to the row at the end of the part. */
+.size.at-end {
+  --from: max(4px, var(--left) - 84px);
+  top: var(--end-y);
+  left: var(--from);
+  width: max(0px, var(--end-x) - var(--from));
+  translate: 0 -50%;
+}
+
+.size.at-end::after {
+  content: "";
+  flex: 1;
+  border-top: 1.5px solid var(--tape);
+}
+
+/* A line beside it would measure nothing from here. */
+.sizes.is-tilted .size:not(.at-end),
+.sizes.is-tilted .size:not(.at-end)::before,
+.sizes.is-tilted .size:not(.at-end)::after {
+  border-color: transparent;
+}
+
+.stitch-count {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  font: 500 16px var(--font-narrow);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* On the drawing there are sizes only. */
+[data-mode="drawing"] .stitch-count {
+  display: none;
+}
+
+/* The way back to the front stands there where the picture is narrow. */
+@container middle (width < 300px) {
+  .mat:has(.way-back) .stitch-count {
+    visibility: hidden;
   }
 }
 
-/* They are below each other. */
-@media (760px <= width < 940px) and (height >= 480px) {
-  [data-stage="design"] .turntable {
-    bottom: calc(18px + 2 * var(--control));
+@media (pointer: coarse), (width < 760px) {
+  .size button {
+    min-height: var(--control);
   }
 }
 
 @media (width < 760px), (height < 480px) {
-  .sizes {
-    left: calc(12px + var(--control));
-    bottom: 6px;
-    gap: 4px;
-    max-width: calc(100% - 4 * var(--control) - 32px);
+  .turntable {
+    padding: 0;
   }
 
-  .sizes > * {
-    padding: 0 5px;
-    gap: 4px;
-  }
-
+  /* What is at the top of the picture covers nothing of the object. */
   [data-stage="design"] .turntable {
-    bottom: calc(6px + var(--control));
+    padding: var(--bar-height) 66px 42px 12px;
+  }
+
+  .size:is(.high, .along) {
+    left: calc(min(var(--right), 100% - 66px) + 8px);
+  }
+
+  .size :is(p, button) {
+    padding: 0 6px;
+  }
+
+  .size.wide {
+    top: calc(min(var(--bottom), 100% - 40px) + 6px);
+  }
+
+  .stitch-count {
+    left: 8px;
+    bottom: 4px;
+    line-height: 15px;
+  }
+
+  /* One below the other, beside the width of the object and below the line that measures it */
+  .stitch-count span {
+    display: block;
   }
 }
 
@@ -718,79 +797,14 @@ button.tag-head:hover:not(:disabled) {
 
 .editor.pen {
   grid-template:
-    "top" 48px
+    "top" var(--header)
     "middle" minmax(0, 1fr)
     / minmax(0, 1fr);
 }
 
-/* What the tiles mean, over the object */
-
-.stitch-legend {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  padding: 6px;
-  border-radius: 3px;
-  /* The object can lie behind it once it is zoomed. */
-  background: color-mix(in srgb, var(--mat) 85%, transparent);
-  color: #fff;
-  font: 600 16px / 20px var(--font-narrow);
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-  display: grid;
-  gap: 4px;
-}
-
-.stitch-legend li {
-  display: grid;
-  grid-template-columns: 18px auto 1fr;
-  align-items: center;
-  gap: 6px;
-}
-
-.stitch-legend b {
-  font-weight: 500;
-}
-
-.stitch-legend svg {
-  width: 18px;
-  height: 18px;
-  fill: var(--fabric);
-}
-
-.stitch-legend.from-top svg {
-  rotate: 180deg;
-}
-
-.stitch-legend path {
-  stroke: #fff;
-  stroke-linejoin: round;
-}
-
-.stitch-legend .increase {
-  fill: var(--increase);
-}
-
-.stitch-legend .decrease {
-  fill: var(--decrease);
-}
-
-.difference-legend li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  line-height: 24px;
-  font-variant-numeric: tabular-nums;
-}
-
-.difference-legend i {
-  width: 18px;
-  height: 20px;
-}
-
 @media (width < 760px) and (height >= 480px), (width < 560px) {
   .editor.pen .middle {
-    grid-template-rows: 48px minmax(0, 1fr) auto;
+    grid-template-rows: var(--bar-height) minmax(0, 1fr) auto;
   }
 
   .next-side {
@@ -798,26 +812,5 @@ button.tag-head:hover:not(:disabled) {
     width: auto;
     border-radius: 0;
     box-shadow: none;
-  }
-
-  .mat-note {
-    font-size: 13px;
-    max-width: calc(100% - 170px);
-  }
-
-  .stitch-legend {
-    top: 0;
-    left: 0;
-  }
-
-  .views {
-    right: 6px;
-    bottom: 6px;
-  }
-
-  .place-card {
-    left: 6px;
-    bottom: 6px;
-    max-width: calc(100% - var(--control) - 18px);
   }
 }

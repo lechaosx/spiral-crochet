@@ -1,5 +1,5 @@
 import type { SideCurve } from '@spiral-crochet/core';
-import { ArrowLeft, Magnet } from 'lucide-react';
+import { ArrowLeft, Check } from 'lucide-react';
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { undo as back, commit, redo as forth, type History, startHistory } from '../history.ts';
 import { newProject, type Project } from '../projects/project.ts';
@@ -12,11 +12,12 @@ import { type Bounds, roundStep, snapPoint } from '../shape/view.ts';
 import { LONGEST, lengthExample, refuseLength } from '../ui/fields.tsx';
 import { HistoryButtons } from '../ui/HistoryButtons.tsx';
 import { usePreferences } from '../ui/preferences.ts';
-import { ThemeButton } from '../ui/ThemeButton.tsx';
+import { Settings } from '../ui/Settings.tsx';
 import { useUndoKeys } from '../ui/use-undo-keys.ts';
 import { formatNumber, parseLength, radiusPer } from '../units.ts';
 import { SideChoice } from './SideChoice.tsx';
-import { Grid, linePath, type OnSheet, useSheet, ViewButtons } from './sheet.tsx';
+import { SnapButton } from './SnapButton.tsx';
+import { Grid, linePath, type OnSheet, ShowAllButton, useSheet } from './sheet.tsx';
 
 interface PenProps {
   readonly storage: ProjectStorage;
@@ -249,27 +250,24 @@ export function Pen({ storage, onDone }: PenProps) {
           onUndo={undo}
           onRedo={redo}
         />
-        <ThemeButton />
+        <Settings />
       </header>
       <main className="middle">
         <div className="mode-bar" role="toolbar" aria-label="Drawing">
-          <strong>Drawing</strong>
+          <SnapButton
+            isOn={isSnapping}
+            title="To each other and to round sizes"
+            onChange={(isSnapping) => setPreferences({ isSnapping })}
+          />
+          <ShowAllButton onClick={sheet.showAll} />
           <button
             type="button"
-            aria-pressed={isSnapping}
-            title="Points line up with each other and with round sizes"
-            onClick={() => setPreferences({ isSnapping: !isSnapping })}
-          >
-            <Magnet aria-hidden="true" />
-            Snap
-          </button>
-          <button
-            type="button"
-            className="done"
+            className="way"
             disabled={!isReady}
             title={isReady ? undefined : 'It takes at least two points'}
             onClick={() => finish(last?.r === 0 ? 'closed' : 'open')}
           >
+            <Check aria-hidden="true" />
             Done
           </button>
         </div>
@@ -344,7 +342,6 @@ export function Pen({ storage, onDone }: PenProps) {
           <p className="mat-note" role="status">
             {ADVICE[Math.min(2, points.length)]}
           </p>
-          <ViewButtons onZoom={(factor) => sheet.zoom(factor)} onShowAll={sheet.showAll} />
         </div>
         <section
           className="next-side"
@@ -391,7 +388,7 @@ export function Pen({ storage, onDone }: PenProps) {
 }
 
 const ADVICE = [
-  'Click where the work begins: on the centre line for a closed start, beside it for an open one. Or type its size around.',
-  'Click where the first part ends, or type its length and the size around its end.',
-  'Go on point after point. A double click or Enter ends it open, a click on the centre line ends it closed.',
+  'Click where the work begins: on the centre line for a closed start, beside it for an open one.',
+  'Click where the first part ends.',
+  'Double-click to end it open, or click on the centre line to end it closed.',
 ];

@@ -4,8 +4,10 @@ import type { Finding, PatternState } from '../pattern/summary.ts';
 
 interface AcceptPanelProps {
   readonly state: PatternState;
-  /** There is a pattern in view, which an earlier shape can have left. */
-  readonly hasPattern: boolean;
+  /** Of the pattern in view, which an earlier shape can have left; null if there is none. */
+  readonly stitches: number | null;
+  /** The stitch and the hook. */
+  readonly workedBy: string;
   readonly findings: readonly FindingEntry[];
   /** Goes to where something is set right, or to the shape as a whole. */
   readonly onFinding: (finding: Finding | null) => void;
@@ -14,26 +16,31 @@ interface AcceptPanelProps {
 
 /** Settles the pattern that is going to be crocheted. */
 export function AcceptPanel(props: AcceptPanelProps) {
-  const { state, hasPattern, findings, onFinding, onAccept } = props;
+  const { state, stitches, workedBy, findings, onFinding, onAccept } = props;
   const isReady = state !== 'old';
   // The first one is what the button leads to.
   const urgent = findings.filter(isUrgent).slice(isReady ? 0 : 1);
   return (
     <section className="accept" aria-label="Start crocheting">
       {isReady ? (
-        <button type="button" className="solid" disabled={state !== 'current'} onClick={onAccept}>
-          Start crocheting
-        </button>
+        <>
+          <button type="button" className="solid" disabled={state !== 'current'} onClick={onAccept}>
+            Start crocheting
+          </button>
+          {stitches !== null && (
+            <p className={`hint ${state === 'current' ? '' : 'busy'}`}>
+              <strong>{stitches.toLocaleString('en')} stitches</strong> in one spiral
+            </p>
+          )}
+          <p className="hint">{workedBy}</p>
+        </>
       ) : (
         <>
           <h2>Not ready yet</h2>
           <Reason findings={findings} />
           <ToReason {...{ findings, onFinding }} />
-          {hasPattern && (
-            <p className="still">
-              Until then you see the pattern from before the change. The dashed line is the new
-              shape.
-            </p>
+          {stitches !== null && (
+            <p className="still">The pattern is still the one from before the change.</p>
           )}
         </>
       )}
@@ -48,11 +55,6 @@ export function AcceptPanel(props: AcceptPanelProps) {
             </li>
           ))}
         </ul>
-      )}
-      {isReady && (
-        <p className="hint">
-          You can still change the design later. What is crocheted stays as it is.
-        </p>
       )}
     </section>
   );
@@ -76,7 +78,7 @@ export function Reason({ findings }: Pick<ReasonProps, 'findings'>) {
             <WeightIcon weight={reason.weight} />
             <FindingTitle {...reason} />
           </p>
-          <p>{reason.what}</p>
+          <p>{reason.help}</p>
         </>
       )}
     </div>

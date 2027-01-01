@@ -34,7 +34,7 @@ export const withShape = (design: Design, shape: Shape): Design => ({ ...design,
 const lastNode = ({ segments }: Shape) => segments.length;
 
 /** Height from one end of a segment to the other. */
-export function riseOf(shape: Shape, segment: number): number {
+function riseOf(shape: Shape, segment: number): number {
   const positions = positionsOf(shape);
   return positions[segment + 1].z - positions[segment].z;
 }
@@ -56,20 +56,17 @@ export function measurePlacement(shape: Shape, segment: number, kind: Placement[
   return withSegment(shape, segment, { placement });
 }
 
-/** Whether a part stays as wide at its end as where it begins, apart from what cannot be measured. */
-export const isEven = (shape: Shape, segment: number): boolean =>
+/** Whether a part is as wide at its end as where it begins, apart from what cannot be measured. */
+const isEven = (shape: Shape, segment: number): boolean =>
   shape.segments[segment].keepsWidth !== false &&
   sizeOf(shape, segment) > 0 &&
   Math.abs(sizeOf(shape, segment) - sizeOf(shape, segment + 1)) < 0.05;
 
-/** The nodes that take on the size of one of them, so that even parts next to it stay even. */
-function evenWith(shape: Shape, index: number, directions: readonly (1 | -1)[]) {
-  const isHeld = (segment: number) =>
-    shape.segments[segment] !== undefined && isEven(shape, segment);
+/** A node, and the ends of the even parts that follow it. */
+function evenFrom(shape: Shape, index: number): number[] {
   const nodes = [index];
-  for (const by of directions) {
-    for (let node = index; isHeld(by === 1 ? node : node - 1); node += by) nodes.push(node + by);
-  }
+  for (let node = index; node < lastNode(shape) && isEven(shape, node); node++)
+    nodes.push(node + 1);
   return nodes;
 }
 
@@ -85,7 +82,7 @@ function moveNodes(shape: Shape, first: number, last: number, by: MeridianPoint)
   let next = shape;
   for (let index = first; index <= last; index++) {
     const mm = TURN * Math.max(0, positions[index].r + by.r);
-    const along = index === last ? evenWith(shape, index, [1]) : [index];
+    const along = index === last ? evenFrom(shape, index) : [index];
     next = along.reduce((moved, node) => resizeNode(moved, node, mm), next);
   }
   if (first === 0 && last === lastNode(shape)) return next;
@@ -120,23 +117,18 @@ export const moveSection = (shape: Shape, segment: number, by: MeridianPoint): S
 export const resizeNode = (shape: Shape, index: number, circumferenceMm: number): Shape =>
   withNode(shape, index, (node) => withCircumference(node, circumferenceMm));
 
-/** Changes a size, and with it those that even parts have in common with it. */
+/** Changes a size, and with it that of the even parts that begin there. */
 export const resizeEven = (shape: Shape, index: number, circumferenceMm: number): Shape =>
-  evenWith(shape, index, [1, -1]).reduce(
-    (next, node) => resizeNode(next, node, circumferenceMm),
-    shape,
-  );
+  evenFrom(shape, index).reduce((next, node) => resizeNode(next, node, circumferenceMm), shape);
 
-/** Makes the end of a part as wide as where it begins, to stay so. */
-export function makeEven(shape: Shape, segment: number): Shape {
-  const { keepsWidth: _, ...kept } = shape.segments[segment];
-  const held = { ...shape, segments: shape.segments.with(segment, kept) };
-  return resizeEven(held, segment + 1, sizeOf(shape, segment));
+/**
+ * Pulls the end of the work closed once an edit has brought it to the centre line, and leaves it open
+ * once it has gone from there. Otherwise it stays as it was, as closed ends can be wide in older files.
+ */
+export function endedAsDrawn(before: Shape, after: Shape): Shape {
+  const [wasClosing, isClosing] = [before, after].map((one) => sizeOf(one, lastNode(one)) === 0);
+  return isClosing === wasClosing ? after : { ...after, end: isClosing ? 'closed' : 'open' };
 }
-
-/** Lets the ends of a part differ in size, also while they do not. */
-export const letGo = (shape: Shape, segment: number): Shape =>
-  withSegment(shape, segment, { keepsWidth: false });
 
 /** Changes the distance between two nodes and moves everything behind them along. */
 export const spaceNodes = (shape: Shape, segment: number, mm: number): Shape => {
@@ -218,36 +210,48 @@ function freeCurveAt(shape: Shape, index: number, side: Side) {
   return curve?.kind === 'free' ? { segment, curve } : null;
 }
 
-/** The handle that bends a free side at one of its nodes, or null if the side is not free. */
+/** How far from the ends of an arc its handles are, over the distance of those. */
+const ARC_REACH = 1 / 3;
+
+/** The handle that bends a free side or an arc at one of its nodes, or null if nothing can there. */
 export function drawnHandle(shape: Shape, index: number, side: Side) {
   const free = freeCurveAt(shape, index, side);
-  if (free === null) return null;
-  const drawn = sketchOf(shape)[free.segment].curve;
+  const segment = side === 'in' ? index - 1 : index;
+  if (free === null && !(shape.segments[segment] && arcOf(shape, segment)?.isOwn)) return null;
+  const drawn = sketchOf(shape)[segment].curve;
   const [start, end] = [drawn[0], drawn[drawn.length - 1]];
   const from = side === 'in' ? end : start;
   const angle = directionsOf(drawn)[side];
-  const length = reachOf(free.curve, side) * distanceOf(start, end);
-  const extent = side === 'in' ? -length : length;
+  const reach = free === null ? ARC_REACH : reachOf(free.curve, side);
+  const extent = (side === 'in' ? -reach : reach) * distanceOf(start, end);
   const radians = (angle * TURN) / 360;
   const to = {
     r: from.r + extent * Math.sin(radians),
     z: from.z + extent * Math.cos(radians),
   };
-  return { from, to, angle, length };
+  return { from, to, angle };
 }
 
 /**
- * Bends a free side at one of its nodes by moving the end of its handle. Where it runs smoothly into
- * another free side, that one turns along. Next to any other side only the length can change.
+ * Bends a side at one of its nodes by moving the end of its handle. Where a free one runs smoothly into
+ * another free side, that one turns along. Next to any other side only the length can change. An arc
+ * bends as much at its other end, and the length says nothing.
  */
 export function moveHandle(shape: Shape, index: number, side: Side, to: MeridianPoint): Shape {
-  const free = freeCurveAt(shape, index, side);
   const drawn = drawnHandle(shape, index, side);
-  if (free === null || drawn === null) return shape;
+  if (drawn === null) return shape;
   const { from, angle } = drawn;
-  const positions = positionsOf(shape);
-  const chord = distanceOf(positions[free.segment], positions[free.segment + 1]);
   const dragged = side === 'in' ? directionOf(to, from) : directionOf(from, to);
+  const free = freeCurveAt(shape, index, side);
+  const positions = positionsOf(shape);
+  if (free === null) {
+    const segment = side === 'in' ? index - 1 : index;
+    const along = directionOf(positions[segment], positions[segment + 1]);
+    const bend = normalAngle(side === 'in' ? along - dragged : dragged - along);
+    const size = Math.min(LARGEST_BEND, Math.max(SMALLEST_BEND, Math.abs(bend)));
+    return reshaped(shape, segment, { kind: 'round', bend: bend < 0 ? -size : size });
+  }
+  const chord = distanceOf(positions[free.segment], positions[free.segment + 1]);
   const reach = distanceOf(from, to) / chord;
 
   const isJoined = isSmooth(shape, index);
@@ -446,7 +450,7 @@ function keeperOf(before: Shape, kept: readonly number[], exchanged: number | nu
 }
 
 /** Less of a bend than this would hardly show, in degrees. */
-export const SMALLEST_BEND = 2;
+const SMALLEST_BEND = 2;
 
 /** Directions that differ by less than this many degrees are one. */
 const SAME_DIRECTION = 0.02;
@@ -877,9 +881,8 @@ export function addNode(before: Shape, segment: number, at: number): Shape {
 /** How far a new part goes on, in mm. */
 const NEW_PART = 50;
 
-/** Whether the work goes through a hole at its end, where more of it can follow. */
-export const canAddPart = (shape: Shape): boolean =>
-  shape.end === 'open' && sizeOf(shape, lastNode(shape)) > 0;
+/** Whether there is a last round at the end of the work, which more of it can follow. */
+export const canAddPart = (shape: Shape): boolean => sizeOf(shape, lastNode(shape)) > 0;
 
 /** Goes on from the end of the last part, the way that it runs there. */
 export function addPart(shape: Shape): Shape {
@@ -892,6 +895,7 @@ export function addPart(shape: Shape): Shape {
   const cornered = withNode(shape, last, (node) => ({ ...node, join: 'corner' }));
   return {
     ...cornered,
+    end: 'open',
     segments: [
       ...cornered.segments,
       {

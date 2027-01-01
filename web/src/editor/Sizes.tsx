@@ -1,3 +1,4 @@
+import type { ReactNode, Ref } from 'react';
 import { fabricOf, sizeOf } from '../shape/edits.ts';
 import type { Shape } from '../shape/nodes.ts';
 import { sizesOf } from '../shape/view.ts';
@@ -10,46 +11,74 @@ interface SizesProps {
   readonly part: number | null;
   /** Opens the drawing to type the size with this key there. */
   readonly onType: (key: string) => void;
+  /** It is told where the object is seen. */
+  readonly ref: Ref<HTMLDivElement>;
 }
 
-/** How large what is chosen is drawn. A press leads to where that is typed. */
-export function Sizes({ shape, part, onType }: SizesProps) {
+/** How large what is chosen is drawn, beside it on the object. A press leads to where that is typed. */
+export function Sizes({ shape, part, onType, ref }: SizesProps) {
   const [{ unit, measure }, setPreferences] = usePreferences();
-  const size = (mm: number, what: string, onPress: () => void) => (
-    <button type="button" title="Change it on the drawing" onClick={onPress}>
-      <b>{formatLength(mm, unit)}</b> {what}
-    </button>
+  const size = (kind: string, text: ReactNode, onPress: (() => void) | null) => (
+    <div className={`size ${kind}`}>
+      {onPress === null ? (
+        <p>{text}</p>
+      ) : (
+        <button type="button" onClick={onPress}>
+          {text}
+        </button>
+      )}
+    </div>
   );
-  if (part === null) {
-    const { height, width } = sizesOf(shape);
+  /** The line beside it shows what it is the size of. */
+  const shown = (text: string, what: string) => (
+    <>
+      {text} <span className="visually-hidden">{what}</span>
+    </>
+  );
+  const named = (text: string, what: string) => (
+    <>
+      {text} <small>{what}</small>
+    </>
+  );
+  const sizes = () => {
+    if (part !== null) {
+      const end = part + 1;
+      const around = formatLength(sizeOf(shape, end) * MEASURES[measure], unit);
+      return (
+        <>
+          {size('at-end', named(around, measure), () => onType(`size ${end}`))}
+          {part >= 0 &&
+            size('along', named(formatLength(fabricOf(shape, part), unit), 'long'), () =>
+              onType(`length ${part}`),
+            )}
+        </>
+      );
+    }
+    const { height, width, depth } = sizesOf(shape);
+    const [wide, deep] = [formatLength(width, unit), formatLength(depth, unit)];
     // An outline that is not round, a shift or a side that bulges make it wider than any size.
     const widest = Array.from({ length: shape.segments.length + 1 }, (_, index) => index).find(
-      (index) =>
-        formatLength(sizeOf(shape, index) * MEASURES.across, unit) === formatLength(width, unit),
+      (index) => formatLength(sizeOf(shape, index) * MEASURES.across, unit) === wide,
     );
     return (
-      <div className="sizes">
-        <p>
-          <b>{formatLength(height, unit)}</b> high
-        </p>
-        {widest === undefined ? (
-          <p>
-            <b>{formatLength(width, unit)}</b> wide
-          </p>
-        ) : (
-          size(width, 'wide', () => {
-            setPreferences({ measure: 'across' });
-            onType(`size ${widest}`);
-          })
+      <>
+        {size('high', shown(formatLength(height, unit), 'high'), null)}
+        {size(
+          'wide',
+          shown(wide === deep ? wide : `${wide} × ${deep}`, 'wide'),
+          widest === undefined
+            ? null
+            : () => {
+                setPreferences({ measure: 'across' });
+                onType(`size ${widest}`);
+              },
         )}
-      </div>
+      </>
     );
-  }
-  const end = part + 1;
+  };
   return (
-    <div className="sizes">
-      {size(sizeOf(shape, end) * MEASURES[measure], measure, () => onType(`size ${end}`))}
-      {part >= 0 && size(fabricOf(shape, part), 'long', () => onType(`length ${part}`))}
+    <div ref={ref} className="sizes" hidden>
+      {sizes()}
     </div>
   );
 }

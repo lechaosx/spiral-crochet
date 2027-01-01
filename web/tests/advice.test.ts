@@ -4,7 +4,9 @@ import { workOut } from '../src/pattern/summary.ts';
 import { explain } from '../src/pattern/wording.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import {
+  drawnHandle,
   measurePlacement,
+  moveHandle,
   reshaped,
   resizeNode,
   setCurve,
@@ -120,20 +122,18 @@ it.each([
   [
     'a shift',
     'vase',
-    'sideways shift',
+    'shift sideways',
     (shape: Shape, x: number) => setOffset(shape, 0, { x }),
     30,
   ],
 ])('says that %s and not the spread put the size off', (_, id, cause, edit, amount) => {
   const design = designOf(id);
   const unspread = { ...design, generation: { ...design.generation, ridgeAvoidance: 0 } };
-  const { what, help } = find(
+  const { help } = find(
     edited(unspread, (shape) => edit(shape, amount)),
     'count-given-up',
   );
-  expect(what).toContain(cause);
-  expect(what).not.toContain('apart');
-  expect(help).toMatch(/\w/);
+  expect(help).toContain(cause);
   expect(help).not.toContain('as usual');
 });
 
@@ -148,13 +148,13 @@ describe('placing increases as usual', () => {
   it('is a second thing to try where the outline is the cause', () => {
     const help = helpFor('round-hat', (shape) => setSection(shape, 1, { lobeDepth: 0.4 }));
     expect(help).toMatch(
-      /^Make the outline rounder\b.*\. “Place them as usual” .* in “Whole object” may help too\.$/,
+      /across\. Make the outline rounder, or choose “Place them as usual” .*\.$/,
     );
   });
 
   it.each([0.5, 1])('is not suggested at %d, where that is so or would not help', (value) => {
     const lobed = helpFor('basket', (shape) => setSection(shape, 1, { lobeDepth: 0.6 }), value);
-    expect(lobed).toBe('Make the outline rounder.');
+    expect(lobed).toMatch(/across\. Make the outline rounder\.$/);
   });
 
   it('is not suggested where the shape only shifts sideways', () => {
@@ -187,7 +187,7 @@ describe('placing increases as usual', () => {
     const points = [153, 14, 227, 279, 357].map((mm) => [mm, 0] as const);
     const edit = () => turned(points, [5, 23, 38, 14]);
     expect(helpFor('vase', edit)).toMatch(
-      /^Choose “Place them as usual” under “Increases” in “Whole object”, or /,
+      /across\. Choose “Place them as usual” under “Increases” in “Whole object”, or /,
     );
     const usual = findings(edited(designOf('vase'), edit));
     expect(usual.map(({ diagnostic }) => diagnostic.kind)).not.toContain('count-given-up');
@@ -198,14 +198,13 @@ describe('placing increases as usual', () => {
     const gauge = { ...design.gauge, stitchWidth: 4.4, rowHeight: 10.3 };
     const points = [128, 12, 235, 274, 176].map((mm) => [mm, 0] as const);
     for (const ridgeAvoidance of [0, 1]) {
-      const { what, help } = find(
+      const { help } = find(
         edited(placed({ ...design, gauge }, ridgeAvoidance), () =>
           turned(points, [10.9, 16.7, 11.5, 14.9]),
         ),
         'count-given-up',
       );
-      expect(what).toContain('changes too quickly');
-      expect(help).toBe('Let the size change over a longer distance.');
+      expect(help).toMatch(/across\. Let the size change over a longer distance\.$/);
     }
   });
 });
@@ -234,10 +233,8 @@ describe('a round shape that changes within a row or two', () => {
   it('is told that the change is to blame', () => {
     const curve: Curve = { kind: 'free', out: { angle: -59.2, reach: 0.46 }, in: null };
     const design = shaped(0, { curve, fullness: 0 }, [6.43, 22.9, 28.8], [3.8, 5.4]);
-    const { what, help } = find(design, 'count-given-up');
-    expect(what).toContain('changes too quickly');
-    expect(what).not.toContain('apart');
-    expect(help).toBe('Let the size change over a longer distance.');
+    const { help } = find(design, 'count-given-up');
+    expect(help).toMatch(/across\. Let the size change over a longer distance\.$/);
   });
 
   it.each([
@@ -246,8 +243,7 @@ describe('a round shape that changes within a row or two', () => {
   ])('is told of the extra fabric at a %s', (_, sizes, rises, fullness) => {
     for (const ridgeAvoidance of [0, 1]) {
       const design = shaped(ridgeAvoidance, { curve: segment.curve, fullness }, sizes, rises);
-      const { what, help } = find(design, 'count-given-up');
-      expect(what).not.toContain('apart');
+      const { help } = find(design, 'count-given-up');
       expect(help).toContain('extra fabric at the start');
       expect(help).not.toContain('as usual');
     }
@@ -261,13 +257,11 @@ describe('even rounds', () => {
   });
 
   it.each([
-    ['a shift', 'vase', (shape: Shape) => setOffset(shape, 0, { x: 30 }), 'sideways shift'],
-    ['ovals', 'basket', (shape: Shape) => setSection(shape, 1, { aspect: 2.5 }), 'outline'],
-  ])('are told of %s that they cannot follow, and of what can', (_, id, edit, cause) => {
-    const { what, help } = find(inRounds(edited(designOf(id), edit)), 'misplaced-shaping');
-    expect(what).toContain('Even rounds');
-    expect(what).toContain(cause);
-    expect(help).toContain('Stitch by stitch');
+    ['a shift', 'vase', (shape: Shape) => setOffset(shape, 0, { x: 30 })],
+    ['ovals', 'basket', (shape: Shape) => setSection(shape, 1, { aspect: 2.5 })],
+  ])('are told of %s that they cannot follow, and of what can', (_, id, edit) => {
+    const { help } = find(inRounds(edited(designOf(id), edit)), 'misplaced-shaping');
+    expect(help).toContain('Even rounds cannot follow it: choose “Stitch by stitch”');
   });
 
   it('are never told to keep increases apart as usual, which they do not', () => {
@@ -279,10 +273,7 @@ describe('even rounds', () => {
     ]);
     const found = designs.flatMap((design) => findings(inRounds(design)));
     expect(found.some(({ diagnostic }) => diagnostic.kind === 'shaping-too-fast')).toBe(true);
-    for (const { what, help } of found) {
-      expect(help).not.toContain('as usual');
-      expect(what).not.toContain('apart from each other');
-    }
+    for (const { help } of found) expect(help).not.toContain('as usual');
   });
 
   it('do not trouble a starting shape', () => {
@@ -291,16 +282,6 @@ describe('even rounds', () => {
       expect(kinds(inRounds(content.design))).toEqual(kinds(content.design));
     }
   });
-});
-
-it('says how a point can lose its edge', () => {
-  const basket = designOf('basket');
-  expect(find(basket, 'crease').help).toContain('a side beside it free');
-  const free = edited(basket, (shape) => setCurve(shape, 0, 'free'));
-  expect(find(free, 'crease').help).toBe('If you want no edge at all, make the join there smooth.');
-  expect(findings(edited(free, (shape) => setJoin(shape, 1, 'smooth')))).not.toContainEqual(
-    expect.objectContaining({ diagnostic: expect.objectContaining({ kind: 'crease' }) }),
-  );
 });
 
 it('asks for a rounder outline only where it is not round', () => {
@@ -331,10 +312,9 @@ describe('layers in each other’s way', () => {
       return { ...shape, segments };
     });
 
-  it('say how much room there is and how much they take', () => {
-    const { weight, what, help, spots } = find(skirted(2), 'layers-touch', 'cm');
+  it('are to be moved apart unless they are meant to touch', () => {
+    const { weight, help, spots } = find(skirted(2), 'layers-touch', 'cm');
     expect(weight).toBe('change');
-    expect(what).toMatch(/\b2\.\d mm apart.* 4 mm thick/);
     expect(help).toContain('folded brim');
     expect(help).not.toMatch(/shift|outline/);
     expect(spots.map(({ segment }) => segment)).toEqual([1, 3]);
@@ -348,8 +328,7 @@ describe('layers in each other’s way', () => {
     const flat = edited(designOf('cone'), (shape) =>
       [0, 1].reduce((next, index) => setSection(next, index, { aspect: 14 }), shape),
     );
-    const { what, help } = find(flat, 'layers-touch');
-    expect(what).toContain('sides of the outline');
+    const { help } = find(flat, 'layers-touch');
     expect(help).toContain('rounder');
   });
 });
@@ -361,4 +340,14 @@ it('speaks of the handles of a side only where it has them', () => {
   expect(crossing({ kind: 'round', bend: -20 })).not.toContain('handle');
   const swing = { out: { angle: -40, reach: 1 }, in: { angle: 40, reach: 1 } };
   expect(crossing({ kind: 'free', ...swing })).toContain('handles');
+});
+
+it('names handles to pull only where a free side meets the point', () => {
+  const help = (shape: Shape) => find({ ...designOf('vase'), shape }, 'tight-curvature').help;
+  const { shape } = designOf('vase');
+  const { from, to } = drawnHandle(shape, 3, 'in')!;
+  const near = { r: from.r + (to.r - from.r) / 20, z: from.z + (to.z - from.z) / 20 };
+  expect(help(moveHandle(shape, 3, 'in', near))).toContain('square handles at the end of');
+  const round = [2, 3].reduce((next, side) => setCurve(next, side, 'round'), shape);
+  expect(help(resizeNode(round, 3, 15))).not.toContain('handles');
 });

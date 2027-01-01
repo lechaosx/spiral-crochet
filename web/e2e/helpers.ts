@@ -47,7 +47,7 @@ export async function startWithWalledHat(page: Page): Promise<void> {
 
 /** Waits for the pattern of the shape as it is, and for it to be saved. */
 export async function settled(page: Page): Promise<void> {
-  await expect(page.locator(':is(.findings, .pattern)[aria-busy="false"]')).toBeAttached();
+  await expect(page.locator(':is(.stitch-count, .pattern)[aria-busy="false"]')).toBeAttached();
   await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeAttached();
 }
 
@@ -63,29 +63,98 @@ export async function startCrocheting(page: Page): Promise<void> {
 
 export const done = (page: Page) => page.locator('.crochet .done');
 
-export const count = (page: Page) => page.getByRole('button', { name: /^Count, / });
+export const stopped = (page: Page) => page.getByRole('button', { name: 'Stopped in the middle' });
 
-/** Goes to how the object and its pattern are shown, which a phone has in its menu. */
-export async function openView(page: Page): Promise<Locator> {
-  const sheet = page.getByRole('region', { name: 'View', exact: true });
-  if (await sheet.isVisible()) return sheet;
-  const open = page.getByRole('button', { name: 'View', exact: true }).filter({ visible: true });
-  const menu = page.getByRole('button', { name: 'View, name, colours and file' });
-  await expect(open.or(menu).first()).toBeVisible();
-  if (await menu.isVisible()) await menu.click();
-  await open.click();
-  return sheet;
+export async function splitByRound(page: Page, isSplit = true): Promise<void> {
+  const settings = await openSettings(page);
+  await settings.getByRole('checkbox', { name: 'Split by round' }).setChecked(isSplit);
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
 }
 
-/** Shows the object or its pattern in one of the ways that there are, or no longer. */
-export async function show(
+/** Goes back to the whole object from whatever is chosen or opened. */
+export async function toWhole(page: Page): Promise<void> {
+  const whole = page.getByRole('region', { name: 'Whole object' });
+  const back = page
+    .locator('.left, .right')
+    .getByRole('button', { name: /^(Close|Whole object)$/ })
+    .filter({ visible: true });
+  while (!(await whole.isVisible())) await back.click();
+}
+
+/** Chooses a part in the list, which a phone opens with a press. */
+export async function choosePart(page: Page, name: string): Promise<void> {
+  const part = page.locator('.parts').getByRole('button', { name: new RegExp(`^${name}`) });
+  if (!(await part.isVisible())) {
+    await toWhole(page);
+    await page.locator('.to-parts button').click();
+  }
+  if ((await part.getAttribute('aria-pressed')) !== 'true') await part.click();
+}
+
+/** Shows all about a part, of which a phone has the sizes alone at first. */
+export async function openFull(page: Page): Promise<void> {
+  const more = page.getByRole('button', { name: 'More about it' });
+  if (await more.isVisible()) await more.click();
+}
+
+/** Opens one of the settings of the whole object. */
+export async function openSetting(
   page: Page,
-  way: 'Drawn shape' | 'Spiral' | 'Cut open' | 'Split the pattern by round',
-  isOn = true,
+  name: 'Yarn and stitch' | 'Increases',
+): Promise<Locator> {
+  const panel = page.getByRole('region', { name, exact: true });
+  if (!(await panel.isVisible())) {
+    await toWhole(page);
+    await page
+      .locator('.whole-panel')
+      .getByRole('button', { name: new RegExp(`^${name}`) })
+      .click();
+  }
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+/** It stands at the top, or above all that is set for the whole object. */
+export const nameField = (page: Page) =>
+  page.getByLabel('Name of the object').filter({ visible: true });
+
+/** What holds for the whole app. */
+export async function openSettings(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  return page.getByRole('dialog', { name: 'Settings' });
+}
+
+/** The ways to take something out of the app. */
+export async function openShare(page: Page): Promise<Locator> {
+  const share = page.getByRole('button', { name: 'Share', exact: true }).filter({ visible: true });
+  if (!(await share.isVisible())) await toWhole(page);
+  await share.click();
+  return page.getByRole('dialog', { name: 'Share' });
+}
+
+/** Opens what is rarely needed about the part that is chosen, and something of that. */
+export async function openRest(
+  page: Page,
+  title?: 'Extra fabric' | 'Outline' | 'Sideways shift',
 ): Promise<void> {
-  const sheet = await openView(page);
-  await sheet.getByRole('checkbox', { name: way }).setChecked(isOn);
-  await sheet.getByRole('button', { name: 'Close' }).click();
+  await openFull(page);
+  const rest = page.locator('.part-panel details').first();
+  const open = async (details: Locator) => {
+    if (!(await details.evaluate((element: HTMLDetailsElement) => element.open))) {
+      await details.locator('> summary').click();
+    }
+  };
+  await open(rest);
+  if (title) await open(rest.locator('details', { hasText: title }));
+}
+
+/** Zooms the drawing in, around the middle of it. */
+export async function zoomIn(page: Page, times = 1): Promise<void> {
+  const box = await page.locator('.drawing > svg').boundingBox();
+  if (box === null) throw new Error('The drawing is not in view');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < times; i++) await page.mouse.wheel(0, -250);
 }
 
 const options = (page: Page) =>
@@ -99,8 +168,8 @@ export function madeBy(text: string): number {
     if (whole === undefined) break;
     rest = rest.replace(whole, `${Number(times) * madeBy(body)} HDC`);
   }
-  return [...rest.matchAll(/(\d+ )?(HDC|INC|DEC)/g)].reduce(
-    (sum, [, count = '1', code]) => sum + Number(count) * (code === 'INC' ? 2 : 1),
+  return [...rest.matchAll(/(\d[\d,]* )?(HDC|INC|DEC)/g)].reduce(
+    (sum, [, count = '1', code]) => sum + Number(count.replace(',', '')) * (code === 'INC' ? 2 : 1),
     0,
   );
 }
@@ -115,11 +184,13 @@ export async function stretches(page: Page) {
   });
 }
 
+/** Where the chosen stitch is, as it is read out. */
+export const placeSaid = (page: Page) =>
+  page.getByRole('status').filter({ hasText: /, stitch [\d,]+$/ });
+
 export const stitchNumber = async (page: Page) =>
   Number(
-    /stitch ([\d,]+)$/
-      .exec((await page.locator('.place-name').textContent()) ?? '')?.[1]
-      .replace(',', ''),
+    /stitch ([\d,]+)$/.exec((await placeSaid(page).textContent()) ?? '')?.[1].replace(',', ''),
   );
 
 /** Chooses a stitch by its line in the list, and goes on from there with the arrow keys. */
@@ -133,10 +204,15 @@ export async function chooseStitch(page: Page, stitch: number): Promise<void> {
   expect(await stitchNumber(page)).toBe(stitch);
 }
 
-/** What there is to say about the chosen stitch. */
+/** What there is to know about the chosen stitch. */
+export const details = (page: Page) => page.getByRole('region', { name: /(^R|, r)ound \d+$/ });
+
+/** Brings that into view, where a phone has no room for it. */
 export async function openDetails(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Details' }).click();
-  return page.getByRole('region', { name: /^Stitch \d/ });
+  const place = page.locator('.place-card');
+  if ((await place.isVisible()) && !(await details(page).isVisible())) await place.click();
+  await expect(details(page)).toBeVisible();
+  return details(page);
 }
 
 /** Stands in for a browser that refuses to store anything more. */
@@ -160,24 +236,12 @@ export async function goOnAt(page: Page, text: string): Promise<void> {
   await page.getByRole('button', { name: 'I am here' }).click();
 }
 
-/** Opens what there is to choose about increases and decreases. */
-export async function openIncreases(page: Page): Promise<void> {
-  const details = page.locator('details', { hasText: 'Increases' });
-  if (!(await details.evaluate((element: HTMLDetailsElement) => element.open))) {
-    await details.locator('summary').click();
-  }
-}
-
-/** Chooses how increases and decreases are placed, and waits for the pattern and the comparison. */
+/** Chooses how increases and decreases are placed, and waits for the pattern. */
 export async function placeBy(page: Page, way: 'Stitch by stitch' | 'Even rounds'): Promise<void> {
-  await openIncreases(page);
+  await openSetting(page, 'Increases');
   await page.getByRole('radio', { name: way }).check();
   await settled(page);
-  await compared(page);
 }
-
-export const compared = (page: Page) =>
-  expect(page.locator('.methods')).toHaveAttribute('aria-busy', 'false');
 
 /** The button for everything that can be done with an object on the first page. */
 export const menuOf = (page: Page, name: string) =>
@@ -240,10 +304,10 @@ export async function choosePoint(page: Page, number: number): Promise<void> {
   await page.getByTestId(`point-${number}`).focus();
 }
 
-export const field = (page: Page, label: string) =>
+export const field = (page: Page, label: string | RegExp) =>
   page.getByRole('textbox', { name: label, exact: true });
 
-export async function type(page: Page, label: string, value: string): Promise<void> {
+export async function type(page: Page, label: string | RegExp, value: string): Promise<void> {
   await field(page, label).fill(value);
   await field(page, label).press('Enter');
 }
@@ -258,8 +322,8 @@ export async function patternLines(page: Page) {
   return text?.replaceAll('\u00a0', ' ');
 }
 
-/** Looks for anything that acts where "Edit drawing" was, once it has been pressed. */
-export async function expectNothingUnderEdit(
+/** Presses the one place that leads into the drawing and out of it twice at each size. */
+export async function expectNoWayBackAtOnce(
   page: Page,
   sizes: readonly (readonly [number, number])[],
 ): Promise<void> {
@@ -267,20 +331,16 @@ export async function expectNothingUnderEdit(
   const done = page.getByRole('button', { name: 'Done' });
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
-    const box = await edit.boundingBox();
-    if (box === null) throw new Error('"Edit drawing" is not in view');
-    await edit.click();
-    await expect(done).toBeVisible();
-    const met = await page.evaluate(({ x, y, width: wide, height: high }) => {
-      const found = Array.from({ length: 41 }, (_, i) =>
-        document
-          .elementFromPoint(x + 1 + ((wide - 2) * i) / 40, y + high / 2)
-          ?.closest('button, input, label, select, svg'),
-      );
-      return [...new Set(found.map((one) => one?.textContent ?? null))];
-    }, box);
-    expect(met, `${width} × ${height}`).toEqual([null]);
-    await done.click();
+    const way = (await edit.boundingBox())!;
+    await edit.dblclick();
+    await expect(done, `${width} × ${height}`).toBeVisible();
+    const back = (await done.boundingBox())!;
+    expect([back.x + back.width, back.y], `${width} × ${height}`).toEqual([
+      way.x + way.width,
+      way.y,
+    ]);
+    await done.dblclick();
+    await expect(edit, `${width} × ${height}`).toBeVisible();
   }
 }
 
@@ -292,8 +352,9 @@ export const controls = (page: Page, within = 'body') =>
   page.locator(within).evaluate((root) => {
     const places: Record<string, string> = {};
     for (const element of root.querySelectorAll('button, input, select, summary, h3, legend')) {
-      if (element.closest('.mat, .line, .chip, .findings, .lines, .popup')) continue;
+      if (element.closest('.mat, .chip, .findings, .lines, .popup')) continue;
       const { x, y, width, height } = element.getBoundingClientRect();
+      if (width === 0) continue;
       const kind = [...(element.closest('[class]')?.classList ?? [])].join('.');
       const name = `${element.tagName}.${kind} ${Object.keys(places).length}`;
       // Headings say what they are about, and may get longer.

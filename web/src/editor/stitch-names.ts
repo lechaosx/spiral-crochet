@@ -1,6 +1,6 @@
 import type { StitchLabel } from '@spiral-crochet/core';
 
-/** Names to pick from. The same name is another stitch in American and in British patterns. */
+/** Stitches to pick from. The same name is another stitch in American and in British patterns. */
 export const KNOWN_STITCHES: readonly StitchLabel[] = [
   { name: 'single crochet (US)', abbreviation: 'SC' },
   { name: 'half double crochet (US)', abbreviation: 'HDC' },
@@ -14,13 +14,32 @@ export const KNOWN_STITCHES: readonly StitchLabel[] = [
 /** Fits every stitch whose own short name is not known. */
 const ANY_STITCH = 'ST';
 
-const isSame = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-const findKnown = (name: string) => KNOWN_STITCHES.find((known) => isSame(known.name, name));
+/** A stitch in one line, the short name first. */
+export const stitchText = ({ name, abbreviation }: StitchLabel): string =>
+  name === '' || name === abbreviation ? abbreviation : `${abbreviation}, ${name}`;
 
-/** Gives a stitch another name, and the short name that goes with it unless the user chose one. */
-export function renameStitch({ name: before, abbreviation }: StitchLabel, name: string) {
-  const known = findKnown(name);
-  if (known) return known;
-  const isOfBefore = isSame(findKnown(before)?.abbreviation ?? '', abbreviation);
-  return { name, abbreviation: isOfBefore ? ANY_STITCH : abbreviation };
+const isSameText = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** The known stitch with this name. Without a country it is the American one, if there is one. */
+export const knownStitch = (text: string): StitchLabel | undefined =>
+  KNOWN_STITCHES.find(
+    ({ name }) => isSameText(name, text) || isSameText(name.replace(/ \(.*\)$/, ''), text),
+  );
+
+/** Reads a stitch: its short name, its name, or both with a comma between them. */
+export function readStitchText(text: string): StitchLabel {
+  const comma = text.indexOf(',');
+  if (comma >= 0) {
+    const abbreviation = text.slice(0, comma).trim();
+    const name = text.slice(comma + 1).trim() || abbreviation;
+    return { name: knownStitch(name)?.name ?? name, abbreviation };
+  }
+  const word = text.trim();
+  return (
+    knownStitch(word) ??
+    KNOWN_STITCHES.find(({ abbreviation }) => isSameText(abbreviation, word)) ?? {
+      name: word,
+      abbreviation: /\s/.test(word) ? ANY_STITCH : word,
+    }
+  );
 }

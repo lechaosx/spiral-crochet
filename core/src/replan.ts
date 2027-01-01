@@ -3,7 +3,6 @@ import type { Design } from './design.ts';
 import { type Diagnostic, diagnoseShaping, diagnoseSurface } from './diagnostics.ts';
 import type { Estimate, LearnedGauge } from './gauge.ts';
 import { describePattern, type Generation, generate, workOn } from './generate.ts';
-import { largestLean } from './measures.ts';
 import { interpolate } from './numerics.ts';
 import { MINIMUM_LIVE, type Start, type WorkedOperation } from './pattern.ts';
 import { RECOUNT, type Worked } from './progress.ts';
@@ -229,7 +228,7 @@ function describePlan(
   if (Math.abs(lengthMm) > NOTABLE_ROWS * rowHeight || Math.abs(stitches) > NOTABLE_STITCHES) {
     diagnostics.push({ kind: 'left-over', lengthMm, stitches });
   }
-  return { ok: true, surface, path, pattern, lean: largestLean(course), diagnostics };
+  return { ok: true, surface, path, pattern, diagnostics };
 }
 
 /**
@@ -253,7 +252,7 @@ export function restore(design: Design, record: Worked, from: number | null): Ge
     ...diagnoseSurface(surface, design, lastRowDistance(surface, design)),
     ...diagnoseShaping(pattern, course, design),
   ];
-  return { ok: true, surface, path, pattern, lean: largestLean(course), diagnostics };
+  return { ok: true, surface, path, pattern, diagnostics };
 }
 
 /** A size that a pattern gives with the gauge it was made for, and with the learned one. */

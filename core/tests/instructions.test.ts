@@ -28,7 +28,7 @@ const textOf = (shape: Design) => written(toInstructions(patternOf(shape)));
 
 /** Reads what is written the way a crocheter does, and returns every operation it takes. */
 function workedFrom(text: string): string[] {
-  const tokens = text.match(/\[|\]|,|× \d+|\d+|[A-Z]+/g) ?? [];
+  const tokens = text.match(/\[|\]|× \d+|\d+(,\d{3})*|,|[A-Z]+/g) ?? [];
   let at = 0;
   const readList = (): string[] => {
     const made: string[] = [];
@@ -41,7 +41,7 @@ function workedFrom(text: string): string[] {
         const [, times] = /^× (\d+)$/.exec(tokens[at++]) ?? [];
         for (let i = 0; i < Number(times); i++) made.push(...body);
       } else {
-        const count = /^\d+$/.test(tokens[at]) ? Number(tokens[at++]) : 1;
+        const count = /^\d/.test(tokens[at]) ? Number(tokens[at++].replaceAll(',', '')) : 1;
         const code = tokens[at++];
         for (let i = 0; i < count; i++) made.push(code === 'DC' ? 'PLAIN' : code);
       }
@@ -62,6 +62,12 @@ it('starts an open tube with a chain', () => {
     '12 DC, one in each chain',
     '54 DC',
   ]);
+});
+
+it('sets thousands apart', () => {
+  const phrases = [{ code: 'PLAIN', count: 1757 }];
+  const run: Instruction = { kind: 'work', phrases, firstOperation: 0, operations: 1757 };
+  expect(written([run])).toEqual(['1,757 DC']);
 });
 
 it('starts a disc by doubling the ring', () => {

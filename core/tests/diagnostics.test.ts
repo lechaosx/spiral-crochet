@@ -209,17 +209,6 @@ describe('tight-curvature', () => {
   });
 });
 
-it('measures the angle of a crease', () => {
-  const lid = design('lid', node(radius(30)), [
-    [rise(50), node(radius(30))],
-    [rise(0), node(radius(80))],
-  ]);
-  const [found] = find(lid, 'crease');
-  expect(found.node).toBe(1);
-  expect(found.distance).toBeCloseTo(50, 9);
-  expect(found.degrees).toBeCloseTo(90, 9);
-});
-
 it('locates where the meridian crosses itself', () => {
   const loop = design('loop', node(radius(40)), [
     [rise(60), node(radius(40))],

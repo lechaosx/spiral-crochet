@@ -1,24 +1,27 @@
-import { expect } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import {
   choosePoint,
   chooseStitch,
-  compared,
   controls,
+  details,
   draw,
-  expectNothingUnderEdit,
+  expectNoWayBackAtOnce,
   field,
   goTo,
+  nameField,
   objectShown,
-  openDetails,
-  openIncreases,
+  openRest,
+  openSetting,
+  openSettings,
   placeBy,
   pointAt,
   settled,
-  show,
+  splitByRound,
   startWith,
   startWithWalledHat,
   stitchNumber,
   test,
+  toWhole,
   type,
 } from './helpers.ts';
 
@@ -51,13 +54,20 @@ test('no control moves while an object is changed', async ({ page }) => {
   await settled(page);
   expect(await controls(page)).toEqual(before);
 
+  // What belongs to the kind of curve that is chosen stands below the choice.
   const curve = (kind: string) => page.locator('.panel').getByLabel(kind, { exact: true });
   await curve('Straight').scrollIntoViewIfNeeded();
-  const scrolled = await controls(page);
+  const upToChoice = async () => {
+    const choice = page.locator('.panel label').filter({ hasText: 'Free' });
+    const { y, height } = (await choice.boundingBox())!;
+    const places = Object.entries(await controls(page));
+    return places.filter(([, place]) => Number(place.split(' ')[1]) < y + height);
+  };
+  const scrolled = await upToChoice();
   for (const kind of ['Straight', 'Round', 'Free']) {
     await curve(kind).check();
     await settled(page);
-    expect(await controls(page), kind).toEqual(scrolled);
+    expect(await upToChoice(), kind).toEqual(scrolled);
   }
 });
 
@@ -78,14 +88,14 @@ test('no control moves when a value is refused', async ({ page }) => {
     }
   };
   await page.getByRole('button', { name: /^Neck/ }).first().click();
-  for (const title of ['Extra fabric', 'Outline', 'Sideways shift', 'Direction of the curve']) {
-    await page.locator('summary', { hasText: title }).click();
+  for (const title of ['Extra fabric', 'Outline', 'Sideways shift'] as const) {
+    await openRest(page, title);
   }
   await refuse([
     ...['Around', 'Across', 'In height', 'More stitches than lie flat', 'Width to depth'],
-    ...['Square', 'Lobes', 'To the right', 'To the back', 'Direction before', 'Pull before'],
+    ...['Square', 'To the right', 'To the back'],
   ]);
-  await page.locator('.yarn').click();
+  await openSetting(page, 'Yarn and stitch');
   await refuse(['Hook', 'Width of 10 stitches']);
 });
 
@@ -94,11 +104,13 @@ test('only a panel of another kind starts at its top', async ({ page }) => {
   const panel = page.locator('.panel');
   const top = () => panel.evaluate((element) => element.scrollTop);
   const row = (name: string) => page.locator('.parts').getByRole('button', { name });
+  await page.setViewportSize({ width: 1280, height: 500 });
   await row('Neck').click();
-  await panel.evaluate((element) => element.scrollTo(0, 200));
+  await openRest(page, 'Outline');
+  await panel.evaluate((element) => element.scrollTo(0, 150));
   await row('Belly').click();
-  expect(await top()).toBe(200);
-  await page.locator('.yarn').click();
+  expect(await top()).toBe(150);
+  await openSetting(page, 'Yarn and stitch');
   expect(await top()).toBe(0);
   await panel.evaluate((element) => element.scrollTo(0, 100));
   await row('Belly').click();
@@ -134,20 +146,17 @@ test('a second click on a button never meets another one', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Edit drawing' })).toBeVisible();
     await page.keyboard.press('Control+z');
 
-    // These two go on with what is there after the first click.
     await page
       .getByRole('button', { name: /^Belly/ })
       .first()
       .click();
-    await page.locator('summary', { hasText: 'Direction of the curve' }).click();
-    for (const split of await page.getByRole('button', { name: /^Split .*in two$/ }).all()) {
-      if (!(await split.isVisible())) continue;
-      await split.dblclick();
-      await expect(parts).toHaveCount(7);
-      await page.keyboard.press('Control+z');
-      await page.keyboard.press('Control+z');
-      await expect(parts).toHaveCount(5);
-    }
+    await openRest(page);
+    await page.getByRole('button', { name: 'Split in two' }).dblclick();
+    await expect(parts).toHaveCount(6);
+    await settled(page);
+    expect(await parts.count()).toBe(6);
+    await page.keyboard.press('Control+z');
+    await expect(parts).toHaveCount(5);
     await page.getByRole('button', { name: 'Remove' }).dblclick();
     await expect(parts).toHaveCount(4);
     await settled(page);
@@ -168,36 +177,18 @@ test('no control moves while the pattern is looked through', async ({ page }) =>
     'a stitch once around': () => page.keyboard.press('ArrowUp'),
     'the magic ring': () => lines.first().click(),
     'the last line': () => lines.last().click(),
-    'the drawn shape': () => show(page, 'Drawn shape'),
-    'without the drawn shape': () => show(page, 'Drawn shape', false),
-    'the spiral': () => show(page, 'Spiral'),
-    'a cut': () => show(page, 'Cut open'),
   };
-  for (const hasDetails of [false, true]) {
-    for (const [what, step] of Object.entries(steps)) {
-      // They give way to the ways to show the object.
-      if (hasDetails) await openDetails(page);
-      const before = await controls(page);
-      await step();
-      if (hasDetails && (await page.locator('.sheet').count()) === 0) await openDetails(page);
-      // What it is worked into are one or two buttons in a line of text, or none.
-      const now = withoutLinks(await controls(page));
-      expect(now, what).toEqual(withoutLinks(before));
-    }
+  for (const [what, step] of Object.entries(steps)) {
+    const before = await controls(page);
+    await step();
+    // What it is worked into are one or two buttons in a line of text, or none.
+    const now = withoutLinks(await controls(page));
+    expect(now, what).toEqual(withoutLinks(before));
   }
 });
 
-test('choosing the other pattern moves nothing, nor what it is compared by', async ({ page }) => {
+test('choosing the other pattern moves nothing', async ({ page }) => {
   await startWith(page, 'Ball');
-  const table = page.getByRole('table', { name: 'The two ways compared' });
-  const compare = page.getByRole('button', { name: 'Compare the two' });
-  const look = async () => {
-    await compare.click();
-    const seen = { text: await table.textContent(), height: (await table.boundingBox())!.height };
-    await page.keyboard.press('Escape');
-    await expect(table).toBeHidden();
-    return seen;
-  };
   for (const [width, height] of [
     [1440, 900],
     [1280, 720],
@@ -206,89 +197,62 @@ test('choosing the other pattern moves nothing, nor what it is compared by', asy
   ]) {
     await page.setViewportSize({ width, height });
     await placeBy(page, 'Stitch by stitch');
-    const numbers = await look();
     const other = page.getByRole('radio', { name: 'Even rounds' });
     await other.scrollIntoViewIfNeeded();
     const before = await controls(page);
     await other.dblclick();
     await settled(page);
-    await compared(page);
-    // The way to the stitch that is furthest off stands in a sentence.
-    expect(withoutLinks(await controls(page))).toEqual(withoutLinks(before));
-    expect(await look()).toEqual(numbers);
+    expect(await controls(page)).toEqual(before);
   }
 });
 
-test('the pattern is split by round only once that is asked for, and what is said follows', async ({
-  page,
-}) => {
+test('the pattern is split by round only once that is asked for', async ({ page }) => {
   await startWith(page, 'Cone');
-  const verdict = page.locator('.methods .hint');
   for (const [width, height] of [
     [1440, 900],
     [768, 1024],
   ]) {
     await page.setViewportSize({ width, height });
     await placeBy(page, 'Even rounds');
-    await expect(verdict).toContainText('stitch by stitch takes fewer steps');
     await goTo(page, 'Crochet');
     await settled(page);
     const before = await controls(page);
     await expect(page.locator('.lines .round')).toHaveCount(0);
-    await show(page, 'Split the pattern by round');
+    await splitByRound(page);
     await expect(page.locator('.lines .round').first()).toBeVisible();
     expect(await controls(page)).toEqual(before);
-    await goTo(page, 'Design');
-    await openIncreases(page);
-    await compared(page);
-    await expect(verdict).toContainText('Split by round');
-    await goTo(page, 'Crochet');
-    await show(page, 'Split the pattern by round', false);
+    await splitByRound(page, false);
     await goTo(page, 'Design');
   }
 });
 
-test('help opens over the rest, and closing it leaves the chosen stitch', async ({ page }) => {
+test('what opens over the rest moves nothing, and closing it leaves the chosen stitch', async ({
+  page,
+}) => {
   await startWith(page, 'Vase');
   await goTo(page, 'Crochet');
   await settled(page);
   await chooseStitch(page, 700);
   const before = await controls(page);
-  const help = page.getByRole('button', { name: 'How to read it' });
-  const text = page.getByText('two HDC into the same stitch');
-  for (const open of [() => help.click(), () => help.press('Enter')]) {
+  const share = page.getByRole('button', { name: 'Share' });
+  const print = page.getByRole('button', { name: 'Print or save as PDF' });
+  for (const open of [() => share.click(), () => share.press('Enter')]) {
     await open();
-    await expect(text).toBeInViewport({ ratio: 1 });
+    await expect(print).toBeInViewport({ ratio: 1 });
     expect(await controls(page)).toEqual(before);
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Escape');
-    await expect(text).toBeHidden();
+    await expect(print).toBeHidden();
     expect(await stitchNumber(page)).toBe(700);
+    await expect(share).toBeFocused();
   }
-  // Keys go to what was clicked in it, and to nothing behind it.
-  await help.click();
-  await text.click();
-  await page.keyboard.press('ArrowDown');
-  expect(await stitchNumber(page)).toBe(700);
-  await page.keyboard.press('Escape');
-  await expect(text).toBeHidden();
-  expect(await stitchNumber(page)).toBe(700);
-  await expect(help).toBeFocused();
-  await help.press('Escape');
-  await expect(page.locator('.place-card')).toHaveCount(0);
-});
-
-test('it is said if the two ways could not be compared', async ({ page }) => {
-  await page.route('**/*compare-worker*', (route) => route.abort());
-  await startWith(page, 'Ball');
-  await openIncreases(page);
-  await page.getByRole('button', { name: 'Compare the two' }).click();
-  await expect(page.locator('.methods').getByRole('alert')).toContainText('could not be compared');
+  await share.press('Escape');
+  await expect(details(page)).toHaveCount(0);
 });
 
 test('a second click while the pattern is looked through meets nothing else', async ({ page }) => {
   await startWith(page, 'Vase');
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const flag = page.locator('.stitch-flag');
+  const line = page.locator('.lines').getByRole('option', { selected: true });
   for (const [width, height] of [
     [1440, 900],
     [1280, 720],
@@ -299,25 +263,12 @@ test('a second click while the pattern is looked through meets nothing else', as
     await goTo(page, 'Crochet');
     await settled(page);
     await chooseStitch(page, 700);
-    await button('Details').dblclick();
-    await expect(page.getByText('Worked into')).toBeVisible();
-    await button('Close').click();
-    await button('Choose no stitch').dblclick();
-    await expect(page.locator('.place-card')).toHaveCount(0);
-    await button('View').dblclick();
-    const sheet = page.getByRole('region', { name: 'View' });
-    await expect(sheet).toBeVisible();
-    const cut = sheet.getByRole('checkbox', { name: 'Cut open' });
-    await cut.dblclick();
-    await expect(cut).not.toBeChecked();
-    await button('Close').click();
-
-    await goTo(page, 'Design');
-    await button('Show it').dblclick();
-    await expect(flag).toBeVisible();
-    await button('View').dblclick();
-    await expect(sheet).toBeVisible();
-    await button('Close').click();
+    const place = page.locator('.place-card');
+    if (await place.isVisible()) await place.dblclick();
+    await expect(details(page).getByText('Worked into')).toBeVisible();
+    await details(page).getByRole('button', { name: 'Close' }).dblclick();
+    await expect(details(page)).toHaveCount(0);
+    await expect(line).toHaveCount(0);
   }
 });
 
@@ -328,7 +279,7 @@ test('a second click on the way into the drawing changes nothing', async ({ page
   await draw(page);
   await page.getByRole('radio', { name: 'Above' }).check();
   await page.getByRole('button', { name: 'Done' }).click();
-  await expectNothingUnderEdit(page, [
+  await expectNoWayBackAtOnce(page, [
     [1440, 900],
     [1280, 720],
     [1180, 820],
@@ -352,7 +303,7 @@ test('a size on the object leads to where it is typed', async ({ page }) => {
   await typed.fill('27');
   await typed.press('Enter');
   await page.getByRole('button', { name: 'Done' }).click();
-  await page.locator('.row.whole').click();
+  await toWhole(page);
   await expect(page.locator('.sizes')).toContainText('27 cm wide');
 
   await page.goto('/');
@@ -393,6 +344,7 @@ test('fields take a press as soon as they are there', async ({ page }) => {
 test('what belongs to a side or to a point comes into view when it is chosen', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await startWith(page, 'Vase');
+  await draw(page);
   await page.locator('.parts').getByRole('button', { name: 'Neck' }).click();
   const panel = page.locator('.panel');
   const isSeen = (label: string) =>
@@ -414,7 +366,7 @@ test('the side and the join of a part are in view beside a problem', async ({ pa
   await startWith(page, 'Mushroom hat');
   await page.locator('.parts').getByRole('button', { name: 'Shoulder' }).click();
   await type(page, 'Across', '48');
-  await expect(page.locator('.findings .what')).toBeVisible();
+  await expect(page.locator('.findings .help')).toBeVisible();
   const [side, join] = ['Free', 'Extra smooth'].map((name) =>
     page.locator('.panel label', { hasText: name }),
   );
@@ -424,30 +376,119 @@ test('the side and the join of a part are in view beside a problem', async ({ pa
   await expect(join).toBeInViewport({ ratio: 1 });
 });
 
-test('what is good to know about another part takes a line until it is asked for', async ({
+test('what needs no action is said at the part that it is about, and nowhere else', async ({
   page,
 }) => {
   await startWithWalledHat(page);
-  const note = page.locator('.findings').getByRole('button', { name: 'The fabric will wave' });
-  await expect(note).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator('.chip')).toBeEmpty();
-  await note.click();
-  await expect(note).toHaveAttribute('aria-expanded', 'true');
-  await expect(field(page, 'Name of the part')).toHaveValue('Edge');
+  const note = page.getByText('The fabric will wave');
+  const row = (name: string) => page.locator('.parts').getByRole('button', { name });
+  await expect(page.locator('.chip')).toHaveCount(0);
+  await expect(note).toHaveCount(0);
+  await row('Crown').click();
+  await expect(note).toHaveCount(0);
+  await row('Edge').click();
+  await expect(note).toBeVisible();
+  await draw(page);
+  await expect(note).toHaveCount(0);
+  await goTo(page, 'Crochet');
+  await settled(page);
+  await expect(note).toHaveCount(0);
 });
 
-test('panels keep their places whatever is chosen, wrong or seen', async ({ page }) => {
+test('what is beside the object changes with what is chosen, and nothing else moves', async ({
+  page,
+}) => {
   await startWithWalledHat(page);
-  const frame = () =>
-    page.locator('.top, .left, .right, .bottom, .mode-bar, .mat, .findings').evaluateAll((all) =>
-      all.map((element) => {
-        const { x, y, width, height } = element.getBoundingClientRect();
-        return `${element.className.split(' ')[0]} ${[x, y, width, height].join(' ')}`;
-      }),
-    );
-  const before = await frame();
-  await draw(page);
-  expect(await frame()).toEqual(before);
+  await objectShown(page);
+  const places = () =>
+    page
+      .locator('.top, .left, .middle, .mode-bar, .mat, .turntable, .parts button')
+      .evaluateAll((all) => all.map((one) => JSON.stringify(one.getBoundingClientRect())));
+  const object = () =>
+    page.locator('.sizes').evaluate((sizes) => {
+      const at = ['--left', '--right', '--top', '--bottom'];
+      return at.map((name) =>
+        Number.parseFloat((sizes as HTMLElement).style.getPropertyValue(name)),
+      );
+    });
+  const beside = page.locator('.right');
+  const corner = async () => {
+    const { x, y, width } = (await beside.boundingBox())!;
+    return [x, y, width];
+  };
+  const row = (name: string) => page.locator('.parts').getByRole('button', { name });
+  const ways: Record<string, () => Promise<unknown>> = {
+    'a part': () => row('Crown').click(),
+    'its start': () => row('Start').click(),
+    yarn: () => openSetting(page, 'Yarn and stitch'),
+    increases: () => openSetting(page, 'Increases'),
+  };
+  for (const [width, height] of [
+    [1280, 720],
+    [1024, 768],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await toWhole(page);
+    await expect.poll(async () => (await object())[1]).toBeLessThan((await corner())[0]);
+    const before = [await places(), await object(), await corner()];
+    for (const [what, open] of Object.entries(ways)) {
+      await open();
+      expect([await places(), await object(), await corner()], what).toEqual(before);
+    }
+    const ground = (await page.locator('.mat').boundingBox())!;
+    expect(ground.x + (await object())[1]).toBeLessThan((await corner())[0]);
+  }
+});
+
+test('with no part chosen the panel is about the whole object, and every way leads back there', async ({
+  page,
+}) => {
+  await startWith(page, 'Vase');
+  await objectShown(page);
+  const whole = page.getByRole('region', { name: 'Whole object' });
+  const row = page.locator('.parts').getByRole('button', { name: 'Neck' });
+  const object = page.getByRole('application');
+  await expect(whole).toBeVisible();
+  const ground = { position: { x: 20, y: 200 } };
+  const ways: Record<string, () => Promise<unknown>> = {
+    'the empty ground': () => object.click(ground),
+    Escape: () => page.keyboard.press('Escape'),
+    'the part again': () => row.click(),
+    'the cross': () => page.locator('.right').getByRole('button', { name: 'Close' }).click(),
+  };
+  for (const [what, leave] of Object.entries(ways)) {
+    await row.click();
+    await expect(row, what).toHaveAttribute('aria-pressed', 'true');
+    await expect(whole, what).toHaveCount(0);
+    await leave();
+    await expect(whole, what).toBeVisible();
+    await expect(page.locator('.parts [aria-pressed="true"]'), what).toHaveCount(0);
+  }
+
+  // Turning the object neither chooses nor drops anything.
+  await row.click();
+  const { x, y } = (await object.boundingBox())!;
+  await page.mouse.move(x + 20, y + 200);
+  await page.mouse.down();
+  await page.mouse.move(x + 90, y + 210, { steps: 4 });
+  await page.mouse.up();
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
+
+  // The way back from a setting gives the focus to the line that led there.
+  await row.click();
+  const line = whole.getByRole('button', { name: /^Increases/ });
+  for (const leave of ['Enter', 'Escape']) {
+    await line.press('Enter');
+    await expect(page.getByRole('region', { name: 'Increases', exact: true })).toBeFocused();
+    await expect(whole).toHaveCount(0);
+    if (leave === 'Enter') await page.getByRole('button', { name: 'Whole object' }).press('Enter');
+    else await page.keyboard.press('Escape');
+    await expect(line).toBeFocused();
+  }
+});
+
+test('the panel in the drawing keeps its place whatever is chosen or wrong', async ({ page }) => {
+  await startWithWalledHat(page);
   await choosePoint(page, 6);
   const parts = await controls(page, '.panel');
   await choosePoint(page, 3);
@@ -458,19 +499,6 @@ test('panels keep their places whatever is chosen, wrong or seen', async ({ page
   await type(page, 'Along the fabric', '1.5');
   await expect(page.locator('.findings')).toContainText('Not enough fabric');
   expect(await controls(page, '.panel')).toEqual(parts);
-  expect(await frame()).toEqual(before);
-  await page.getByRole('button', { name: 'Done' }).click();
-  // What stands beside the object is as wide on both stages.
-  const columns = () =>
-    page.locator('.left, .right').evaluateAll((all) =>
-      all.map((element) => {
-        const { x, y, width } = element.getBoundingClientRect();
-        return [x, y, width];
-      }),
-    );
-  const sides = await columns();
-  await goTo(page, 'Crochet');
-  expect(await columns()).toEqual(sides);
 });
 
 test('only Done leaves the drawing, and nothing in it turns the object', async ({ page }) => {
@@ -481,7 +509,8 @@ test('only Done leaves the drawing, and nothing in it turns the object', async (
   await object.press('ArrowUp');
   // The focus shows on the object as well.
   await page.getByRole('button', { name: 'Edit drawing' }).focus();
-  const picture = () => object.screenshot();
+  const picture = () =>
+    object.screenshot({ style: ':is(.right, .over-mat, .way-back) { opacity: 0 }' });
   let turned = await picture();
   await expect(async () => {
     const next = await picture();
@@ -529,7 +558,6 @@ test('only Done leaves the drawing, and nothing in it turns the object', async (
 test('a click on the object chooses a part, and a double click draws it', async ({ page }) => {
   await startWith(page, 'Vase');
   await objectShown(page);
-  await expect(page.getByRole('heading', { name: 'Whole object' })).toBeVisible();
   const canvas = page.getByRole('application').locator('canvas');
   await expect(async () => {
     await page.getByRole('application').hover();
@@ -546,23 +574,208 @@ test('a click on the object chooses a part, and a double click draws it', async 
   await expect(page.locator('.side.chosen')).toHaveCount(1);
 });
 
-test('the line along the bottom shows the parts and chooses them', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
-  const line = page.locator('.line');
-  await line.getByRole('button', { name: /^Brim/ }).click();
-  await expect(field(page, 'Name of the part')).toHaveValue('Brim');
-  await expect(line.getByRole('button', { name: /^Brim/ })).toHaveAttribute('aria-pressed', 'true');
+const groundOf = (page: Page) =>
+  page.locator('.top').evaluate((top) => getComputedStyle(top).backgroundColor);
+
+test('colours follow the computer until they are chosen', async ({ page }) => {
+  const colour = (name: 'Light' | 'Dark') => page.getByRole('radio', { name });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  const light = await groundOf(page);
+  await openSettings(page);
+  await expect(colour('Light')).toBeChecked();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(colour('Dark')).toBeChecked();
+  const dark = await groundOf(page);
+  expect(dark).not.toBe(light);
+
+  // What is shown already can be chosen as well.
+  await colour('Dark').click();
+  await page.emulateMedia({ colorScheme: 'light' });
+  expect(await groundOf(page)).toBe(dark);
+  await colour('Light').check();
+  expect(await groundOf(page)).toBe(light);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.reload();
+  expect(await groundOf(page)).toBe(light);
+  await openSettings(page);
+  await expect(colour('Light')).toBeChecked();
 });
 
-test('colours follow the choice and not only the system', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'light' });
-  await startWith(page, 'Cone');
-  const ground = () =>
-    page.locator('.top').evaluate((element) => getComputedStyle(element).backgroundColor);
-  const light = await ground();
-  await page.getByRole('button', { name: 'Dark colours' }).click();
-  expect(await ground()).not.toBe(light);
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Light colours' })).toBeVisible();
-  expect(await ground()).not.toBe(light);
+test('the settings are at the top right on every page, and hold on all of them', async ({
+  page,
+}) => {
+  const gear = page.getByRole('button', { name: 'Settings', exact: true });
+  const fromCorner = async () => {
+    const { x, y, width, height } = (await gear.boundingBox())!;
+    return [page.viewportSize()!.width - x - width, y, width, height];
+  };
+  for (const [width, height] of [
+    [1440, 900],
+    [768, 1024],
+    [844, 390],
+    [390, 844],
+    [320, 568],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    const place = await fromCorner();
+    await openSettings(page);
+    await page.getByRole('radio', { name: 'inches' }).check();
+    await page.goto('/#/new');
+    expect(await fromCorner(), `${width}: drawing`).toEqual(place);
+    await openSettings(page);
+    await expect(page.getByRole('radio', { name: 'inches' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await startWith(page, 'Cone');
+    expect(await fromCorner(), `${width}: Design`).toEqual(place);
+    await expect(page.locator('.sizes')).toContainText('in wide');
+    await openSettings(page);
+    await page.getByRole('radio', { name: 'cm' }).check();
+    await page.keyboard.press('Escape');
+    await goTo(page, 'Crochet');
+    expect(await fromCorner(), `${width}: Crochet`).toEqual(place);
+  }
+});
+
+/** Where everything in the bar at the top is, which is not rounded. */
+const placesAtTop = (page: Page) =>
+  page.locator('.top').evaluate((top) => {
+    const all = [...top.querySelectorAll('a, button, input')].filter(
+      (one) => one.checkVisibility() && one.closest('[popover]') === null,
+    );
+    return Object.fromEntries(
+      all.map((one) => {
+        const { x, y, width, height } = one.getBoundingClientRect();
+        const name = one.ariaLabel ?? one.textContent ?? '';
+        return [/^(Design|Crochet)/.exec(name)?.[0] ?? name, [x, y, width, height]];
+      }),
+    );
+  });
+
+const WIDTHS = [
+  ...[320, 333, 347, 360, 375, 390, 412, 479, 559, 560, 601, 667, 700, 759, 760, 768, 801],
+  ...[853, 939, 940, 967, 1023, 1101, 1179, 1180, 1280, 1339, 1340, 1440, 1921],
+];
+
+test('nothing at the top moves from one stage to the other, nor when a notice comes', async ({
+  page,
+}) => {
+  test.slow();
+  await startWithWalledHat(page);
+  const expectStill = async (what: string) => {
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 800 });
+      await goTo(page, 'Design');
+      const design = await placesAtTop(page);
+      await goTo(page, 'Crochet');
+      const crochet = await placesAtTop(page);
+      const both = Object.keys(design).filter((name) => name in crochet);
+      expect(both).toEqual(
+        expect.arrayContaining(['All objects', 'Design', 'Crochet', 'Settings']),
+      );
+      for (const name of both) {
+        design[name].forEach((value, i) => {
+          const where = `${what} at ${width}: ${name}`;
+          expect(Math.abs(value - crochet[name][i]), where).toBeLessThan(0.1);
+        });
+      }
+      seen[width] ??= design;
+      for (const name of ['All objects', 'Design', 'Crochet', 'Undo', 'Redo', 'Settings']) {
+        expect(design[name], `${what} at ${width}: ${name}`).toEqual(seen[width][name]);
+      }
+    }
+    await goTo(page, 'Design');
+  };
+  const seen: Record<number, Awaited<ReturnType<typeof placesAtTop>>> = {};
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expectStill('as it is');
+  for (const name of ['A', 'A very long name that fits in no bar at all']) {
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await nameField(page).fill(name);
+    await nameField(page).press('Enter');
+    await expectStill(name);
+  }
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.locator('.parts').getByRole('button', { name: 'Brim' }).click();
+  await type(page, 'Along the fabric', '1');
+  await expect(page.locator('.chip')).toBeVisible();
+  await expectStill('with a notice');
+});
+
+test('no choice changes its size with what is chosen', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await draw(page);
+  await page.locator('.parts').getByRole('button', { name: 'Neck' }).click();
+  const places = (options: Locator) =>
+    options.evaluateAll((all) =>
+      all.map((one) => {
+        const { x, y, width, height } = one.getBoundingClientRect();
+        return [x, y, width, height];
+      }),
+    );
+  const expectStill = async (group: Locator) => {
+    const options = group.locator('label');
+    const before = await places(options);
+    for (const option of await options.all()) {
+      if (await option.locator('input').isDisabled()) continue;
+      await option.click();
+      for (const [i, place] of (await places(options)).entries()) {
+        place.forEach((value, j) => {
+          expect(Math.abs(value - before[i][j]), before[i].join(' ')).toBeLessThan(0.1);
+        });
+      }
+    }
+  };
+  await expectStill(page.getByRole('group', { name: 'Seen from' }));
+  await page.getByRole('radio', { name: 'Front' }).check();
+  await expectStill(page.getByRole('group', { name: 'Measured' }));
+  await page.getByRole('button', { name: 'Done' }).click();
+  await toWhole(page);
+  await expectStill(page.getByRole('group', { name: 'Work starts at the' }));
+  await openSettings(page);
+  for (const name of ['Sizes in', 'Colours', 'Stitches in a step, at most']) {
+    await expectStill(page.getByRole('group', { name }));
+  }
+});
+
+test('the object neither moves nor changes its size from one stage to the other', async ({
+  page,
+}) => {
+  const object = page.getByRole('application');
+  const overIt = ':is(.over-mat, .way-back, .sizes, .outlines, .stitch-count)';
+  const picture = () =>
+    object.screenshot({ style: `${overIt} { visibility: hidden }`, animations: 'disabled' });
+  for (const name of ['Vase', 'Basket']) {
+    await page.goto('/');
+    await startWith(page, name);
+    await objectShown(page);
+    for (const [width, height] of [
+      [1440, 900],
+      [1280, 720],
+      [1024, 768],
+      [768, 1024],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await goTo(page, 'Design');
+      const columns = () =>
+        page
+          .locator('.left, .middle, .right')
+          .evaluateAll((all) => all.map((one) => JSON.stringify(one.getBoundingClientRect())));
+      const before = await columns();
+      await page.mouse.move(0, 0);
+      let design = await picture();
+      await expect(async () => {
+        const next = await picture();
+        const isStill = next.equals(design);
+        design = next;
+        expect(isStill).toBe(true);
+      }).toPass();
+      await goTo(page, 'Crochet');
+      await page.mouse.move(0, 0);
+      expect(await columns()).toEqual(before);
+      const isSame = async () => (await picture()).equals(design);
+      await expect.poll(isSame, `${name} at ${width}`).toBe(true);
+    }
+  }
 });

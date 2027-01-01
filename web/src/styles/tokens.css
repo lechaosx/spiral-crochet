@@ -20,6 +20,10 @@
   --mat-line-strong: light-dark(#4b8573, #336856);
   --on-mat: light-dark(#cfe3da, #b3d0c4);
 
+  /* The bar over it, which is dark in both themes */
+  --bar: light-dark(#10332a, #0a1411);
+  --on-bar: light-dark(#ffffff, #ecf3ee);
+
   /* What is chosen: a plastic stitch marker */
   --marker: #ff2f86;
   --pick: light-dark(#ffe3ee, #4c1c33);
@@ -29,7 +33,7 @@
   --tape: #ffd640;
   --on-tape: #10332a;
 
-  /* Stitches, and every number that counts them */
+  /* Stitches */
   --stitch: light-dark(#b9b199, #cfc7ae);
   --inc: light-dark(#1f4fd8, #7fa2ff);
   --dec: light-dark(#b84f00, #ff9440);
@@ -46,20 +50,11 @@
   --drawn-line: #ffffff;
   --spiral: #10332a;
 
-  /* Where it is cut, between the mat and the white line of the drawn shape */
-  --section: light-dark(#10332a, #878d96);
-
-  /* Stitches that are far off the drawn shape */
-  --inside-1: #cdb4e4;
-  --inside-2: #a279d2;
-  --inside-3: #6a2fb5;
-  --outside-1: #a9d6cf;
-  --outside-2: #4fb0a5;
-  --outside-3: #00766c;
-
   --font: "Sofia Sans Variable", system-ui, sans-serif;
   --font-narrow: "Sofia Sans Extra Condensed Variable", "Sofia Sans Variable", sans-serif;
   --control: 32px;
+  /* The height of the bar at the top */
+  --header: 48px;
 }
 
 [data-theme="light"] {
@@ -73,5 +68,11 @@
 @media (pointer: coarse), (width < 760px) {
   :root {
     --control: 44px;
+  }
+}
+
+@media (width >= 560px) and (height < 480px) {
+  :root {
+    --header: 44px;
   }
 }

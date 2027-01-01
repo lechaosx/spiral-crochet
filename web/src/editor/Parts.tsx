@@ -7,11 +7,11 @@ import { addPart, canAddPart, fabricOf } from '../shape/edits.ts';
 import { nodesOf, type Shape, sketchOf } from '../shape/nodes.ts';
 import { extentOf } from '../shape/view.ts';
 import { usePreferences } from '../ui/preferences.ts';
+import { CloseButton } from '../ui/Sheet.tsx';
 import { formatLength } from '../units.ts';
 import { type FindingEntry, topicOf } from './Findings.tsx';
 import { partIn, type Topic } from './selection.ts';
 import { WeightIcon } from './WeightIcon.tsx';
-import { gaugeText, materialText } from './YarnPanel.tsx';
 
 interface PartsProps {
   readonly content: ProjectContent;
@@ -27,12 +27,14 @@ interface PartsProps {
   readonly isBusy: boolean;
   /** Parts that are crocheted, or begun. */
   readonly begun: number;
+  /** Closes the list, where it is opened. */
+  readonly onClose: () => void;
 }
 
-/** The object in the order in which it is worked, and what it is worked with. */
+/** The object in the order in which it is worked. */
 export function Parts(props: PartsProps) {
   const { content, topic, onTopic, onEdit, onCommit, around, start, findings, isBusy } = props;
-  const { begun } = props;
+  const { begun, onClose } = props;
   const [{ unit }] = usePreferences();
   const { shape } = content.design;
   const names = partNames(shape);
@@ -41,19 +43,10 @@ export function Parts(props: PartsProps) {
   const list = useRef<HTMLElement>(null);
   /** The second click can meet a part that the first one has added. */
   const firstPressed = useRef<Element | null>(null);
-  /** Where the list was pressed to choose what is chosen now. */
-  const pressedAt = useRef<number | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: it is found by how it is marked
   useEffect(() => {
     const row = list.current?.querySelector('[aria-pressed="true"]');
-    if (!list.current || !row) return;
-    row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    if (pressedAt.current === null) return;
-    // It stays under the finger, where a second tap would meet the next one otherwise.
-    const { left, right } = row.getBoundingClientRect();
-    const x = pressedAt.current;
-    pressedAt.current = null;
-    list.current.scrollLeft -= Math.max(0, x + 1 - right) + Math.min(0, x - 1 - left);
+    row?.scrollIntoView({ block: 'nearest' });
+    if (topic?.kind === 'parts') list.current?.querySelector<HTMLElement>('.row')?.focus();
   }, [topic]);
   const row = (part: number, picture: ReactNode, name: string, about: ReactNode) => {
     const finding = findings.find(({ finding: one }) => partIn(topicOf(one)) === part);
@@ -63,9 +56,12 @@ export function Parts(props: PartsProps) {
         type="button"
         className="row"
         aria-pressed={chosen === part}
-        onClick={(event) => {
-          pressedAt.current = event.detail > 0 ? event.clientX : null;
-          onTopic(part < 0 ? { kind: 'point', index: 0 } : { kind: 'section', index: part });
+        onClick={({ detail }) => {
+          if (chosen !== part) {
+            onTopic(part < 0 ? { kind: 'point', index: 0 } : { kind: 'section', index: part });
+          } else if (detail < 2) {
+            onTopic(null);
+          }
         }}
         onDoubleClick={(event) => {
           if (event.currentTarget === firstPressed.current) onEdit();
@@ -94,15 +90,11 @@ export function Parts(props: PartsProps) {
         if (detail === 1) firstPressed.current = (target as Element).closest('button');
       }}
     >
-      <button
-        type="button"
-        className="row whole"
-        aria-pressed={topic === null}
-        onClick={() => onTopic(null)}
-      >
-        <span className="row-name">Whole object</span>
-        <small>around</small>
-      </button>
+      <div className="list-head">
+        <h2>Parts</h2>
+        <small aria-hidden="true">around</small>
+        <CloseButton onClose={onClose} />
+      </div>
       <ol>
         <li>
           {row(
@@ -138,41 +130,17 @@ export function Parts(props: PartsProps) {
         type="button"
         className="quiet add"
         disabled={!canAddPart(shape)}
-        onClick={(event) => {
-          pressedAt.current = event.detail > 0 ? event.clientX : null;
+        onClick={() => {
           onCommit(addPart(shape));
           onTopic({ kind: 'point', index: names.length + 1 });
         }}
       >
         <CornerDownRight aria-hidden="true" />
-        <span className="short" aria-hidden="true">
-          Add
-        </span>
-        <span className="long">
-          {canAddPart(shape) ? 'Add a part at the end' : 'Nothing can follow a closed end'}
-        </span>
-      </button>
-      <button
-        type="button"
-        className="row yarn"
-        aria-pressed={topic?.kind === 'yarn'}
-        onClick={() => onTopic({ kind: 'yarn' })}
-      >
-        <HookPicture />
-        <span className="row-text">
-          <span className="row-name">{materialText(content.material)}</span>
-          <small>{gaugeText(content, unit)}</small>
-        </span>
+        {canAddPart(shape) ? 'Add a part at the end' : 'Nothing can follow a closed end'}
       </button>
     </nav>
   );
 }
-
-const HookPicture = () => (
-  <svg className="hook-picture" viewBox="0 0 20 20" aria-hidden="true">
-    <path d="M2 18 14.5 5.5M12.2 4.2c1.2-2 4-2.2 5-.7s-.2 3.6-2 3" />
-  </svg>
-);
 
 const StartPicture = () => (
   <svg className="part-picture" viewBox="0 0 30 30" aria-hidden="true">

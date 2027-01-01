@@ -7,7 +7,7 @@ import type { Bounds } from '../shape/view.ts';
 import { usePreferences } from '../ui/preferences.ts';
 import { type DrawingProps, isPointLocked } from './Drawing.tsx';
 import { partIn } from './selection.ts';
-import { Grid, linePath, useSheet, ViewButtons } from './sheet.tsx';
+import { Grid, linePath, useSheet } from './sheet.tsx';
 
 type Grip =
   | { readonly kind: 'outline'; readonly index: number }
@@ -18,7 +18,7 @@ const CORNERS = 96;
 
 /** The outlines of the ends of all parts, with the front at the bottom. */
 export function FromAbove(props: Omit<DrawingProps, 'startsAt'>) {
-  const { shape, selection, onSelect, onPreview, onCommit, begun } = props;
+  const { shape, selection, onSelect, onPreview, onCommit, begun, showAll } = props;
   const [{ unit }] = usePreferences();
   const names = partNames(shape);
   const outlines = useMemo(
@@ -83,6 +83,7 @@ export function FromAbove(props: Omit<DrawingProps, 'startsAt'>) {
     },
   });
   const { svg, size, view, at, press } = sheet;
+  showAll.current = sheet.showAll;
   const nameOf = (index: number) => (index === 0 ? 'Start' : `End of ${names[index - 1]}`);
 
   const pressKey = (event: KeyboardEvent) => {
@@ -170,10 +171,9 @@ export function FromAbove(props: Omit<DrawingProps, 'startsAt'>) {
         {chosen === null
           ? 'Choose an outline to stretch or shift it.'
           : isPointLocked(chosen, begun)
-            ? `${nameOf(chosen)} is crocheted already, and stays as it is.`
-            : `${nameOf(chosen)}: pull a square to stretch it, drag the line to shift it. The size around stays.`}
+            ? `${nameOf(chosen)} is crocheted already.`
+            : 'Pull a square to stretch it, or drag the line to shift it.'}
       </p>
-      <ViewButtons onZoom={(factor) => sheet.zoom(factor)} onShowAll={sheet.showAll} />
     </div>
   );
 }

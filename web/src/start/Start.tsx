@@ -23,7 +23,7 @@ import { downloadProject } from '../ui/download.ts';
 import { Mark } from '../ui/Mark.tsx';
 import { closePopup, Popup } from '../ui/Popup.tsx';
 import { usePreferences } from '../ui/preferences.ts';
-import { ThemeButton } from '../ui/ThemeButton.tsx';
+import { Settings } from '../ui/Settings.tsx';
 import { Thumbnail } from '../ui/Thumbnail.tsx';
 import { formatLength } from '../units.ts';
 
@@ -111,7 +111,7 @@ export function Start({ projects, storage, onOpen, onChanged }: StartProps) {
             if (file) void openFile(file);
           }}
         />
-        <ThemeButton />
+        <Settings />
       </header>
       <main>
         <section
@@ -164,10 +164,7 @@ export function Start({ projects, storage, onOpen, onChanged }: StartProps) {
               </ul>
             </>
           ) : (
-            <p className="nothing">
-              What you make stands here, everything at the same scale. Draw an object of your own,
-              or begin with a shape that comes close.
-            </p>
+            <p className="nothing">What you make stands here.</p>
           )}
           {binned.length > 0 && (
             <details className="bin">
@@ -207,9 +204,7 @@ export function Start({ projects, storage, onOpen, onChanged }: StartProps) {
             <PencilRuler aria-hidden="true" />
             New object
           </a>
-          <p className="hint">
-            Draw its side yourself, or begin with the shape that comes closest.
-          </p>
+          <p className="hint">Or begin with one of these:</p>
           <ul>
             {STARTING_SHAPES.map(({ id, content }) => {
               const { height, width } = sizesOf(content.design.shape);
@@ -246,7 +241,7 @@ function explainFailure(error: unknown): string {
   const reason = isFull
     ? 'its storage is full'
     : `it reports “${error instanceof Error ? error.message : error}”`;
-  return `The browser could not save that: ${reason}. The change lasts only while this page is open. Export the object to keep it.`;
+  return `The browser could not save that: ${reason}. Export the object, or it is gone once this page is closed.`;
 }
 
 interface ProjectItemProps {

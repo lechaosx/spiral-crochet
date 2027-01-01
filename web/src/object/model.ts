@@ -31,19 +31,13 @@ export interface ObjectModel {
   readonly drawn: DrawnShape;
   /** First stitch of every round. */
   readonly rounds: Int32Array<ArrayBuffer>;
-  /** The stitch that lies furthest from the drawn shape. */
-  readonly furthest: number;
-  /** Part of the stitches that lie as close to it as one stitch more or less in the row puts them. */
-  readonly closeShare: number;
   readonly bounds: { readonly from: Vec3; readonly to: Vec3 };
-  readonly stitchWidth: number;
-  readonly thickness: number;
 }
 
 /** Corners that are kept of a tile. Triangles have the last one twice. */
 export const CORNERS = 4;
 /** Numbers that say how a tile looks. */
-export const LOOKS = 4;
+export const LOOKS = 3;
 /** Corners of the two triangles that a tile is drawn with. */
 export const TILE_TRIANGLES = [0, 1, 2, 0, 2, 3] as const;
 
@@ -52,10 +46,7 @@ export interface Tiles {
   readonly positions: Float32Array<ArrayBuffer>;
   /** Outward directions, times 127, with an unused fourth number. */
   readonly normals: Int8Array<ArrayBuffer>;
-  /**
-   * For every corner: the stitch, the kind, how far the stitch is outside the drawn shape, in stitches
-   * more in the row, and the number of corners.
-   */
+  /** For every corner: the stitch, the kind, and the number of corners. */
   readonly looks: Float32Array<ArrayBuffer>;
 }
 
@@ -71,10 +62,6 @@ export interface StitchTable {
   readonly parents: Int32Array<ArrayBuffer>;
   /** Stitches around the edge after its operation. */
   readonly around: Int32Array<ArrayBuffer>;
-  /** Stitches in its row beyond those that the drawn shape asks for. */
-  readonly surplus: Float32Array<ArrayBuffer>;
-  /** How far it lies outside the drawn shape, sideways in mm. Negative inside. */
-  readonly outside: Float32Array<ArrayBuffer>;
   /** Fabric from the start of the work, in mm. */
   readonly distance: Float32Array<ArrayBuffer>;
   /** Its height on the profile: the section, plus how far along that it is, from 0 to 1. */
@@ -82,12 +69,8 @@ export interface StitchTable {
 }
 
 export interface DrawnShape {
+  /** Places all over it. */
   readonly positions: Float32Array<ArrayBuffer>;
-  readonly triangles: Uint32Array<ArrayBuffer>;
-  /** Lines around it and along it, as pairs of places. */
-  readonly net: Float32Array<ArrayBuffer>;
-  /** How many lines of the net, from the first on, make a coarser one. */
-  readonly coarse: number;
   /** The row through every point of the design, as a closed line. */
   readonly points: readonly Float32Array<ArrayBuffer>[];
   /** The side that is edited, from every point to the next. */
@@ -126,45 +109,23 @@ const shownAt = (startsAt: StartsAt) =>
     ? ({ x, y, z }: Vec3): Vec3 => ({ x, y: -z, z: -y })
     : ({ x, y, z }: Vec3): Vec3 => ({ x, y: z, z: y });
 
-/** Radius that one stitch more or less in a row makes, in mm. */
-export const radiusOfStitch = (stitchWidth: number): number => stitchWidth / (2 * Math.PI);
-
-export function describeObject(
-  { gauge }: Design,
-  generation: Generated,
-  startsAt: StartsAt,
-): ObjectModel {
+export function describeObject(generation: Generated, startsAt: StartsAt): ObjectModel {
   const show = shownAt(startsAt);
   const { pattern, surface } = generation;
   const net = layNet(pattern);
   const places = flat(placeNet(generation, net).map(show));
   const outward = facing(net, places);
   const stitches = describeStitches(pattern, surface);
-  const perStitch = radiusOfStitch(gauge.stitchWidth);
-
-  let furthest = 0;
-  let close = 0;
-  for (let i = 0; i < stitches.count; i++) {
-    const off = Math.abs(stitches.outside[i]);
-    if (off > Math.abs(stitches.outside[furthest])) furthest = i;
-    if (off <= perStitch) close++;
-  }
   const drawn = describeDrawn(surface, show);
   return {
     net,
     places,
     outward,
-    tiles: cutOut(net, places, outward, (stitch) =>
-      stitch < stitches.count ? stitches.outside[stitch] / perStitch : 0,
-    ),
+    tiles: cutOut(net, places, outward),
     stitches,
     drawn,
     rounds: Int32Array.from(roundsOf(pattern), ({ stitch }) => stitch),
-    furthest,
-    closeShare: close / stitches.count,
     bounds: boundsOf([places, drawn.positions]),
-    stitchWidth: gauge.stitchWidth,
-    thickness: gauge.thickness,
   };
 }
 
@@ -180,8 +141,7 @@ export const buffersOf = ({
 }: ObjectModel) => [
   ...[net.corners, net.kinds, net.stitches, places, outward, rounds].map(({ buffer }) => buffer),
   ...[tiles.positions, tiles.normals, tiles.looks].map(({ buffer }) => buffer),
-  ...[drawn.positions, drawn.triangles, drawn.net].map(({ buffer }) => buffer),
-  ...[...drawn.points, ...drawn.sides].map(({ buffer }) => buffer),
+  ...[drawn.positions, ...drawn.points, ...drawn.sides].map(({ buffer }) => buffer),
   ...Object.values(stitches).flatMap((values) => (typeof values === 'number' ? [] : values.buffer)),
 ];
 
@@ -209,7 +169,6 @@ function cutOut(
   { corners, kinds, stitches }: Net,
   places: Float32Array,
   outward: Float32Array,
-  offOf: (stitch: number) => number,
 ): Tiles {
   const count = corners.length;
   const positions = new Float32Array(3 * count);
@@ -225,15 +184,14 @@ function cutOut(
     const last = CORNERS * tile + 3;
     looks[LOOKS * i] = stitches[tile];
     looks[LOOKS * i + 1] = kinds[tile];
-    looks[LOOKS * i + 2] = offOf(stitches[tile]);
-    looks[LOOKS * i + 3] = corners[last] === corners[last - 1] ? 3 : 4;
+    looks[LOOKS * i + 2] = corners[last] === corners[last - 1] ? 3 : 4;
   }
   return { positions, normals, looks };
 }
 
 /** The middle of the first tile that comes with a stitch, which for most is the only one. */
 export function middleOf(model: ObjectModel, stitch: number): Vec3 {
-  const corners = tileOf(model, stitch);
+  const corners = cornersOf(model, stitch);
   const mean = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / corners.length;
   return {
     x: mean(corners.map(({ x }) => x)),
@@ -243,7 +201,7 @@ export function middleOf(model: ObjectModel, stitch: number): Vec3 {
 }
 
 /** The corners of that tile. */
-export function tileOf({ net, places }: ObjectModel, stitch: number): readonly Vec3[] {
+function cornersOf({ net, places }: ObjectModel, stitch: number): readonly Vec3[] {
   let [low, high] = [0, net.stitches.length - 1];
   while (low < high) {
     const middle = (low + high) >> 1;
@@ -274,13 +232,11 @@ function describeStitches(pattern: Pattern, surface: Surface): StitchTable {
     firstParent: new Int32Array(count),
     parents: new Int32Array(count),
     around: new Int32Array(count),
-    surplus: new Float32Array(count),
-    outside: new Float32Array(count),
     distance: new Float32Array(count),
     place: placesOf(pattern, surface),
   };
   stitches.forEach((stitch, i) => {
-    const { operation, parents, distance, turn, live, target, intended, approximated } = stitch;
+    const { operation, parents, distance } = stitch;
     table.operation[i] = operation ?? -1;
     if (operation !== null) {
       const { consumes, produces } = operations[operation];
@@ -290,25 +246,13 @@ function describeStitches(pattern: Pattern, surface: Surface): StitchTable {
     table.firstParent[i] = parents[0] ?? -1;
     table.parents[i] = parents.length;
     table.around[i] = operation === null ? ringStitches : operations[operation].live;
-    table.surplus[i] = live - target;
     table.distance[i] = distance;
-    // The direction out of the drawn outline there, from two places close by.
-    const row = rowAt(surface, distance).value;
-    const angle = 2 * Math.PI * turn;
-    const before = rowPoint(row, surface.lobes, angle - 1e-3);
-    const after = rowPoint(row, surface.lobes, angle + 1e-3);
-    const [x, y] = [after.y - before.y, before.x - after.x];
-    const [dx, dy] = [approximated.x - intended.x, approximated.y - intended.y];
-    table.outside[i] = (dx * x + dy * y) / (Math.hypot(x, y) || 1);
   });
   return table;
 }
 
-/** Rows and columns of the drawn shape as it is shown, whatever the size of the object. */
+/** Rows of the drawn shape that are enough to tell how far it reaches. */
 const MOST_ROWS = 220;
-const NET = { rows: 24, columns: 16 };
-/** Those that are left where the object is small. */
-const COARSE_NET = { rows: 4, columns: 4 };
 
 function describeDrawn(surface: Surface, show: (at: Vec3) => Vec3): DrawnShape {
   const around = surface.isRevolution ? 72 : Math.min(240, surface.rowSamples);
@@ -330,44 +274,12 @@ function describeDrawn(surface: Surface, show: (at: Vec3) => Vec3): DrawnShape {
       positions.set([x, y, z], 3 * (r * around + c));
     }
   });
-  const triangles = new Uint32Array((rows.length - 1) * around * 6);
-  for (let r = 0, t = 0; r + 1 < rows.length; r++) {
-    for (let c = 0; c < around; c++, t += 6) {
-      const [a, b] = [r * around + c, r * around + ((c + 1) % around)];
-      triangles.set([a, a + around, b, b, a + around, b + around], t);
-    }
-  }
-
   const ring = (value: RowProfile, samples: number) =>
     Array.from({ length: samples + 1 }, (_, i) =>
       show(rowPoint(value, surface.lobes, (2 * Math.PI * i) / samples)),
     );
-  const net: number[] = [];
-  const join = (line: readonly Vec3[]) => {
-    for (let i = 1; i < line.length; i++) {
-      const [a, b] = [line[i - 1], line[i]];
-      net.push(a.x, a.y, a.z, b.x, b.y, b.z);
-    }
-  };
-  const joinSome = (isWanted: (i: number, every: number) => boolean) => {
-    for (let i = 0; i <= NET.rows; i++) {
-      if (!isWanted(i, NET.rows / COARSE_NET.rows)) continue;
-      join(ring(rowAt(surface, (surface.length * i) / NET.rows).value, around));
-    }
-    for (let i = 0; i < NET.columns; i++) {
-      if (!isWanted(i, NET.columns / COARSE_NET.columns)) continue;
-      const angle = (2 * Math.PI * i) / NET.columns;
-      join(rows.map(({ value }) => show(rowPoint(value, surface.lobes, angle))));
-    }
-  };
-  joinSome((i, every) => i % every === 0);
-  const coarse = net.length / 6;
-  joinSome((i, every) => i % every !== 0);
   return {
     positions,
-    triangles,
-    net: Float32Array.from(net),
-    coarse,
     points: surface.nodeDistances.map((distance) => flat(ring(rowAt(surface, distance).value, 96))),
     sides: surface.segments.map(({ rows: own }) =>
       flat(own.map(({ value }) => show(rowPoint(value, surface.lobes, 0)))),

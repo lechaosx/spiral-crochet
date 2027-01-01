@@ -14,8 +14,6 @@ import {
   type Start,
   type StitchLabel,
   type Surface,
-  stackedShare,
-  wordsOf,
 } from '@spiral-crochet/core';
 import { asWorked, describeObject, type ObjectModel } from '../object/model.ts';
 import { stitchesOfParts } from '../object/parts.ts';
@@ -35,7 +33,7 @@ export interface Line {
   readonly instruction: Instruction;
   /** Rounds that begin with it, where the pattern is split by them. */
   readonly rounds: { readonly from: number; readonly to: number } | null;
-  /** Stitches around the edge after it, or in each of the rounds that end with it. */
+  /** Stitches around once it is worked. Split by round it stands where a round ends, and at a chain. */
   readonly around: number | null;
   /** The round that ends with it does not go all the way around. */
   readonly isCutShort: boolean;
@@ -52,28 +50,13 @@ export interface Stretch {
 /** The lines that begin in one part of the object. */
 export interface Section {
   readonly name: string;
+  /** Stitches of the part. Split by round, the last of its lines can go on into the next part. */
+  readonly count: number;
   readonly lines: readonly Line[];
-}
-
-/** What tells one pattern of a design from another. */
-export interface PatternMeasures {
-  /** How far the stitches lie off the drawn shape, sideways in mm: at most, and as a mean square. */
-  readonly furthest: number;
-  readonly typical: number;
-  readonly stitches: number;
-  /** Steps that are written, each once however often it is repeated. */
-  readonly steps: number;
-  /** The same where the pattern is split by round. */
-  readonly stepsByRound: number;
-  /** Part of the increases and decreases right above one of the round below. Null without any. */
-  readonly stacked: number | null;
-  /** The furthest that a stitch is pushed along its row, in stitches. */
-  readonly lean: number;
 }
 
 export interface PatternSummary {
   readonly method: Method;
-  readonly measures: PatternMeasures;
   readonly sections: readonly Section[];
   /** The same split by round. */
   readonly byRound: readonly Section[];
@@ -152,30 +135,19 @@ function summarise(
 ): PatternSummary {
   const { pattern } = generation;
   const last = design.shape.segments.length;
-  const object = describeObject(design, generation, startsAt);
+  const object = describeObject(generation, startsAt);
   const names = partNames(design.shape);
   const rounds = roundsOf(pattern);
-  const starts = stitchesOfParts(object, names.length)
+  const parts = stitchesOfParts(object, names.length);
+  const starts = parts
     .slice(1)
     .map(({ first }) => pattern.stitches[first]?.operation ?? pattern.operations.length);
-  const sections = withNames(names, inSections(pattern, starts), (instruction) =>
-    toLine(pattern, instruction),
-  );
-  const byRound = toRounds(pattern, rounds, names, starts);
-  const { outside } = object.stitches;
   return {
     method: design.generation.method,
-    measures: {
-      furthest: Math.abs(outside[object.furthest]),
-      typical: Math.sqrt(outside.reduce((sum, mm) => sum + mm * mm, 0) / outside.length),
-      stitches: pattern.stitches.length,
-      steps: stepsIn(sections),
-      stepsByRound: stepsIn(byRound),
-      stacked: stackedShare(pattern),
-      lean: generation.lean,
-    },
-    sections,
-    byRound,
+    sections: withNames(names, parts, inSections(pattern, starts), (instruction) =>
+      toLine(pattern, instruction),
+    ),
+    byRound: toRounds(pattern, rounds, names, parts, starts),
     takesOwnFirst: rounds.some((round) => round.takesOwnFirst),
     stitch: design.generation.stitch,
     stitches: pattern.stitches.length,
@@ -189,35 +161,35 @@ function summarise(
   };
 }
 
-const stepsIn = (sections: readonly Section[]): number =>
-  sections
-    .flatMap(({ lines }) => lines)
-    .reduce(
-      (sum, { instruction }) =>
-        sum +
-        (instruction.kind === 'work'
-          ? wordsOf(instruction.phrases, '').filter(({ operation }) => operation !== null).length
-          : 1),
-      0,
-    );
-
 function withNames<T>(
   names: readonly string[],
+  parts: readonly Stretch[],
   contents: readonly (readonly T[])[],
   toLines: (one: T) => Line | Line[],
 ): Section[] {
   return contents.flatMap((own, i) =>
-    own.length === 0 ? [] : [{ name: names[i], lines: own.flatMap(toLines) }],
+    own.length === 0
+      ? []
+      : [{ name: names[i], count: parts[i].count, lines: own.flatMap(toLines) }],
   );
+}
+
+function aroundAfter(instruction: Instruction, { operations }: Pattern): number | null {
+  switch (instruction.kind) {
+    case 'chain':
+    case 'ring':
+      return instruction.count;
+    case 'work':
+      return operations[instruction.firstOperation + instruction.operations - 1].live;
+    default:
+      return null;
+  }
 }
 
 const toLine = (pattern: Pattern, instruction: Instruction): Line => ({
   instruction,
   rounds: null,
-  around:
-    instruction.kind === 'work'
-      ? pattern.operations[instruction.firstOperation + instruction.operations - 1].live
-      : null,
+  around: aroundAfter(instruction, pattern),
   isCutShort: false,
   stitches: stitchesOf(instruction, pattern),
 });
@@ -226,19 +198,23 @@ function toRounds(
   pattern: Pattern,
   rounds: readonly Round[],
   names: readonly string[],
+  parts: readonly Stretch[],
   starts: readonly number[],
 ): Section[] {
   const groups = inRounds(pattern, starts);
   const contents = names.map((_, i) => groups.filter(({ section }) => section === i));
-  return withNames(names, contents, ({ from, to, stitches, instructions }) => {
+  return withNames(names, parts, contents, ({ from, to, stitches, instructions }) => {
     // Pulling the end closed says nothing about the stitches of the round before it.
     const last = instructions.findLastIndex(({ kind }) => kind === 'work' || kind === 'ring');
-    return instructions.map((instruction, i) => ({
-      ...toLine(pattern, instruction),
-      rounds: i === 0 ? { from, to } : null,
-      around: i === last ? stitches : null,
-      isCutShort: i === last && !rounds[to - 1].isWhole,
-    }));
+    return instructions.map((instruction, i) => {
+      const line = toLine(pattern, instruction);
+      return {
+        ...line,
+        rounds: i === 0 ? { from, to } : null,
+        around: i === last ? stitches : instruction.kind === 'chain' ? line.around : null,
+        isCutShort: i === last && !rounds[to - 1].isWhole,
+      };
+    });
   });
 }
 

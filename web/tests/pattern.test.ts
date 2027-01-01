@@ -15,6 +15,9 @@ import {
 const designOf = (id: string): Design =>
   STARTING_SHAPES.find((shape) => shape.id === id)!.content.design;
 
+/** As it is worked with a hook of 4 mm. */
+const madeOf = (design: Design) => ({ design, material: { yarn: '', hookMm: 4 } });
+
 function patternOf(design: Design) {
   const { pattern } = workOut({ design, startsAt: 'top' });
   if (pattern === null) throw new Error('refused');
@@ -72,36 +75,58 @@ it('tells the stitches around at each point of the hat', () => {
 it('writes the pattern with and without rounds', () => {
   const design = designOf('mushroom-hat');
   const pattern = patternOf(design);
-  const plain = patternSheet(design, pattern, { hasRounds: false, unit: 'cm' });
-  expect(plain).toMatch(/^Antenna:\nMagic ring: 5 HDC\n61 HDC, INC {2}\(6\)$/m);
-  expect(plain).toMatch(/^\[.*INC\] × \d {2}\(\d+\)$/m);
-  expect(plain).toMatch(/^Crown:$/m);
+  const plain = patternSheet(madeOf(design), pattern, { hasRounds: false, unit: 'cm' });
+  expect(plain).toMatch(
+    /^Antenna, 362 stitches:\nMagic ring: 5 HDC {2}\(5 around\)\n61 HDC, INC {2}\(6 around\)$/m,
+  );
+  expect(plain).toMatch(/^\[.*INC\] × \d {2}\(\d+ around\)$/m);
+  expect(plain).toMatch(/^Crown, 1,248 stitches:$/m);
   expect(plain).not.toContain('Round 1');
-  const split = patternSheet(design, pattern, { hasRounds: true, unit: 'cm' });
-  expect(split).toMatch(/^Antenna:\nRound 1: Magic ring: 5 HDC {2}\(5\)$/m);
-  expect(split).toMatch(/^Rounds 2–13: \[5 HDC\] × 12 {2}\(5\)$/m);
-  expect(split).toMatch(/^Round 14: HDC, INC, 3 HDC {2}\(6\)$/m);
-  expect(split).toMatch(/HDC {2}\(\d+, not a full round\)$/m);
+  const split = patternSheet(madeOf(design), pattern, { hasRounds: true, unit: 'cm' });
+  expect(split).toMatch(/^Antenna, \d+ stitches:\nRound 1: Magic ring: 5 HDC {2}\(5 around\)$/m);
+  expect(split).toMatch(/^Rounds 2–13: \[5 HDC\] × 12 {2}\(5 around\)$/m);
+  expect(split).toMatch(/^Round 14: HDC, INC, 3 HDC {2}\(6 around\)$/m);
+  expect(split).toMatch(/HDC {2}\(\d+ around, not a full round\)$/m);
 });
 
-it.each([
-  ['spiral', /each where the shape needs it/, /whole number of stitches/],
-  ['even-rounds', /whole number of stitches/, /each where the shape needs it/],
-] as const)('says that it was made as %s', (method, said, unsaid) => {
-  const vase = designOf('vase');
-  const design = { ...vase, generation: { ...vase.generation, method } };
-  for (const hasRounds of [true, false]) {
-    const sheet = patternSheet(design, patternOf(design), { hasRounds, unit: 'cm' });
-    expect(sheet).toMatch(said);
-    expect(sheet).not.toMatch(unsaid);
-    expect(sheet).toContain('one continuous spiral');
-  }
+it.each(['mushroom-hat', 'ball', 'vase'])(
+  'says of every part of a %s how many stitches it has, also where a round goes on into the next',
+  (id) => {
+    const design = designOf(id);
+    const pattern = patternOf(design);
+    const parts = (hasRounds: boolean) => {
+      const sheet = patternSheet(madeOf(design), pattern, { hasRounds, unit: 'cm' });
+      return [...sheet.matchAll(/^(.+), ([\d,]+) stitches:$/gm)].map(([, name, count]) => ({
+        name,
+        count: Number(count.replace(',', '')),
+      }));
+    };
+    expect(parts(true)).toEqual(parts(false));
+    expect(parts(true).reduce((sum, { count }) => sum + count, 0)).toBe(pattern.stitches);
+  },
+);
+
+it('says at its top what is made, how large and with what', () => {
+  const design = designOf('mushroom-hat');
+  const sheet = (unit: 'cm' | 'in') =>
+    patternSheet(madeOf(design), patternOf(design), { hasRounds: false, unit });
+  expect(sheet('cm').split('\n').slice(0, 4)).toEqual([
+    'Mushroom hat',
+    '46.1 cm high, 25.1 cm wide',
+    'half double crochet (US), 4 mm hook, 19.4 stitches and 16.6 rows in 10 cm',
+    '',
+  ]);
+  expect(sheet('in')).toContain('19.7 stitches and 16.9 rows in 4 inches');
+  const unnoted = { design, material: { yarn: '', hookMm: null } };
+  expect(patternSheet(unnoted, patternOf(design), { hasRounds: false, unit: 'cm' })).toContain(
+    '\nhalf double crochet (US), 19.4 stitches',
+  );
 });
 
 it('says of a decrease across the marker what it takes, where there is one', () => {
   const across = 'takes the first stitch of that same round, the one with the marker';
   const sheet = (id: string, hasRounds: boolean) =>
-    patternSheet(designOf(id), patternOf(designOf(id)), { hasRounds, unit: 'cm' });
+    patternSheet(madeOf(designOf(id)), patternOf(designOf(id)), { hasRounds, unit: 'cm' });
   expect(sheet('ball', true)).toContain(across);
   expect(sheet('vase', true)).toContain(across);
   expect(sheet('mushroom-hat', true)).not.toContain(across);
@@ -110,11 +135,11 @@ it('says of a decrease across the marker what it takes, where there is one', () 
 
 it('keeps counts with what they count where lines break', () => {
   const words = (text: string) => unbroken(text).split(' ');
-  expect(words('Round 62: 4 HDC, INC, [16 HDC, INC, 2 DEC] × 2, 5 HDC  (73)')).toEqual([
+  expect(words('Round 62: 4 HDC, INC, [16 HDC, INC, 2 DEC] × 2, 5 HDC  (73 around)')).toEqual([
     'Round\u00a062:',
     '4\u00a0HDC,\u00a0INC,',
     '[16\u00a0HDC,\u00a0INC,\u00a02\u00a0DEC]\u00a0×\u00a02,',
-    '5\u00a0HDC\u00a0\u00a0(73)',
+    '5\u00a0HDC\u00a0\u00a0(73\u00a0around)',
   ]);
 });
 
@@ -123,9 +148,9 @@ it('starts a tube with a chain and works its first round into that', () => {
   const tube = { ...cone, shape: resizeNode(cone.shape, 0, 416) };
   const pattern = patternOf(tube);
   for (const hasRounds of [true, false]) {
-    const sheet = patternSheet(tube, pattern, { hasRounds, unit: 'cm' });
+    const sheet = patternSheet(madeOf(tube), pattern, { hasRounds, unit: 'cm' });
     expect(sheet).toMatch(
-      /Chain (\d+) and join them into a ring without twisting\n\1 HDC, one in each chain\b/m,
+      /Chain (\d+) and join them into a ring without twisting {2}\(\1 around\)\n\1 HDC, one in each chain {2}\(\1 around\)$/m,
     );
     expect(sheet).toContain('After that, don’t join or turn.');
     expect(sheet).not.toContain('Magic ring');
@@ -141,7 +166,7 @@ it('calls the stitch what the user calls it', () => {
   const named = { ...design, generation: { ...design.generation, stitch } };
   const pattern = patternOf(named);
   for (const hasRounds of [true, false]) {
-    const sheet = patternSheet(named, pattern, { hasRounds, unit: 'cm' });
+    const sheet = patternSheet(madeOf(named), pattern, { hasRounds, unit: 'cm' });
     expect(sheet).toContain('MS = moss stitch');
     expect(sheet).toMatch(/Magic ring: \d MS\b/);
     expect(sheet).toMatch(/\d+ MS\b/);
@@ -153,7 +178,7 @@ it('says which hand works it where the other one makes a mirror image', () => {
   const design = designOf('vase');
   const sheet = (shape: Design['shape']) => {
     const drawn = { ...design, shape };
-    return patternSheet(drawn, patternOf(drawn), { hasRounds: false, unit: 'cm' });
+    return patternSheet(madeOf(drawn), patternOf(drawn), { hasRounds: false, unit: 'cm' });
   };
   expect(sheet(design.shape)).not.toContain('hand');
   const oneWay = setOffset(design.shape, 2, { x: 10 });
@@ -163,12 +188,6 @@ it('says which hand works it where the other one makes a mirror image', () => {
 
 describe('findings', () => {
   it('lie where the cause is', () => {
-    const shape = resizeNode(designOf('basket').shape, 2, 1500);
-    const design = { ...designOf('basket'), shape };
-    const { findings } = workOut({ design, startsAt: 'bottom' });
-    expect(findings.map(({ diagnostic }) => diagnostic.kind)).toContain('crease');
-    const crease = findings.find(({ diagnostic }) => diagnostic.kind === 'crease');
-    expect(crease?.spots).toEqual([{ segment: 0, at: 1 }]);
     const hat = designOf('mushroom-hat');
     const waved = { ...hat, shape: setFullness(hat.shape, 4, 0.2) };
     const wave = workOut({ design: waved, startsAt: 'top' }).findings[0];

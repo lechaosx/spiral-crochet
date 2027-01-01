@@ -1,22 +1,16 @@
+import { formatCount } from '@spiral-crochet/core';
 import { List } from 'lucide-react';
 import type { FindingEntry } from '../editor/Findings.tsx';
 import type { Finding, PatternState } from '../pattern/summary.ts';
 import { METHOD_NAMES } from '../pattern/text.ts';
-import { Choice } from '../ui/fields.tsx';
 import { Reason, ToReason } from './AcceptPanel.tsx';
 import { type Change, changesByPart, type Planned } from './changes.ts';
 
-interface PlanNoticeProps {
-  /** The live stitches were counted, and nothing else changed. */
-  readonly isCount: boolean;
-  readonly onLook: () => void;
-}
-
-/** Says beside the tools of the object that what is seen is not what is crocheted. */
-export const PlanNotice = ({ isCount, onLook }: PlanNoticeProps) => (
+/** Says that what is seen is not what is crocheted. */
+export const PlanNotice = ({ onLook }: { readonly onLook: () => void }) => (
   <div className="plan-notice">
     <p>
-      <span className="long">Your {isCount ? 'count' : 'change'} is not</span>
+      <span className="long">Your change is not</span>
       <span className="short">Not</span> in the pattern{'\u00a0'}yet
     </p>
     <button type="button" className="look" onClick={onLook}>
@@ -26,53 +20,26 @@ export const PlanNotice = ({ isCount, onLook }: PlanNoticeProps) => (
 );
 
 interface PlanCardProps {
-  readonly isOpen: boolean;
   readonly state: PatternState;
-  /** Which of the two plans the object shows. */
-  readonly shown: 'after' | 'before';
-  readonly onShow: (shown: 'after' | 'before') => void;
   readonly onOpen: () => void;
 }
 
-/** Lies over the object as long as there is another plan to decide on. */
-export function PlanCard({ isOpen, state, shown, onShow, onOpen }: PlanCardProps) {
-  const isOld = state === 'old';
-  if (isOpen && isOld) return null;
-  return (
-    <div className="plan-card">
-      {/* Each of them lies where the other one is not, for a second press in the same place. */}
-      {isOpen ? (
-        <Choice
-          label="On the object"
-          isLabelHidden
-          value={shown}
-          options={[
-            { value: 'after', label: 'New plan' },
-            { value: 'before', label: 'Plan before' },
-          ]}
-          onChange={onShow}
-        />
-      ) : (
-        <>
-          <span>{isOld ? 'The new shape cannot be crocheted' : 'A new plan for the rest'}</span>
-          <button type="button" className="look" onClick={onOpen}>
-            Look at it
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
+/** Lies over the object as long as there is another plan that is not looked at. */
+export const PlanCard = ({ state, onOpen }: PlanCardProps) => (
+  <div className="plan-card">
+    <span>{state === 'old' ? 'The new shape cannot be crocheted' : 'A new plan for the rest'}</span>
+    <button type="button" className="look" onClick={onOpen}>
+      Look at it
+    </button>
+  </div>
+);
 
 interface ProposalProps {
   /** The plan that is followed, and the one for the rest as it is drawn now. */
   readonly before: Planned | null;
   readonly after: Planned | null;
-  /** Stitches that are made, in the plan before and in the new one. */
+  /** Stitches that are made. */
   readonly made: number;
-  readonly madeThen: number;
-  /** The live stitches as they were counted, if that is what changed. */
-  readonly counted: number | null;
   readonly state: PatternState;
   readonly findings: readonly FindingEntry[];
   /** Goes to where something is set right, or to the shape as a whole. */
@@ -85,11 +52,9 @@ interface ProposalProps {
   readonly onList: () => void;
 }
 
-const whole = (count: number) => count.toLocaleString('en');
-
 /** Another plan for what is still to come, in the place of the step until that is decided on. */
 export function Proposal(props: ProposalProps) {
-  const { before, after, made, madeThen, counted, state, findings } = props;
+  const { before, after, made, state, findings } = props;
   const { onFinding, onKeep, onUse, onLater, onList } = props;
   const isOld = state === 'old';
   const isKnown = before !== null && after !== null;
@@ -114,19 +79,14 @@ export function Proposal(props: ProposalProps) {
         <Reason findings={findings} />
       ) : isKnown ? (
         <>
-          <p>
-            {made > 0 ? (
-              <>
-                <strong>{whole(made)}</strong> stitches stay
-                {counted !== null && `, ${counted} around as counted`}.
-              </>
-            ) : (
-              'Nothing is crocheted yet, so all of it is new.'
-            )}
-          </p>
+          {made > 0 && (
+            <p>
+              <strong>{formatCount(made)}</strong> stitches stay.
+            </p>
+          )}
           <Changes
             {...{ before, after }}
-            toCome={[before.pattern.stitches - made, after.pattern.stitches - madeThen]}
+            toCome={[before.pattern.stitches - made, after.pattern.stitches - made]}
             isBusy={state === 'updating'}
           />
           {findings.length > 0 && (
@@ -230,12 +190,12 @@ function Changes({ before, after, toCome, isBusy }: ChangesProps) {
 function FromTo({ counts, before, after }: Omit<Change, 'part'>) {
   const unit = counts === 'around' ? 'around' : 'stitches';
   if (after === null) return 'gone';
-  if (before === null) return `new, ${whole(after)} ${unit}`;
-  if (before === after) return `${whole(after)} ${unit}, as before`;
+  if (before === null) return `new, ${formatCount(after)} ${unit}`;
+  if (before === after) return `${formatCount(after)} ${unit}, as before`;
   return (
     <>
-      {whole(before)} <span aria-hidden="true">→</span>
-      <span className="visually-hidden"> to</span> <strong>{whole(after)}</strong> {unit}
+      {formatCount(before)} <span aria-hidden="true">→</span>
+      <span className="visually-hidden"> to</span> <strong>{formatCount(after)}</strong> {unit}
     </>
   );
 }

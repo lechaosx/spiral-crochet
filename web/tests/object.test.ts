@@ -1,13 +1,10 @@
 import { type Design, generate, OPERATIONS, type Phrase, type Run } from '@spiral-crochet/core';
 import { describe, expect, it } from 'vitest';
-import { planeOf, startingCut } from '../src/object/CutControls.tsx';
-import { cutThrough, isCutAway, workedPairs } from '../src/object/cut.ts';
-import { bandsOf, colouredFrom } from '../src/object/difference.ts';
-import { CORNERS, middleOf, type ObjectModel, radiusOfStitch } from '../src/object/model.ts';
+import { CORNERS, type ObjectModel } from '../src/object/model.ts';
 import { partOfStitch, stitchesOfParts } from '../src/object/parts.ts';
 import { type PatternSummary, workOut } from '../src/pattern/summary.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
-import { resizeNode, setFullness, setOffset, setSection, spaceNodes } from '../src/shape/edits.ts';
+import { resizeNode, setOffset, setSection } from '../src/shape/edits.ts';
 import { nodesOf } from '../src/shape/nodes.ts';
 import type { StartsAt } from '../src/shape/view.ts';
 
@@ -121,20 +118,6 @@ describe.each([
     }
   });
 
-  it('is off by what the stitch counts are off', () => {
-    if (!generation.surface.isRevolution) return;
-    const { outside, surplus } = object.stitches;
-    const off = pattern.stitches.map(({ intended, approximated, live, target }, i) => {
-      const radius = Math.hypot(intended.x, intended.y);
-      expect(outside[i]).toBeCloseTo((live / target - 1) * radius, 3);
-      expect(surplus[i]).toBeCloseTo(live - target, 3);
-      return Math.hypot(approximated.x - intended.x, approximated.y - intended.y);
-    });
-    expect(off[object.furthest]).toBeCloseTo(Math.max(...off), 4);
-    const close = off.filter((mm) => mm <= radiusOfStitch(design.gauge.stitchWidth));
-    expect(object.closeShare).toBeCloseTo(close.length / off.length, 2);
-  });
-
   it('has every stitch in one line of the pattern and in one round', () => {
     for (const shown of [sections, byRound]) {
       let next = 0;
@@ -179,53 +162,6 @@ describe('a shape drawn with its start %s', () => {
   });
 });
 
-describe('a cut', () => {
-  const ball = patternOf(contentOf('ball').design, 'bottom').object;
-  const reach = (segments: Float32Array, axis: number) => {
-    const values = [...segments].filter((_, i) => i % 3 === axis);
-    return Math.max(...values) - Math.min(...values);
-  };
-
-  it.each([20, 50, 80])('across a ball %s mm up is as wide as the ball is there', (height) => {
-    const cut = cutThrough(ball, { normal: { x: 0, y: 1, z: 0 }, at: height });
-    const width = 2 * Math.sqrt(50 ** 2 - (height - 50) ** 2);
-    for (const axis of [0, 2]) {
-      expect(reach(cut.drawn, axis)).toBeCloseTo(width, 0);
-      expect(Math.abs(reach(cut.fabric, axis) - width)).toBeLessThan(2);
-    }
-    for (let i = 1; i < cut.fabric.length; i += 3) expect(cut.fabric[i]).toBeCloseTo(height, 3);
-  });
-
-  it('reaches as far as the work has come', () => {
-    const cut = cutThrough(ball, { normal: { x: 0, y: 0, z: 1 }, at: 0 });
-    const topOf = (stitch: number) => {
-      const worked = cut.fabric.subarray(0, 6 * workedPairs(cut, stitch));
-      return Math.max(...worked.filter((_, i) => i % 3 === 1));
-    };
-    for (const stitch of [200, 500, 800]) {
-      const { y } = middleOf(ball, stitch);
-      expect(Math.abs(topOf(stitch) - y)).toBeLessThan(7);
-    }
-    expect(workedPairs(cut, ball.stitches.count)).toBe(cut.fabric.length / 6);
-  });
-
-  it.each(['ball', 'cone'])('across the chosen stitch of the %s leaves it whole', (id) => {
-    const { design, startsAt } = contentOf(id);
-    const { object } = patternOf(design, startsAt);
-    for (let stitch = 0; stitch < object.stitches.count; stitch += 97) {
-      const plane = planeOf(startingCut('across', object, startsAt, stitch, null), startsAt);
-      expect(isCutAway(plane, middleOf(object, stitch))).toBe(false);
-    }
-  });
-
-  it('along the axis shows the whole side, with a line for every row', () => {
-    const cut = cutThrough(ball, { normal: { x: 0, y: 0, z: 1 }, at: 0 });
-    expect(reach(cut.drawn, 0)).toBeCloseTo(100, 0);
-    expect(reach(cut.drawn, 1)).toBeCloseTo(100, 0);
-    expect(Math.abs(reach(cut.fabric, 1) - 100)).toBeLessThan(7);
-  });
-});
-
 it('stands the first round of a tube on the edge that is drawn', () => {
   const { object, start, around } = patternOf(tube, 'top');
   expect(start).toBe('chain');
@@ -253,21 +189,6 @@ it('has its outside where a ball is round', () => {
     const [u, v, w] = placeOf(outward, i);
     expect((x * u + (y - 50) * v + z * w) / Math.hypot(x, y - 50, z)).toBeGreaterThan(0.8);
   }
-});
-
-it('does not hide how far a shape that stitches cannot follow is off', () => {
-  const { design } = contentOf('basket');
-  const shape = spaceNodes(setFullness(design.shape, 2, 3), 1, 10);
-  const { object } = patternOf({ ...design, shape }, 'bottom');
-  const { outside, surplus } = object.stitches;
-  expect(outside[object.furthest]).toBeLessThan(-5);
-  expect(surplus[object.furthest]).toBeLessThan(-20);
-  expect(object.closeShare).toBeLessThan(0.95);
-  // What the colours mean is only said for those that there are.
-  const bands = bandsOf(object);
-  expect(bands.map(({ name }) => name)).toEqual(['outside-1', 'inside-1', 'inside-2', 'inside-3']);
-  expect(bands[1].from).toBeCloseTo(colouredFrom(object), 6);
-  expect(bandsOf(patternOf(contentOf('ball').design, 'bottom').object)).toEqual([]);
 });
 
 describe('the parts of an object', () => {

@@ -6,11 +6,14 @@ export type Selection =
   | { readonly kind: 'point'; readonly index: number }
   | { readonly kind: 'section'; readonly index: number };
 
+/** What is opened about the whole object. `parts` is the list of them, where that is not in view anyway. */
+export type Opened = 'parts' | 'yarn' | 'increases';
+
 /** What the panel beside the object is about. Null is the whole object. */
-export type Topic = Selection | { readonly kind: 'yarn' } | null;
+export type Topic = Selection | { readonly kind: Opened } | null;
 
 export const selectionIn = (topic: Topic): Selection | null =>
-  topic === null || topic.kind === 'yarn' ? null : topic;
+  topic?.kind === 'point' || topic?.kind === 'section' ? topic : null;
 
 /** Index of the part that is chosen, -1 for the start of the work and null if it is neither. */
 export function partIn(topic: Topic): number | null {

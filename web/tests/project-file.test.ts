@@ -5,7 +5,6 @@ import { fileNameOf, readProjectFile, writeProjectFile } from '../src/projects/f
 import { knownGauge, withMaterial } from '../src/projects/material.ts';
 import type { ProjectContent } from '../src/projects/project.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
-import { letGo } from '../src/shape/edits.ts';
 
 const [{ content }] = STARTING_SHAPES;
 const write = (one: ProjectContent) => writeProjectFile({ ...one, work: null });
@@ -13,7 +12,11 @@ const file = () => JSON.parse(write(content));
 
 it('reads back what it wrote', () => {
   const { design } = content;
-  const loose = { ...content, design: { ...design, shape: letGo(design.shape, 4) } };
+  const segments = design.shape.segments.map((segment) => ({
+    ...segment,
+    keepsWidth: false as const,
+  }));
+  const loose = { ...content, design: { ...design, shape: { ...design.shape, segments } } };
   const generation = { ...design.generation, method: 'even-rounds' as const };
   for (const one of [content, loose, { ...content, design: { ...design, generation } }]) {
     expect(readProjectFile(write(one))).toEqual({ ok: true, content: one, work: null });
@@ -104,25 +107,12 @@ describe('a file from before', () => {
   });
 });
 
-it('says where a wrong value is', () => {
+it('refuses a value that makes no sense', () => {
   const changed = file();
   changed.design.shape.segments[2].to.size.mm = -4;
   expect(readProjectFile(JSON.stringify(changed))).toEqual({
     ok: false,
-    reason: expect.stringContaining('part 3, size'),
-  });
-});
-
-it('describes damage in the words of the app', () => {
-  const changed = file();
-  changed.design.shape.segments[0].to.section.lobeDepth = 'deep';
-  delete changed.design.gauge;
-  changed.design.shape.segments[1].extra = true;
-  const read = readProjectFile(JSON.stringify(changed));
-  expect(read).toEqual({
-    ok: false,
-    reason:
-      'It is damaged. What it says about part 1, outline, lobes is missing or makes no sense. The same goes for 2 more.',
+    reason: expect.stringContaining('damaged'),
   });
 });
 

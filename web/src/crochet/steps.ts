@@ -1,4 +1,4 @@
-import { OPERATIONS, PLAIN, type Worked } from '@spiral-crochet/core';
+import { formatCount, OPERATIONS, PLAIN, type Worked } from '@spiral-crochet/core';
 import { followed, type Work } from '../projects/work.ts';
 import type { Shape } from '../shape/nodes.ts';
 
@@ -35,7 +35,7 @@ interface Options {
 }
 
 /** Steps that end only where the instruction changes. */
-export const UNSPLIT = { piece: Number.POSITIVE_INFINITY, hasRounds: false, starts: [] };
+const UNSPLIT = { piece: Number.POSITIVE_INFINITY, hasRounds: false, starts: [] };
 
 type Draft = { -readonly [Key in keyof Step]: Step[Key] };
 
@@ -190,10 +190,13 @@ function stitchesIn({ kind, plain, shaping }: Step, moves: number): number {
 /** A step as the pattern writes it. */
 export function textOf(step: Step, abbreviation: string): string {
   const { kind, plain, shaping, stitches, around } = step;
-  if (kind === 'chain') return `Chain ${around}`;
-  if (kind === 'ring') return `${stitches}\u00a0${abbreviation}`;
+  if (kind === 'chain') return `Chain ${formatCount(around)}`;
+  if (kind === 'ring') return `${formatCount(stitches)}\u00a0${abbreviation}`;
   if (kind === 'end') return 'Pull closed';
-  return [plain > 0 && `${plain}\u00a0${abbreviation}`, shaping && shapingText(shaping)]
+  return [
+    plain > 0 && `${formatCount(plain)}\u00a0${abbreviation}`,
+    shaping && shapingText(shaping),
+  ]
     .filter(Boolean)
     .join(', ');
 }
@@ -201,12 +204,12 @@ export function textOf(step: Step, abbreviation: string): string {
 /** Which stitches of a run its plain ones are, if the run is too long for one step. */
 export function pieceOf({ plain, run: { before, of } }: Step): string | null {
   if (plain === of) return null;
-  const [first, last] = [before + 1, before + plain];
-  return `${first === last ? '' : `${first}–`}${last} of ${of}`;
+  const [first, last] = [before + 1, before + plain].map(formatCount);
+  return `${first === last ? '' : `${first}–`}${last} of ${formatCount(of)}`;
 }
 
 const shapingText = ({ code, count }: NonNullable<Step['shaping']>): string =>
-  count === 1 ? code : `${count}\u00a0${code}`;
+  count === 1 ? code : `${formatCount(count)}\u00a0${code}`;
 
 /** Moves that are made when a stitch is the next one to make. */
 export function movesBefore(steps: readonly Step[], stitch: number): number {

@@ -56,6 +56,22 @@ it('keeps a size that was set to the yarn, hook and stitch that it was set for',
   expect(withMaterial(back, { stitch: TREBLE }).design.gauge).toEqual(treble.design.gauge);
 });
 
+it('keeps the sizes for a stitch that nothing is known about, until they are set for it', () => {
+  const PS = { name: 'PS', abbreviation: 'PS' };
+  const known = withMaterial(cone, { stitch: PS });
+  expect(known.design.gauge).toEqual(cone.design.gauge);
+  const set = withSetGauge(cone, { stitchWidth: 5, rowHeight: 5.5 });
+  const own = withMaterial(set, { stitch: PS });
+  expect(own.design.gauge).toEqual(set.design.gauge);
+  const wider = withSetGauge(own, { stitchWidth: 6 });
+  const back = withMaterial(wider, { stitch: cone.design.generation.stitch });
+  expect(back.design.gauge).toEqual(set.design.gauge);
+  expect(withMaterial(back, { stitch: PS }).design.gauge).toEqual(wider.design.gauge);
+  const estimated = withMaterial(withMaterial(cone, { stitch: TREBLE }), { stitch: PS });
+  const again = withSetGauge(withMaterial(estimated, { stitch: TREBLE }), { rowHeight: 15 });
+  expect(withMaterial(again, { stitch: PS }).design.gauge).toEqual(again.design.gauge);
+});
+
 it('only names the stitch anew when its short name changes', () => {
   const { stitch } = cone.design.generation;
   const renamed = withMaterial(cone, { stitch: { ...stitch, abbreviation: 'H' } });

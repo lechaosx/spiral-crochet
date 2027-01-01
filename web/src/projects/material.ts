@@ -1,4 +1,5 @@
 import { type Gauge, type StitchLabel, startingProfile } from '@spiral-crochet/core';
+import { knownStitch } from '../editor/stitch-names.ts';
 import type { ProjectContent } from './project.ts';
 
 /** What a gauge belongs to, together with the stitch. */
@@ -18,7 +19,7 @@ export interface SetGauge extends Material {
 /** Where a size of the gauge comes from. `earlier-hat` was measured on another piece. */
 export type GaugeOrigin = 'set' | 'earlier-hat' | 'estimate';
 
-export interface KnownSize {
+interface KnownSize {
   readonly mm: number;
   readonly origin: GaugeOrigin;
   /** Standard deviation as a fraction of it; null for a size that was set. */
@@ -93,7 +94,8 @@ function withKnownGauge<T extends ProjectContent>(content: T): T {
 
 /**
  * Changes the yarn, the hook or the stitch, and takes the gauge that is known for them. To note a
- * yarn or a hook for the first time only says what the sizes were set for, so those stay.
+ * yarn or a hook for the first time only says what the sizes were set for, so those stay. They also
+ * stay for a stitch that nothing is known about.
  */
 export function withMaterial(
   content: ProjectContent,
@@ -109,12 +111,20 @@ export function withMaterial(
   const setGauges = content.setGauges.map((one) =>
     one.yarn === yarn && one.hookMm === hookMm ? { ...one, ...noted } : one,
   );
-  return withKnownGauge({
+  const next = {
     ...content,
     material: { ...material, ...changed },
     setGauges,
     design: stitch ? { ...design, generation: { ...design.generation, stitch } } : design,
-  });
+  };
+  const isNew =
+    stitch !== undefined &&
+    knownStitch(stitch.name) === undefined &&
+    !setGauges.some((one) => isSame(one, combinationOf(next)));
+  const known = knownGauge(content);
+  const kept = isNew ? SIZES.filter((size) => known[size].origin !== 'estimate') : [];
+  if (kept.length === 0) return withKnownGauge(next);
+  return withSetGauge(next, Object.fromEntries(kept.map((size) => [size, known[size].mm])));
 }
 
 /** Sets sizes of the gauge for the yarn, hook and stitch of a project. */

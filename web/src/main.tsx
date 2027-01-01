@@ -23,10 +23,7 @@ const show = createRoot(root);
 const Outdated = () => (
   <main className="message">
     <h1>A newer version</h1>
-    <p>
-      Spiral Crochet has been updated in another window. Your objects are safe, and this page shows
-      them again once it is loaded anew.
-    </p>
+    <p>It is open in another window. Reload this one to go on.</p>
     <button type="button" onClick={() => location.reload()}>
       Reload
     </button>
@@ -48,8 +45,8 @@ openStorage(() => show.render(<Outdated />)).then(
         <main className="message">
           <h1>Spiral Crochet needs storage</h1>
           <p>
-            This browser does not let the page keep anything, so your work would be lost. Allow
-            storage for this page or leave private browsing, and reload.
+            This browser keeps nothing for the page. Allow storage or leave private browsing, and
+            reload.
           </p>
         </main>
       ),

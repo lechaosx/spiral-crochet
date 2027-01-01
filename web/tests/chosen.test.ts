@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { choose, chooseStep, chosenIn, lineOf, stepOf, walk } from '../src/pattern/chosen.ts';
+import { middleOf } from '../src/object/model.ts';
+import {
+  choose,
+  chooseStep,
+  chosenIn,
+  lineOf,
+  samePlace,
+  stepOf,
+  walk,
+} from '../src/pattern/chosen.ts';
 import { type Section, workOut } from '../src/pattern/summary.ts';
 import type { ProjectContent } from '../src/projects/project.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import { resizeNode, sizeOf } from '../src/shape/edits.ts';
+import { withCount } from './counted.ts';
 
 function patternOf(content: ProjectContent) {
   const { pattern } = workOut(content);
@@ -102,9 +112,9 @@ describe.each(['vase', 'ball'])('from a stitch of the %s', (id) => {
 
 it('stitches that were only found by counting belong to no step', () => {
   const { content } = STARTING_SHAPES.find((shape) => shape.id === 'ball')!;
-  const { offer } = workOut(content);
-  const plans = [{ content, record: offer!.record, kept: null }];
-  const { pattern } = workOut({ ...content, work: { plans, made: 30, counted: 30 } });
+  const { record } = workOut(content).offer!;
+  const begun = { plans: [{ content, record, kept: null }], made: 30, jump: null };
+  const { pattern } = workOut({ ...content, work: withCount(content, begun, 30) });
   const lines = linesOf(pattern!.sections);
   const { stitches } = pattern!.object;
   const steps = Array.from({ length: stitches.count }, (_, stitch) =>
@@ -112,4 +122,25 @@ it('stitches that were only found by counting belong to no step', () => {
   );
   expect(steps.slice(stitches.count - 60)).not.toContain(null);
   expect(steps.slice(20).filter((step) => step === null).length).toBeGreaterThan(0);
+});
+
+describe('a stitch chosen in one way', () => {
+  it.each(STARTING_SHAPES)('has its place in the other one, on the $id', ({ content }) => {
+    const [one, other] = (['spiral', 'even-rounds'] as const).map((method) => {
+      const { design } = content;
+      const generation = { ...design.generation, method };
+      return patternOf({ ...content, design: { ...design, generation } }).object;
+    });
+    for (const [from, to] of [
+      [one, other],
+      [other, one],
+    ]) {
+      for (let stitch = 0; stitch < from.stitches.count; stitch += 7) {
+        const found = samePlace(from, to, stitch);
+        const [a, b] = [middleOf(from, stitch), middleOf(to, found)];
+        const apart = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+        expect(apart).toBeLessThan(2.5 * content.design.gauge.stitchWidth);
+      }
+    }
+  });
 });

@@ -74,7 +74,7 @@ function Opened({ id, storage, startsDrawing }: OpenedProps) {
     return (
       <main className="message">
         <h1>This object is not here</h1>
-        <p>It was deleted, or it is kept in another browser. A project file brings it over.</p>
+        <p>It was deleted, or is in another browser. A copy saved there brings it over.</p>
         <a className="button" href="#/">
           All objects
         </a>
@@ -92,10 +92,7 @@ function Undrawable({ project, storage }: { project: Project; storage: ProjectSt
   return (
     <main className="message">
       <h1>{project.design.name} cannot be shown</h1>
-      <p>
-        That is a fault in the app. What was saved is still there. A project file keeps it safe, and
-        helps to find the fault.
-      </p>
+      <p>A fault in the app. What was saved is still there.</p>
       <button
         type="button"
         onClick={async () => downloadProject((await storage.load(project.id)) ?? project)}

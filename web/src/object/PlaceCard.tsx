@@ -1,45 +1,28 @@
-import { X } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 
 interface PlaceCardProps {
-  /** The part that the chosen stitch is in, as far as it is known, and its round. */
-  readonly part: string | null;
-  readonly round: number;
+  readonly place: string;
   readonly stitch: number;
-  readonly onDetails: () => void;
-  /** Goes on with the work from there. Null where that is the place already, or asked elsewhere. */
-  readonly onHere: (() => void) | null;
-  /** Null where something else leads back from it. */
-  readonly onLetGo: (() => void) | null;
+  /** What there is to know about the stitch is in view. */
+  readonly isOpen: boolean;
+  readonly onOpen: (isOpen: boolean) => void;
 }
 
-/** Says over the object where the chosen stitch is, and leads to what else there is to know. */
-export const PlaceCard = (props: PlaceCardProps) => {
-  const { part, round, stitch, onDetails, onHere, onLetGo } = props;
-  return (
-    <div className="place-card">
-      <span className="place-name" role="status">
-        {part === null ? 'Round' : `${part}, round`} {round}
-        <span className="visually-hidden">, stitch {(stitch + 1).toLocaleString('en')}</span>
-      </span>
-      <button type="button" className="link" onClick={onDetails}>
-        Details
-      </button>
-      {onHere && (
-        <button type="button" className="link here" onClick={onHere}>
-          I am here
-        </button>
-      )}
-      {onLetGo && (
-        <button
-          type="button"
-          className="icon quiet"
-          title="Choose no stitch (Esc)"
-          onClick={onLetGo}
-        >
-          <X aria-hidden="true" />
-          <span className="visually-hidden">Choose no stitch</span>
-        </button>
-      )}
-    </div>
-  );
-};
+/** Says where the chosen stitch is, and on a phone leads to what else there is to know. */
+export const PlaceCard = ({ place, stitch, isOpen, onOpen }: PlaceCardProps) => (
+  <>
+    <p className="visually-hidden" role="status">
+      {place}, stitch {(stitch + 1).toLocaleString('en')}
+    </p>
+    <button
+      type="button"
+      className="place-card"
+      aria-expanded={isOpen}
+      // The second press of a double click would close what the first one opened.
+      onClick={({ detail }) => detail < 2 && onOpen(!isOpen)}
+    >
+      <span>{place}</span>
+      <ChevronRight aria-hidden="true" />
+    </button>
+  </>
+);

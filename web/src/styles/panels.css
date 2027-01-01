@@ -4,16 +4,6 @@ h2 {
   font-size: 19px;
 }
 
-.count::before,
-.counted::before {
-  content: "";
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 7px;
-  background: var(--stitch);
-}
-
 /* Parts */
 
 .row {
@@ -68,10 +58,6 @@ h2 {
   text-align: right;
 }
 
-.whole {
-  justify-content: space-between;
-}
-
 .part-picture {
   width: 30px;
   height: 30px;
@@ -91,44 +77,119 @@ h2 {
   stroke-width: 3;
 }
 
-.hook-picture {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  fill: none;
-  stroke: var(--ink-soft);
-  stroke-width: 1.8;
-}
-
 .add {
   width: 100%;
   justify-content: flex-start;
   min-height: 40px;
-  padding: 0 14px 0 17px;
+  padding: 0 4px 0 17px;
+  text-align: left;
 }
 
-/* A part that is added takes its place, so that a second click only chooses that part. */
-.add .short {
+.parts {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 42px;
+  padding: 0 14px 0 16px;
+}
+
+.to-parts,
+.list-head .icon {
   display: none;
 }
 
-/* The list scrolls, and what is below stays where it is. */
-.parts {
+.list-head h2 {
+  font-size: 16px;
+}
+
+.list-head small {
+  margin-left: auto;
+}
+
+/* Settings are words without a picture, which tells them from the parts. */
+.whole-panel {
+  padding-inline: 0;
+}
+
+.whole-panel > :is(h2, .head) {
+  padding-inline: 16px;
+}
+
+/* Where the top of the window has room for its name, that is there. */
+.whole-panel > .head {
+  display: none;
+}
+
+/* As the lines above it are, with what is chosen in the place of what is set */
+.whole-panel > .field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-inline: 16px;
+}
+
+/* It may take a second line. */
+.whole-panel > .field > legend {
+  float: left;
+  white-space: normal;
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 550;
+}
+
+.whole-panel > ul {
+  margin-top: 4px;
+}
+
+.opening {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  gap: 10px;
+  padding: 4px 10px 4px 16px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.opening > span:first-child {
+  flex: none;
+}
+
+.opening .value {
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: right;
+  text-wrap: balance;
+}
+
+.opening svg.lucide {
+  width: 17px;
+  color: var(--ink-faint);
+}
+
+.opening:focus-visible {
+  outline-offset: -3px;
 }
 
 .add span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.row.yarn {
-  min-height: 54px;
-  padding-left: 17px;
-  border-top: 1px solid var(--rule);
 }
 
 /* The panel of what is chosen */
@@ -155,20 +216,69 @@ h2 {
   align-items: center;
 }
 
+/* As high as the name of a part, which is a field. */
+.part-panel > .heading,
+.whole-panel > h2 {
+  min-height: 36px;
+  line-height: 36px;
+}
+
+.panel > .settled {
+  margin-top: 0;
+  color: var(--ink-soft);
+}
+
+.step-now {
+  padding: 10px 12px;
+  border-radius: 3px;
+  background: var(--well);
+}
+
+.step-now strong {
+  display: block;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 24px;
+}
+
+.step-now p {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* One line for every fact, so that they stay where they are from stitch to stitch */
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.facts dt {
+  color: var(--ink-soft);
+}
+
+.facts dd {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
 .panel .name:hover {
   border-color: var(--rule-strong);
 }
 
-.panel section > .field + .pair {
-  margin-top: 6px;
+.panel section > * + div,
+.panel section > div > * + .pair {
+  margin-top: 8px;
 }
 
 /* Which of the things in it was clicked in the drawing */
-.panel section {
+.panel section > div {
   position: relative;
 }
 
-.panel section.chosen::before {
+.panel section > .chosen::before {
   content: "";
   position: absolute;
   inset: 0 auto 0 -16px;
@@ -176,56 +286,18 @@ h2 {
   background: var(--marker);
 }
 
-.comes-out {
-  margin-inline: -8px;
-  padding: 10px 8px;
-  border-radius: 3px;
-  background: var(--well);
-}
-
-.table {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 5px 12px;
-}
-
-.table dt {
-  color: var(--ink-soft);
-}
-
-.table dd {
-  font-weight: 550;
-  font-variant-numeric: tabular-nums;
-}
-
-.comes-out .hint {
-  margin-top: 4px;
-}
-
-.comes-out b {
-  font-weight: 650;
-}
-
 /* It stays in reach while the fields scroll, as they do when it is pressed. */
 .panel > .which {
   position: sticky;
   z-index: 3;
-  top: -16px;
+  top: -12px;
   margin: 4px -6px 0 -16px;
   padding: 6px 6px 6px 16px;
   background: var(--panel);
 }
 
-.which + .lockable > section {
+.which + .lockable .chosen {
   scroll-margin-block: calc(var(--control) + 16px) 12px;
-}
-
-.panel section > .below + .field {
-  margin-top: 6px;
-}
-
-.more {
-  border-top: 1px solid var(--rule);
 }
 
 .details-body {
@@ -258,132 +330,49 @@ h2 {
   gap: 8px;
 }
 
-/* Findings have their room whether there are any or not, so that nothing moves when one comes. */
+/* What is found out stands below the fields, and never takes so much that those are not seen. */
 
 .findings {
   flex: none;
-  position: relative;
-  height: 172px;
-}
-
-/* The end of what stands above it can be scrolled out from under it. */
-.panel:has(+ .findings) {
-  padding-bottom: 80px;
-}
-
-/* What takes more room goes over the end of the panel, so that it is read whole and nothing moves. */
-.advice {
-  position: absolute;
-  inset: auto 0 0;
-  min-height: 100%;
-  max-height: 60dvh;
+  max-height: calc((100dvh - 112px) / 3);
   overflow-y: auto;
-  padding: 10px 16px;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  padding: 8px 6px 8px 16px;
   border-top: 1px solid var(--rule-strong);
-  background: var(--advice);
-  --advice: var(--panel);
-}
-
-.advice.stop {
-  --advice: var(--bad-soft);
-}
-
-.advice li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-}
-
-.advice li + li {
-  border-top: 1px solid var(--rule);
-}
-
-.advice .quiet {
-  width: 100%;
-  min-height: 28px;
-  justify-content: flex-start;
-  gap: 9px;
-  padding: 0;
-  text-align: left;
-}
-
-.advice p {
   font-size: 13px;
 }
 
-.advice .closeness {
-  margin-top: 6px;
+.findings.stop {
+  background: var(--bad-soft);
+}
+
+.findings li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.findings .quiet {
+  width: 100%;
+  min-height: 30px;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 0;
+  font-size: 14.5px;
+  text-align: left;
+}
+
+.findings .help {
+  padding: 0 0 6px 27px;
   color: var(--ink-soft);
 }
 
-.advice :is(.what, .help) {
-  grid-column: 1 / -1;
-  padding-left: 27px;
-}
-
-.advice li:last-child > :last-child:not(button) {
-  padding-bottom: 6px;
-}
-
-.advice .help {
-  color: var(--ink-soft);
-}
-
-.advice .remedies {
-  grid-area: 1 / 2;
-}
-
-.show-remedy {
-  display: none;
+.findings .remedy {
+  margin: 0 0 6px 27px;
 }
 
 @media (any-pointer: coarse) {
-  .advice .remedies {
-    grid-area: auto / 1 / auto / -1;
-    display: flex;
-    gap: 8px;
-    padding: 6px 0 8px 27px;
-  }
-
-  .show-remedy {
-    display: inline-flex;
-  }
-}
-
-@media (height < 800px) {
-  .findings {
-    height: 140px;
-  }
-}
-
-@media (height < 480px) {
-  .findings {
-    height: 84px;
-  }
-
-  /* The fields need all the height that there is. A shadow says that there is more to read. */
-  .advice {
-    height: 100%;
-    padding-block: 5px;
-    background:
-      linear-gradient(var(--advice), var(--advice)) bottom / 100% 14px local no-repeat,
-      linear-gradient(transparent, var(--rule-strong)) bottom / 100% 10px scroll no-repeat,
-      var(--advice);
-  }
-
-  /* What helps is in view before anything is scrolled. */
-  .advice :is(.what, .help) {
-    order: 1;
-  }
-
-  .advice .remedies {
-    padding: 2px 0 4px;
-    gap: 6px;
-  }
-
-  .advice .remedies button {
-    padding-inline: 8px;
-    white-space: nowrap;
+  .findings .quiet {
+    min-height: var(--control);
   }
 }
 
@@ -393,155 +382,31 @@ h2 {
   margin: -4px -6px -4px auto;
 }
 
-.panel .heading .help-button {
-  margin-left: 4px;
+.fuller {
+  display: none;
+}
+
+.sheet > .back {
+  justify-content: flex-start;
+  gap: 4px;
+  margin-left: -10px;
+  padding: 0 10px 0 4px;
+  color: var(--ink-soft);
+}
+
+.back + .heading {
+  margin-top: 4px;
 }
 
 .panel .heading small {
   font-size: 13px;
 }
 
-/* Else the number and what it is out of would take two lines. */
-@container (width < 260px) {
-  .panel .heading .either {
-    font-size: 16px;
-  }
-}
-
-.step-now {
-  padding: 10px 12px;
-  border-radius: 3px;
-  background: var(--well);
-}
-
-.step-now strong {
-  display: block;
-  font-size: 19px;
-  font-weight: 650;
-  line-height: 24px;
-}
-
-.step-now p {
-  color: var(--ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-
-/* One line for every fact, so that they stay where they are from stitch to stitch */
-.facts > div,
-.cut-sizes > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  line-height: 24px;
-  white-space: nowrap;
-}
-
-:is(.facts, .cut-sizes) dt {
-  color: var(--ink-soft);
-}
-
-:is(.facts, .cut-sizes) dd {
-  font-weight: 550;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Both patterns side by side, with the present one marked */
-.methods table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-
-.methods :is(th, td) {
-  padding: 3px 8px;
-  line-height: 18px;
-  text-align: right;
-  vertical-align: bottom;
-  white-space: nowrap;
-}
-
-.methods thead th {
-  width: 70px;
-  padding-inline: 4px 8px;
-  font-size: 13px;
-  font-weight: 550;
-  line-height: 16px;
-  white-space: normal;
-}
-
-.methods tbody th {
-  padding-inline: 0;
-  text-align: left;
-  white-space: normal;
-  font-weight: 400;
-  color: var(--ink-soft);
-}
-
-.methods tbody tr {
-  border-top: 1px solid var(--rule);
-}
-
-.methods tbody th[scope="rowgroup"] {
-  padding-block: 8px 2px;
-  color: var(--ink);
-}
-
-.methods tr:has([scope="rowgroup"]) + tr {
-  border-top: 0;
-}
-
-.methods .current {
-  background: var(--well);
-}
-
-.methods td.current {
-  font-weight: 650;
-}
-
-.methods .hint {
-  margin-top: 8px;
-}
-
-/* It has the height that it takes to say why it cannot be. */
-.check.even {
-  min-height: 36px;
-}
-
-.cut-controls {
-  display: grid;
-  gap: 8px;
-}
-
-.cut-controls input[type="range"] {
-  width: 100%;
-  height: 24px;
-  margin: 0;
-}
-
-.inside-1 {
-  background: var(--inside-1);
-}
-.inside-2 {
-  background: var(--inside-2);
-}
-.inside-3 {
-  background: var(--inside-3);
-}
-.outside-1 {
-  background: var(--outside-1);
-}
-.outside-2 {
-  background: var(--outside-2);
-}
-.outside-3 {
-  background: var(--outside-3);
-}
-
 /* Where the increases go */
 
+/* As far to the right as the panel has room beside what scrolls it */
 .ways {
-  margin: 0 -8px;
+  margin: 0 -6px 0 -8px;
 }
 
 .ways label {
@@ -575,11 +440,7 @@ h2 {
   flex: none;
 }
 
-.compare {
-  justify-self: start;
-}
-
-/* Pattern: what it is and how to take it along stay, and the lines scroll. */
+/* Pattern */
 
 .pattern {
   flex: 1;
@@ -588,60 +449,21 @@ h2 {
   flex-direction: column;
 }
 
-.pattern-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px 6px 16px;
-  border-bottom: 1px solid var(--rule);
-}
-
-.pattern-head h2 {
-  line-height: 1.15;
-}
-
-.pattern-head .counted-all {
+.by-hand textarea {
   display: block;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-
-.share {
-  flex: none;
-  margin-left: auto;
-  padding-inline: 10px;
-}
-
-.share + .popup {
-  --width: 220px;
-}
-
-.share + .popup > * {
   width: 100%;
-  justify-content: flex-start;
+  margin-top: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--panel);
+  color: inherit;
+  font: 400 13px / 1.35 var(--font);
+  resize: none;
 }
 
 .lines > button {
   width: calc(100% - 32px);
   margin: 8px 16px;
-}
-
-/* As wide with either of its labels */
-.either {
-  display: inline-grid;
-  vertical-align: top;
-  font-variant-numeric: tabular-nums;
-}
-
-.either > span {
-  grid-area: 1 / 1;
-}
-
-.either > [aria-hidden] {
-  visibility: hidden;
 }
 
 .lines {
@@ -671,7 +493,7 @@ h2 {
   top: 0;
   z-index: 1;
   display: flex;
-  align-items: baseline;
+  align-items: last baseline;
   gap: 12px;
   padding: 8px 16px 6px;
   border-bottom: 1px solid var(--rule-strong);
@@ -680,8 +502,17 @@ h2 {
   line-height: 1.25;
 }
 
-.part-title > span {
+/* The number of stitches goes below a name that leaves no room for it. */
+.part-made {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
+
+.part-made > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -708,6 +539,10 @@ h2 {
 .lines .instruction > small {
   grid-column: 1 / -1;
   text-align: right;
+}
+
+.lines:not(.by-round) .part-made > small {
+  margin-left: auto;
 }
 
 .lines.by-round .instruction {
@@ -757,10 +592,6 @@ h2 {
   .lines .instruction {
     padding-block: 11px;
   }
-
-  .cut-controls input[type="range"] {
-    height: var(--control);
-  }
 }
 
 .empty {
@@ -772,88 +603,116 @@ h2 {
 }
 
 @media (width < 760px) and (height >= 480px), (width < 560px) {
-  /* The parts become a row of tabs. */
-  .parts,
-  .parts ol {
-    display: flex;
+  /* The list takes the place of the panel. */
+  .to-parts {
+    display: block;
   }
 
-  .parts {
-    overflow-x: auto;
-    border-block: 1px solid var(--rule);
-  }
-
-  .parts .add {
-    position: relative;
-    width: 84px;
-    min-height: 48px;
-    padding: 0 13px;
-    flex: none;
-  }
-
-  .add .short {
-    display: inline;
-  }
-
-  .add .long {
-    position: absolute;
-    width: 1px;
-    clip-path: inset(50%);
-  }
-
-  /* In the corner, where the names need no room for it */
-  .parts .row .weight {
-    position: absolute;
-    top: 6px;
-    right: 1px;
-    width: 14px;
-    height: 14px;
-  }
-
-  .parts .row {
-    width: auto;
-    /* The next one shows, so that the list is seen to go on. */
-    scroll-margin-inline: 56px;
-    /* As much as the button after them takes */
-    min-width: 84px;
-    min-height: 48px;
-    justify-content: center;
-    padding: 0 13px;
-    white-space: nowrap;
-  }
-
-  .parts .row[aria-pressed="true"] {
-    box-shadow: inset 0 4px var(--marker);
-  }
-
-  .parts :is(.part-picture, small, .count, .hook-picture) {
+  [data-stage="design"]:not([data-topic="parts"]) .left,
+  [data-topic="parts"] .right {
     display: none;
   }
 
-  .parts .row.yarn {
-    border: 0;
-    max-width: 200px;
+  [data-topic="parts"] .list-head .icon {
+    display: inline-flex;
+  }
+
+  .whole-panel {
+    padding-block: 8px;
+  }
+
+  .whole-panel > h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .panel.whole-panel > .head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+
+  .panel.whole-panel > ul {
+    margin-top: 2px;
+  }
+
+  .panel.whole-panel > .field {
+    margin-top: 0;
+  }
+
+  .opening .value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Of a part its sizes come first, and the rest with a press. */
+  [data-mode="3d"] .brief .part-panel .lockable {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 8px;
+  }
+
+  [data-mode="3d"] .brief .part-panel :is(.sizes-of-part, .sizes-of-part > div, .pair) {
+    display: contents;
+  }
+
+  [data-mode="3d"] .brief .part-panel :is(h3, .details, .hint, .check),
+  [data-mode="3d"] .brief .part-panel section:not(.sizes-of-part),
+  [data-mode="3d"] .brief .part-panel .pair > :nth-child(2) {
+    display: none;
+  }
+
+  /* Two numbers stand beside each other on the narrowest phone too. */
+  @container (width < 330px) {
+    [data-mode="3d"] .brief .part-panel .stepper {
+      width: 32px;
+    }
+
+    [data-mode="3d"] .brief .part-panel .number > span {
+      padding: 0 4px 0 2px;
+    }
+  }
+
+  .fuller {
+    display: flex;
+    flex: none;
+    width: 100%;
+    margin-top: auto;
+    border-top: 1px solid var(--rule);
+    border-radius: 0;
   }
 
   .findings {
-    height: auto;
+    max-height: 50%;
   }
 
-  .panel:has(+ .findings) {
-    padding-bottom: 14px;
-  }
-
-  .advice {
-    position: static;
-    min-height: 60px;
-    max-height: none;
-    border-block: 1px solid var(--rule);
+  [data-mode="3d"] .brief .findings {
+    display: none;
   }
 }
 
 @media (560px <= width < 940px) {
-  .part-picture,
-  .row .count::before {
+  /* What is set stands below its name. */
+  .opening {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1px 8px;
+    padding-block: 5px;
+  }
+
+  .opening .value {
+    grid-row: 2;
+    text-align: left;
+  }
+
+  .opening svg.lucide {
+    grid-area: 1 / 2 / span 2;
+  }
+
+  .part-picture {
     display: none;
   }
 

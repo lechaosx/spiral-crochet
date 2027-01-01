@@ -1,7 +1,8 @@
+import type { RefObject } from 'react';
 import {
   BufferAttribute,
   BufferGeometry,
-  Plane as ClippingPlane,
+  type Camera,
   Color,
   ColorManagement,
   LinearSRGBColorSpace,
@@ -19,8 +20,7 @@ import type { Selection } from '../editor/selection.ts';
 import type { Stretch } from '../pattern/summary.ts';
 import type { Shape } from '../shape/nodes.ts';
 import type { StartsAt } from '../shape/view.ts';
-import { type Cut, isCutAway, type Plane, workedPairs } from './cut.ts';
-import { arrowMaterial, COLOURS, type Colours, tileMaterial, tileUniforms } from './materials.ts';
+import { COLOURS, type Colours, tileMaterial, tileUniforms } from './materials.ts';
 import { CORNERS, LOOKS, middleOf, type ObjectModel, TILE_TRIANGLES } from './model.ts';
 import { boundsOfRings, outlineOf, type Rings, ringsOf } from './outline.ts';
 import { createViewpoint, type Seen } from './viewpoint.ts';
@@ -28,11 +28,6 @@ import { createViewpoint, type Seen } from './viewpoint.ts';
 /** Everything that decides what is seen, apart from where it is seen from. */
 export interface Sight {
   readonly model: ObjectModel;
-  /** The drawn shape lies over the stitches, and those that are far off it are coloured. */
-  readonly hasDrawn: boolean;
-  readonly hasSpiral: boolean;
-  /** Takes away the side that its direction points to. */
-  readonly cut: { readonly plane: Plane; readonly edges: Cut } | null;
   readonly chosen: { readonly stitch: number; readonly stretch: Stretch } | null;
   /** The last stitch before what is shown only faintly; null if all of it is shown alike. */
   readonly upTo: number | null;
@@ -44,16 +39,15 @@ export interface Sight {
   /** The shape that was asked for, where the stitches do not come out like it. */
   readonly wanted: Shape | null;
   /** What the shape would be with a problem solved. */
-  readonly proposal: Shape | null;
   readonly startsAt: StartsAt;
 }
 
 /** Elements that are kept over a place of the object, or around a shape. */
 export interface Tags {
-  readonly start: HTMLElement;
   readonly chosen: HTMLElement;
   readonly wanted: SVGPathElement;
-  readonly proposal: SVGPathElement;
+  /** Sizes, which are told where the object is, and the end of the part that is chosen. */
+  readonly sizes: RefObject<HTMLElement | null>;
 }
 
 export interface ObjectScene {
@@ -65,8 +59,6 @@ export interface ObjectScene {
   move(right: number, up: number): void;
   /** Back to the front, slightly from above, with all of it in view. */
   showAll(): void;
-  /** Looks straight at the cut. */
-  faceCut(): void;
   /** Turns a stitch to the front if it is at the back. */
   reveal(stitch: number): void;
   /** Goes close to a stitch, unless the user has chosen what is in view and it does not insist. */
@@ -78,12 +70,13 @@ export interface ObjectScene {
 
 /** Least that is seen above and below the stitch that is approached, in mm. */
 const NEAREST = 30;
-/** An object that is shorter than this has few lines of the drawn shape, in pixels. */
-const SMALL = 400;
 /** Pixels that a pointer may wander while it chooses a stitch. */
 const SLACK = 5;
 
-/** Draws the object into an element. Throws where the browser cannot draw in 3D. */
+/**
+ * Draws the object into an element, whose padding stays free. Throws where the browser cannot draw in
+ * 3D.
+ */
 export function createScene(
   host: HTMLElement,
   tags: Tags,
@@ -95,7 +88,6 @@ export function createScene(
   ColorManagement.enabled = false;
   const renderer = new WebGLRenderer({ antialias: true, alpha: true });
   renderer.outputColorSpace = LinearSRGBColorSpace;
-  renderer.localClippingEnabled = true;
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
   const canvas = renderer.domElement;
   canvas.setAttribute('aria-hidden', 'true');
@@ -104,39 +96,27 @@ export function createScene(
   const colours = Object.fromEntries(
     Object.keys(COLOURS).map((name) => [name, new Color()]),
   ) as unknown as Colours;
-  const clipping = new ClippingPlane();
   const uniforms = tileUniforms(colours);
   const fabric = new Mesh(new BufferGeometry(), tileMaterial(uniforms, false));
   const toCome = new Mesh(fabric.geometry, tileMaterial(uniforms, true));
-  const arrows = new Mesh(new BufferGeometry(), arrowMaterial(colours.spiral));
-  const line = (colour: keyof Colours, linewidth: number, options: { isBehind?: boolean } = {}) => {
-    const material = new LineMaterial({ linewidth });
-    material.color = colours[colour];
-    if (options.isBehind) {
+  const markerLine = ({ isBehind }: { isBehind: boolean }) => {
+    const material = new LineMaterial({ linewidth: 3.5 });
+    material.color = colours.marker;
+    if (isBehind) {
       Object.assign(material, { transparent: true, opacity: 0.28, depthTest: false });
     }
     const lines = new LineSegments2(new LineSegmentsGeometry(), material);
     lines.frustumCulled = false;
     return lines;
   };
-  const lines = {
-    net: line('drawnLine', 1.2),
-    netBehind: line('drawnLine', 1.2, { isBehind: true }),
-    spiral: line('spiral', 2.2),
-    worked: line('spiral', 4),
-    point: line('marker', 3.5),
-    pointBehind: line('marker', 3.5, { isBehind: true }),
-    cutFabric: line('fabric', 1),
-    cutDrawn: line('drawnLine', 2.5),
-  };
-  lines.cutFabric.material.worldUnits = true;
+  const pointLines = [markerLine({ isBehind: false }), markerLine({ isBehind: true })];
   const scene = new Scene();
-  scene.add(fabric, toCome, arrows, ...Object.values(lines));
+  scene.add(fabric, toCome, ...pointLines);
   // It is nearly always in view, and finding out takes longer than drawing it.
-  for (const part of [fabric, toCome, arrows]) part.frustumCulled = false;
+  for (const part of [fabric, toCome]) part.frustumCulled = false;
 
   let sight: Sight | null = null;
-  let [wanted, proposal]: (Rings | null)[] = [null, null];
+  let wanted: Rings | null = null;
   let frame = 0;
 
   const readColours = () => {
@@ -149,59 +129,61 @@ export function createScene(
     probe.remove();
   };
 
-  const tag = (element: HTMLElement, at: Vector3 | null, out: Vector3) => {
-    element.hidden = at === null;
-    if (at === null) return;
-    const isBehind = out.dot(view.camera.position.clone().sub(at)) < 0;
+  const markStitch = (mark: ReturnType<typeof markOf> | null) => {
+    const element = tags.chosen;
+    element.hidden = mark === null;
+    if (mark === null) return;
+    const { place, outward } = mark;
+    const isBehind = outward.dot(view.camera.position.clone().sub(place)) < 0;
     element.classList.toggle('is-behind', isBehind);
-    at.project(view.camera);
-    const x = ((at.x + 1) / 2) * canvas.clientWidth;
-    const y = ((1 - at.y) / 2) * canvas.clientHeight;
+    place.project(view.camera);
+    const x = ((place.x + 1) / 2) * canvas.clientWidth;
+    const y = ((1 - place.y) / 2) * canvas.clientHeight;
     element.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
   };
 
   const draw = () => {
     frame = 0;
     if (sight === null || canvas.clientWidth === 0) return;
-    // Lines are as wide as their row has room for.
-    const room = sight.model.stitchWidth * view.scale();
-    const isWorked = lines.worked.visible;
-    lines.spiral.material.linewidth = Math.min(3, Math.max(1, room * (isWorked ? 0.1 : 0.2)));
-    lines.worked.material.linewidth = Math.min(5, Math.max(1.5, room * 0.3));
-    // Lines that are close together would hide the stitches below them.
-    const isSmall = longestOf(sight.model) * view.scale() < SMALL;
-    for (const { geometry } of [lines.net, lines.netBehind]) {
-      geometry.instanceCount = isSmall ? sight.model.drawn.coarse : Number.POSITIVE_INFINITY;
-    }
-    const size = Math.min(arrowSize(sight.model), 13 / view.scale());
-    arrows.material.uniforms.size.value = Math.max(0.5 * sight.model.stitchWidth, size);
     renderer.render(scene, view.camera);
     onSeen(view.seen());
-    const { model, chosen, cut } = sight;
-    const start = sight.hasSpiral ? new Vector3().fromArray(model.places) : null;
-    tag(tags.start, start, new Vector3().fromArray(model.outward));
-    const marked = chosen === null || sight.isOld ? null : markOf(model, chosen.stitch);
-    const isThere = marked !== null && !(cut && isCutAway(cut.plane, marked.place));
-    tag(tags.chosen, isThere ? marked.place : null, marked?.outward ?? new Vector3());
+    const { model, chosen, isOld } = sight;
+    markStitch(chosen === null || isOld ? null : markOf(model, chosen.stitch));
+    placeSizes();
     const { clientWidth: width, clientHeight: height } = canvas;
-    for (const [element, rings] of [
-      [tags.wanted, wanted],
-      [tags.proposal, proposal],
-    ] as const) {
-      element.setAttribute('d', rings === null ? '' : outlineOf(rings, view.camera, width, height));
+    const line = wanted === null ? '' : outlineOf(wanted, view.camera, width, height);
+    tags.wanted.setAttribute('d', line);
+  };
+  /** Tells the sizes where the object is, and the part that they are of. */
+  const placeSizes = () => {
+    const element = tags.sizes.current;
+    if (element === null || sight === null) return;
+    const { clientWidth: width, clientHeight: height } = canvas;
+    const { left, right, top, bottom, isUpright } = view.box();
+    const { selection, model } = sight;
+    const end = selection && selection.index + (selection.kind === 'section' ? 1 : 0);
+    const [from, to] = [end && end - 1, end].map((index) => {
+      const row = index === null ? undefined : model.drawn.points[Math.max(0, index)];
+      // An older object can have fewer points.
+      return row && leftmostOf(row, view.camera);
+    });
+    const [across, down] = [
+      { left, right, 'end-x': to?.x },
+      { top, bottom, 'end-y': to?.y, 'from-y': from?.y },
+    ];
+    for (const [name, at = 0] of Object.entries(across)) {
+      element.style.setProperty(`--${name}`, `${(((at + 1) / 2) * width).toFixed(1)}px`);
     }
+    for (const [name, at = 0] of Object.entries(down)) {
+      element.style.setProperty(`--${name}`, `${(((1 - at) / 2) * height).toFixed(1)}px`);
+    }
+    element.classList.toggle('is-tilted', !isUpright);
+    element.hidden = false;
   };
   const render = () => {
     if (frame === 0) frame = requestAnimationFrame(draw);
   };
   const view = createViewpoint(canvas, render);
-
-  const setLine = (target: LineSegments2, pairs: Float32Array | null) => {
-    target.visible = pairs !== null && pairs.length > 0;
-    if (pairs === null || pairs.length === 0) return;
-    target.geometry.dispose();
-    target.geometry = new LineSegmentsGeometry().setPositions(pairs);
-  };
 
   const layModel = (model: ObjectModel) => {
     const index = fabric.geometry.getIndex();
@@ -220,41 +202,6 @@ export function createScene(
     toCome.geometry = fabric.geometry;
   };
 
-  const layCut = ({ model, cut }: Sight) => {
-    const plane = cut?.plane ?? { normal: { x: 0, y: 0, z: 0 }, at: 1 };
-    const { x, y, z } = plane.normal;
-    uniforms.cut.value.set(x, y, z, plane.at);
-    clipping.normal.set(-x, -y, -z);
-    clipping.constant = plane.at;
-    const planes = cut === null ? [] : [clipping];
-    for (const { material } of [lines.net, lines.netBehind, lines.spiral, lines.worked, arrows]) {
-      material.clippingPlanes = planes;
-    }
-    setLine(lines.cutFabric, cut?.edges.fabric ?? null);
-    setLine(lines.cutDrawn, cut?.edges.drawn ?? null);
-    lines.cutFabric.material.linewidth = model.thickness;
-    // In front of the fabric, which is as thick as it is.
-    lines.cutDrawn.position.set(x, y, z).multiplyScalar(model.thickness / 2 + 0.5);
-  };
-
-  const laySpiral = ({ model, hasSpiral }: Sight) => {
-    arrows.visible = hasSpiral;
-    const path = hasSpiral ? spiralOver(model) : null;
-    setLine(lines.spiral, path && pairsOf(path));
-    if (path === null) return;
-    // The way up to the chosen stitch is a part of the same line.
-    const { attributes } = lines.spiral.geometry;
-    lines.worked.geometry.dispose();
-    lines.worked.geometry = new LineSegmentsGeometry();
-    lines.worked.geometry.setAttribute('instanceStart', attributes.instanceStart);
-    lines.worked.geometry.setAttribute('instanceEnd', attributes.instanceEnd);
-    arrows.geometry.dispose();
-    const { positions, offsets } = arrowsAlong(path, model);
-    arrows.geometry = new BufferGeometry()
-      .setAttribute('position', new BufferAttribute(positions, 3))
-      .setAttribute('offset', new BufferAttribute(offsets, 3));
-  };
-
   const layPoint = ({ model: { drawn: shape }, selection }: Sight) => {
     const chosen =
       selection === null
@@ -268,30 +215,23 @@ export function createScene(
             ];
     // An older object can have fewer points.
     const there = chosen.filter((path) => path !== undefined).map(pairsOf);
-    const all = there.length === 0 ? null : Float32Array.from(there.flatMap((path) => [...path]));
-    setLine(lines.point, all);
-    setLine(lines.pointBehind, all);
+    const pairs = Float32Array.from(there.flatMap((path) => [...path]));
+    for (const line of pointLines) {
+      line.visible = pairs.length > 0;
+      if (!line.visible) continue;
+      line.geometry.dispose();
+      line.geometry = new LineSegmentsGeometry().setPositions(pairs);
+    }
   };
 
   const show = (next: Sight) => {
     const before = sight;
     sight = next;
     const isNew = before?.model !== next.model;
-    const { model, hasDrawn, chosen } = next;
-    if (isNew) {
-      layModel(model);
-      setLine(lines.net, model.drawn.net);
-      setLine(lines.netBehind, model.drawn.net);
-    }
-    if (isNew || before?.cut !== next.cut) layCut(next);
-    if (isNew || before?.hasSpiral !== next.hasSpiral) laySpiral(next);
+    const { model, chosen } = next;
+    if (isNew) layModel(model);
     if (isNew || before?.selection !== next.selection) layPoint(next);
 
-    lines.net.visible = hasDrawn;
-    lines.netBehind.visible = hasDrawn;
-    lines.cutDrawn.visible = hasDrawn && next.cut !== null;
-    lines.cutFabric.material.color = hasDrawn ? colours.section : colours.fabric;
-    uniforms.hasDrawn.value = hasDrawn;
     uniforms.isOld.value = next.isOld;
     const { firstParent, parents, count: all } = model.stitches;
     const mark = next.isOld ? null : chosen;
@@ -307,25 +247,10 @@ export function createScene(
     const worked = next.isOld ? null : next.upTo;
     toCome.visible = worked !== null;
     uniforms.worked.value = worked ?? all;
-    if (next.cut !== null) {
-      lines.cutFabric.geometry.instanceCount = workedPairs(next.cut.edges, worked ?? all);
-    }
-
-    // Once a stitch is chosen the way up to it stands out.
-    lines.worked.visible = next.hasSpiral && mark !== null && mark.stitch > 0;
-    if (mark !== null) lines.worked.geometry.instanceCount = mark.stitch;
-    lines.spiral.visible = next.hasSpiral && worked === null;
-    // Every one has three corners.
-    const every = arrowSpacing(model);
-    const passed = worked === null ? Number.POSITIVE_INFINITY : Math.ceil((worked - 2) / every);
-    arrows.geometry.setDrawRange(0, 3 * Math.max(0, passed));
 
     const { startsAt, isOld } = next;
     const isOther = before?.wanted !== next.wanted;
     if (isOther) wanted = next.wanted && ringsOf(next.wanted, startsAt);
-    if (before?.proposal !== next.proposal) {
-      proposal = next.proposal && ringsOf(next.proposal, startsAt);
-    }
     // A shape that cannot be crocheted is in view as well, however much larger it is.
     if (isNew || before?.isOld !== isOld || (isOld && isOther)) {
       const extent = { ...model.bounds, places: model.drawn.positions };
@@ -346,10 +271,8 @@ export function createScene(
       1 - ((event.clientY - top) / height) * 2,
     );
     raycaster.setFromCamera(at, view.camera);
-    const { cut, model } = sight;
-    const hit = raycaster
-      .intersectObject(fabric)
-      .find(({ point }) => cut === null || !isCutAway(cut.plane, point));
+    const { model } = sight;
+    const [hit] = raycaster.intersectObject(fabric);
     if (hit?.faceIndex == null) return null;
     const tile = Math.floor((hit.faceIndex * 3) / TILE_TRIANGLES.length);
     const stitch = model.net.stitches[tile];
@@ -402,7 +325,13 @@ export function createScene(
     const { clientWidth, clientHeight } = host;
     if (clientWidth === 0 || clientHeight === 0) return;
     renderer.setSize(clientWidth, clientHeight);
-    view.setSize(clientWidth, clientHeight);
+    const style = getComputedStyle(host);
+    view.setSize(clientWidth, clientHeight, {
+      left: Number.parseFloat(style.paddingLeft),
+      right: Number.parseFloat(style.paddingRight),
+      top: Number.parseFloat(style.paddingTop),
+      bottom: Number.parseFloat(style.paddingBottom),
+    });
   };
   const observer = new ResizeObserver(resize);
   observer.observe(host);
@@ -426,9 +355,6 @@ export function createScene(
     turn: view.turn,
     move: view.move,
     showAll: view.showAll,
-    faceCut: () => {
-      if (sight?.cut != null) view.face(sight.cut.plane.normal);
-    },
     reveal: (stitch) => {
       if (sight === null) return;
       const { place, outward } = markOf(sight.model, stitch);
@@ -447,7 +373,7 @@ export function createScene(
       observer.disconnect();
       theme.removeEventListener('change', repaint);
       view.dispose();
-      for (const { geometry, material } of [fabric, toCome, arrows, ...Object.values(lines)]) {
+      for (const { geometry, material } of [fabric, toCome, ...pointLines]) {
         geometry.dispose();
         material.dispose();
       }
@@ -456,6 +382,14 @@ export function createScene(
       canvas.remove();
     },
   };
+}
+
+/** Where a row, given by coordinates one after the other, is seen furthest to the left. */
+function leftmostOf(row: Float32Array, camera: Camera): Vector3 {
+  const places = Array.from({ length: row.length / 3 }, (_, i) =>
+    new Vector3().fromArray(row, 3 * i).project(camera),
+  );
+  return places.reduce((a, b) => (b.x < a.x ? b : a));
 }
 
 /** Where a stitch is marked. */
@@ -483,44 +417,4 @@ function pairsOf(path: Float32Array): Float32Array {
   const pairs = new Float32Array(6 * parts);
   for (let i = 0; i < parts; i++) pairs.set(path.subarray(3 * i, 3 * i + 6), 6 * i);
   return pairs;
-}
-
-/** From stitch to stitch, a little above the fabric. */
-const spiralOver = ({ places, outward, stitches: { count }, stitchWidth }: ObjectModel) =>
-  places.slice(0, 3 * count).map((value, i) => value + (stitchWidth / 16) * outward[i]);
-
-/** How long the object is in the direction in which it is longest, in mm. */
-const longestOf = ({ bounds: { from, to } }: ObjectModel) =>
-  Math.max(to.x - from.x, to.y - from.y, to.z - from.z);
-
-/** Length of the arrows with all of the object in view, in mm. */
-const arrowSize = (model: ObjectModel) => Math.max(0.6 * model.stitchWidth, longestOf(model) / 60);
-/** Stitches from one arrow to the next. */
-const arrowSpacing = (model: ObjectModel) =>
-  Math.max(9, Math.round((8 * arrowSize(model)) / model.stitchWidth));
-
-/** Arrowheads along the spiral, as triangles that lie on the fabric. */
-function arrowsAlong(path: Float32Array, model: ObjectModel) {
-  const positions: number[] = [];
-  const offsets: number[] = [];
-  const [at, ahead, out, side] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
-  for (let i = 3; i < path.length / 3 - 1; i += arrowSpacing(model)) {
-    at.fromArray(path, 3 * i);
-    ahead
-      .fromArray(path, 3 * (i + 1))
-      .sub(side.fromArray(path, 3 * (i - 1)))
-      .normalize();
-    out.fromArray(model.outward, 3 * i);
-    side.crossVectors(ahead, out).normalize();
-    for (const [along, across] of [
-      [0.9, 0],
-      [-0.4, 0.55],
-      [-0.4, -0.55],
-    ]) {
-      positions.push(at.x, at.y, at.z);
-      const offset = out.clone().divideScalar(12).addScaledVector(ahead, along);
-      offsets.push(...offset.addScaledVector(side, across));
-    }
-  }
-  return { positions: Float32Array.from(positions), offsets: Float32Array.from(offsets) };
 }

@@ -1,4 +1,4 @@
-import { formatInstruction, type Instruction, wordsOf } from '@spiral-crochet/core';
+import { formatCount, formatInstruction, type Instruction, wordsOf } from '@spiral-crochet/core';
 import { Check } from 'lucide-react';
 import {
   type KeyboardEvent,
@@ -33,7 +33,7 @@ export interface LineMark {
 
 interface PatternLinesProps {
   readonly sections: readonly Section[];
-  /** They are split by round, and count the stitches of each. */
+  /** They are split by round, and say how many stitches each has. */
   readonly hasRounds: boolean;
   readonly stitches: StitchTable;
   /** What the plain stitch is called. */
@@ -122,13 +122,12 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
   };
 
   let from = 0;
-  const shown = sections.flatMap(({ name, lines: own }) => {
+  const shown = sections.flatMap(({ name, count, lines: own }) => {
     const first = from;
     from += own.length;
     const inPage = own
       .map((line, i) => ({ line, index: first + i }))
       .filter(({ index }) => Math.floor(index / PAGE) === page);
-    const count = own.reduce((sum, { stitches }) => sum + stitches.count, 0);
     return inPage.length === 0 ? [] : [{ name, count, lines: inPage }];
   });
   return (
@@ -156,10 +155,13 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
       >
         {shown.map(({ name, count, lines: own }, i) => (
           // biome-ignore lint/a11y/useSemanticElements: a fieldset cannot be part of a list box
-          <div key={i} role="group" aria-label={`${name}, ${count.toLocaleString('en')} stitches`}>
+          <div key={i} role="group" aria-label={`${name}, ${formatCount(count)} stitches`}>
             <div className="part-title" aria-hidden="true">
-              <span>{name}</span>
-              <small>{count.toLocaleString('en')} stitches</small>
+              <span className="part-made">
+                <span>{name}</span>
+                <small>{formatCount(count)} stitches</small>
+              </span>
+              {hasRounds && <small>around</small>}
             </div>
             {own.map(({ line, index }) => (
               <Option
@@ -181,7 +183,7 @@ export const PatternLines = memo(function PatternLines(props: PatternLinesProps)
       </div>
       {page + 1 < pages && (
         <button type="button" onClick={() => setTurned(page + 1)}>
-          Show the next {Math.min(PAGE, lines.length - (page + 1) * PAGE).toLocaleString('en')}
+          Show the next {formatCount(Math.min(PAGE, lines.length - (page + 1) * PAGE))}
         </button>
       )}
     </>
@@ -257,10 +259,10 @@ const Option = memo(function Option(props: OptionProps) {
         {progress === 'now' && <span className="visually-hidden">You are here: </span>}
         <Words instruction={instruction} step={step} next={next} abbreviation={abbreviation} />
       </span>
-      {around !== null && (
+      {hasRounds && around !== null && (
         <span className="around">
-          {around}
-          <span className="visually-hidden"> {hasRounds ? 'stitches' : 'around'}</span>
+          {formatCount(around)}
+          <span className="visually-hidden"> around</span>
         </span>
       )}
       {isCutShort && <small>{NOT_FULL}</small>}

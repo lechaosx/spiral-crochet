@@ -1,4 +1,3 @@
-import { CircleQuestionMark } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, type ToggleEvent, useId, useRef } from 'react';
 
 interface PopupProps {
@@ -6,7 +5,6 @@ interface PopupProps {
   readonly label: string;
   readonly className?: string;
   readonly opener: ReactNode;
-  readonly isDisabled?: boolean;
   readonly children: ReactNode;
 }
 
@@ -14,7 +12,7 @@ interface PopupProps {
 const [GAP, MARGIN] = [6, 8];
 
 /** A button, and what it opens over everything else, so that nothing has to move for it. */
-export function Popup({ label, className, opener, isDisabled, children }: PopupProps) {
+export function Popup({ label, className, opener, children }: PopupProps) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -36,13 +34,7 @@ export function Popup({ label, className, opener, isDisabled, children }: PopupP
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: only keeps a key from the rest of the page
     <span className="popup-place" onKeyDown={press}>
-      <button
-        ref={button}
-        type="button"
-        className={className}
-        disabled={isDisabled}
-        popoverTarget={id}
-      >
+      <button ref={button} type="button" className={className} popoverTarget={id}>
         {opener}
       </button>
       <div
@@ -68,19 +60,3 @@ export function Popup({ label, className, opener, isDisabled, children }: PopupP
 /** Closes what the pressed thing is in, and gives the focus back to the button that opened it. */
 export const closePopup = (within: Element) =>
   within.closest<HTMLElement>('[popover]')?.hidePopover();
-
-/** Explains what does not change, to whoever asks for it. */
-export const Help = ({ about, children }: { about: string; children: ReactNode }) => (
-  <Popup
-    label={about}
-    className="help-button"
-    opener={
-      <>
-        <CircleQuestionMark aria-hidden="true" />
-        <span className="visually-hidden">{about}</span>
-      </>
-    }
-  >
-    {children}
-  </Popup>
-);

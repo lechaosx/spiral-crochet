@@ -1,13 +1,8 @@
-import { LocateFixed } from 'lucide-react';
 import { type KeyboardEvent, memo, type RefObject, useEffect, useRef, useState } from 'react';
 import type { Selection } from '../editor/selection.ts';
-import { ShowAllButton, ViewButtons } from '../editor/sheet.tsx';
 import type { PatternState, PatternSummary } from '../pattern/summary.ts';
 import type { ProjectContent } from '../projects/project.ts';
 import { usePreferences } from '../ui/preferences.ts';
-import { isCutAway } from './cut.ts';
-import { StitchLegend } from './Legend.tsx';
-import { middleOf } from './model.ts';
 import type { ObjectScene, Sight, Tags } from './scene.ts';
 import type { Seen } from './viewpoint.ts';
 
@@ -16,9 +11,6 @@ interface ObjectViewProps {
   readonly pattern: PatternSummary | null;
   readonly state: PatternState;
   readonly startsAt: ProjectContent['startsAt'];
-  readonly hasDrawn: boolean;
-  readonly hasSpiral: boolean;
-  readonly cut: Sight['cut'];
   readonly chosen: Sight['chosen'];
   readonly upTo: Sight['upTo'];
   /** The stitch at the hook, which is kept in view from close by. */
@@ -26,7 +18,6 @@ interface ObjectViewProps {
   readonly selection: Selection | null;
   readonly parts: Sight['parts'];
   readonly wanted: Sight['wanted'];
-  readonly proposal: Sight['proposal'];
   /** It keeps the way it is turned while something else is in its place. */
   readonly isHidden: boolean;
   readonly onChoose: (stitch: number | null) => void;
@@ -34,65 +25,50 @@ interface ObjectViewProps {
   readonly onWalk: ((key: string) => void) | null;
   /** For a double click. */
   readonly onOpen: (stitch: number) => void;
-  /** Opens the ways to show it, where that is done from here. */
-  readonly onView: (() => void) | null;
+  /** Tells from where it is seen now. */
+  readonly onSeen: (seen: Seen) => void;
+  /** What is told where the object is, to stand beside it. */
+  readonly sizes: Tags['sizes'];
   /** Gives others the scene, to turn it. */
   readonly view: RefObject<ObjectScene | null>;
 }
 
 /** The object in 3D. Dragging turns it, and a click chooses. */
 export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
-  const { pattern, state, startsAt, hasDrawn, hasSpiral, cut, chosen, selection, parts } = props;
-  const { wanted, proposal } = props;
-  const { upTo, hook, isHidden, onChoose, onWalk, onOpen, onView, view } = props;
+  const { pattern, state, startsAt, chosen, selection, parts, wanted } = props;
+  const { upTo, hook, isHidden, onChoose, onWalk, onOpen, onSeen, sizes, view } = props;
   const [{ theme }] = usePreferences();
   const model = pattern?.object ?? null;
   const isOld = state === 'old';
 
   const host = useRef<HTMLDivElement>(null);
-  const start = useRef<HTMLSpanElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
-  const [wantedLine, proposalLine] = [useRef<SVGPathElement>(null), useRef<SVGPathElement>(null)];
+  const wantedLine = useRef<SVGPathElement>(null);
   /** The stitch that was pointed at on the object, which is in view already. */
   const pointedAt = useRef<number | null>(null);
-  const [seen, setSeen] = useState<Seen>('front');
   const { scene, status } = useScene(
     host,
-    { start, chosen: marker, wanted: wantedLine, proposal: proposalLine },
+    { chosen: marker, wanted: wantedLine },
     {
       onChoose: (stitch) => {
         pointedAt.current = stitch;
         onChoose(stitch);
       },
       onOpen,
-      onSeen: setSeen,
+      onSeen,
     },
+    sizes,
   );
   view.current = scene;
 
   useEffect(() => {
     if (scene === null || model === null || isHidden) return;
     scene.show({
-      ...{ model, hasDrawn, hasSpiral, cut, isOld },
+      ...{ model, isOld },
       ...{ chosen, upTo, selection, parts },
-      ...{ wanted, proposal, startsAt },
+      ...{ wanted, startsAt },
     });
-  }, [
-    scene,
-    model,
-    hasDrawn,
-    hasSpiral,
-    cut,
-    isOld,
-    isHidden,
-    chosen,
-    upTo,
-    selection,
-    parts,
-    wanted,
-    proposal,
-    startsAt,
-  ]);
+  }, [scene, model, isOld, isHidden, chosen, upTo, selection, parts, wanted, startsAt]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the theme decides the colours
   useEffect(() => scene?.repaint(), [scene, theme]);
   const stitch = chosen?.stitch ?? null;
@@ -155,71 +131,23 @@ export const ObjectView = memo(function ObjectView(props: ObjectViewProps) {
         aria-label="The object in 3D. Arrow keys turn it, or go from the chosen stitch to the next. Together with Shift they move it. Plus and minus zoom, 0 goes back to the front."
         onKeyDown={press}
       >
-        <span ref={start} className="flag start-flag" hidden>
-          Start
-        </span>
-        <span ref={marker} className="flag stitch-flag" hidden />
+        <span ref={marker} className="stitch-flag" hidden />
         <svg className="outlines" aria-hidden="true">
           <path ref={wantedLine} className="wanted" />
-          <path ref={proposalLine} className="fixed" />
         </svg>
       </div>
-      {onView === null ? (
-        scene !== null &&
-        model !== null && <ViewButtons onZoom={scene.zoom} onShowAll={scene.showAll} />
-      ) : (
-        <div className="views">
-          {/* One at a time leads to where the view is not, in the same place. */}
-          {scene !== null &&
-            (hook !== null && seen !== 'near' ? (
-              <button
-                type="button"
-                className="icon"
-                title="Show where the hook is"
-                onClick={() => scene.approach(hook, true)}
-              >
-                <LocateFixed aria-hidden="true" />
-                <span className="visually-hidden">Show where the hook is</span>
-              </button>
-            ) : (
-              seen !== 'front' && <ShowAllButton onClick={scene.showAll} />
-            ))}
-          <button type="button" className="view-button" onClick={onView}>
-            View
-          </button>
-        </div>
-      )}
-      {scene !== null && pattern && model && !isOld && onView === null && (
-        <StitchLegend
-          model={model}
-          startsAt={startsAt}
-          abbreviation={pattern.stitch.abbreviation}
-        />
-      )}
-      {cut && chosen && model && isCutAway(cut.plane, middleOf(model, chosen.stitch)) && (
-        <p className="mat-note">The chosen stitch is in the part that is cut away.</p>
-      )}
-      {isOld && model !== null && onView === null && (
-        <p className="mat-note old-note" role="status">
-          The dashed shape cannot be crocheted. The stitches are from before the change.
-        </p>
-      )}
-      {model === null && state !== 'updating' && onView === null && (
-        <p className="mat-note">The object appears here once the shape can be crocheted.</p>
-      )}
       {scene === null && status === 'fine' && model !== null && (
         <p className="mat-note waiting">Getting the object ready…</p>
       )}
       {status === 'impossible' && (
         <p className="mat-note" role="status">
-          This browser cannot draw in 3D, because WebGL is switched off or missing. The drawing and
-          the pattern work without it.
+          This browser cannot draw in 3D (WebGL is off or missing). The drawing and the pattern
+          work.
         </p>
       )}
       {status === 'missing' && (
         <p className="mat-note" role="status">
-          The 3D view could not be loaded. Reload the page once you are online. Everything else
-          works.
+          The 3D view could not be loaded. Reload the page once you are online.
         </p>
       )}
     </section>
@@ -237,8 +165,9 @@ interface Answers {
  */
 function useScene(
   host: RefObject<HTMLDivElement | null>,
-  over: { readonly [Name in keyof Tags]: RefObject<Tags[Name] | null> },
+  over: { readonly [Name in keyof Omit<Tags, 'sizes'>]: RefObject<Tags[Name] | null> },
   answers: Answers,
+  sizes: Tags['sizes'],
 ) {
   const [scene, setScene] = useState<ObjectScene | null>(null);
   const [status, setStatus] = useState<'fine' | 'missing' | 'impossible'>('fine');
@@ -247,13 +176,9 @@ function useScene(
   const places = useRef(over);
   useEffect(() => {
     const element = host.current;
-    const { start, chosen, wanted, proposal } = places.current;
-    if (!element || !start.current || !chosen.current) return;
-    if (!wanted.current || !proposal.current) return;
-    const tags: Tags = {
-      ...{ start: start.current, chosen: chosen.current },
-      ...{ wanted: wanted.current, proposal: proposal.current },
-    };
+    const { chosen, wanted } = places.current;
+    if (!element || !chosen.current || !wanted.current) return;
+    const tags: Tags = { chosen: chosen.current, wanted: wanted.current, sizes };
     let made: ObjectScene | null = null;
     let isGone = false;
     const make = async () => {
@@ -285,6 +210,6 @@ function useScene(
       made?.dispose();
       setScene(null);
     };
-  }, [host]);
+  }, [host, sizes]);
   return { scene, status };
 }

@@ -188,9 +188,14 @@ export function wordsOf(phrases: readonly Phrase[], stitch: string, from = 0): W
   });
 }
 
+const COUNTS = new Intl.NumberFormat('en');
+
+/** A count with its thousands set apart. */
+export const formatCount = (count: number): string => COUNTS.format(count);
+
 function formatRun({ code, count }: Run, stitch: string): string {
   const name = code === PLAIN.code ? stitch : code;
-  return count === 1 ? name : `${count} ${name}`;
+  return count === 1 ? name : `${formatCount(count)} ${name}`;
 }
 
 /** `stitch` is the abbreviation of the stitch that the piece is worked in. */
@@ -202,17 +207,17 @@ export const formatPhrases = (phrases: readonly Phrase[], stitch: string): strin
 export function formatInstruction(instruction: Instruction, stitch: string): string {
   switch (instruction.kind) {
     case 'chain':
-      return `Chain ${instruction.count} and join them into a ring without twisting`;
+      return `Chain ${formatCount(instruction.count)} and join them into a ring without twisting`;
     case 'ring':
       return instruction.start === 'chain'
-        ? `${instruction.count} ${stitch}, one in each chain`
-        : `Magic ring: ${instruction.count} ${stitch}`;
+        ? `${formatCount(instruction.count)} ${stitch}, one in each chain`
+        : `Magic ring: ${formatCount(instruction.count)} ${stitch}`;
     case 'work':
       return formatPhrases(instruction.phrases, stitch);
     case 'recount':
-      return `Counted: ${instruction.liveStitches} live stitches`;
+      return `Counted: ${formatCount(instruction.liveStitches)} live stitches`;
     case 'draw-closed':
-      return `Draw the yarn through the last ${instruction.stitches} stitches and pull closed`;
+      return `Draw the yarn through the last ${formatCount(instruction.stitches)} stitches and pull closed`;
   }
 }
 

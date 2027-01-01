@@ -121,13 +121,6 @@ export type Diagnostic =
       readonly radiusMm: number;
       readonly thicknessMm: number;
     }
-  /** An edge at a node, which fabric with a thickness can only round off. */
-  | {
-      readonly kind: 'crease';
-      readonly node: number;
-      readonly distance: number;
-      readonly degrees: number;
-    }
   /** Two layers of fabric are drawn with less room between them than they take. */
   | {
       readonly kind: 'layers-touch';
@@ -287,19 +280,6 @@ function diagnoseCurvature(
   );
 }
 
-function diagnoseCreases({ segments, nodeDistances }: Surface): Diagnostic[] {
-  return segments.slice(1).flatMap((after, i): Diagnostic[] => {
-    const from = segments[i].rows[segments[i].rows.length - 1].slope;
-    const to = after.rows[0].slope;
-    const sine = from.radius * to.z - from.z * to.radius;
-    const cosine = from.radius * to.radius + from.z * to.z;
-    const degrees = (Math.abs(Math.atan2(sine, cosine)) * 180) / Math.PI;
-    return degrees > 1
-      ? [{ kind: 'crease', node: i + 1, distance: nodeDistances[i + 1], degrees }]
-      : [];
-  });
-}
-
 type Crossing = Extract<Diagnostic, { kind: 'self-intersection' }>;
 
 /** Crossings of the meridian with itself, on a polyline through at most a few hundred points. */
@@ -417,7 +397,6 @@ export function diagnoseSurface(surface: Surface, design: Design, last: number):
       }),
     ),
     ...diagnoseCurvature(surface, design, rowHeight, last),
-    ...diagnoseCreases(surface),
     ...diagnoseLayers(surface, design),
   ];
 }

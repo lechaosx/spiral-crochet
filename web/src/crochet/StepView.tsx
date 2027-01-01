@@ -1,3 +1,4 @@
+import { formatCount } from '@spiral-crochet/core';
 import type { ReactNode } from 'react';
 import { pieceOf, type Step } from './steps.ts';
 
@@ -14,14 +15,26 @@ interface StepViewProps {
 export function StepView({ step, within, abbreviation, hasChain }: StepViewProps) {
   const { kind, plain, shaping, around, stitches } = step;
   if (kind === 'chain') {
-    return <Row icon="none" text={`Chain ${around}`} note="joined into a ring, not twisted" />;
+    return (
+      <Row
+        icon="none"
+        text={`Chain ${formatCount(around)}`}
+        note="joined into a ring, not twisted"
+      />
+    );
   }
   if (kind === 'ring') {
     const note = hasChain ? 'one in each chain' : 'into a magic ring';
-    return <Row icon="plain" text={`${stitches} ${abbreviation}`} note={note} />;
+    return <Row icon="plain" text={`${formatCount(stitches)} ${abbreviation}`} note={note} />;
   }
   if (kind === 'end') {
-    return <Row icon="none" text="Pull closed" note={`yarn through the last ${around} stitches`} />;
+    return (
+      <Row
+        icon="none"
+        text="Pull closed"
+        note={`yarn through the last ${formatCount(around)} stitches`}
+      />
+    );
   }
   const piece = pieceOf(step);
   const { before, of } = step.run;
@@ -32,8 +45,8 @@ export function StepView({ step, within, abbreviation, hasChain }: StepViewProps
       {plainLeft > 0 && (
         <Row
           icon="plain"
-          text={`${plainLeft} ${abbreviation}`}
-          note={[within > 0 && `left of ${plain}`, piece].filter(Boolean).join(', ')}
+          text={`${formatCount(plainLeft)} ${abbreviation}`}
+          note={[within > 0 && `left of ${formatCount(plain)}`, piece].filter(Boolean).join(', ')}
         >
           {piece !== null && (
             <span className="run" aria-hidden="true">
@@ -45,10 +58,10 @@ export function StepView({ step, within, abbreviation, hasChain }: StepViewProps
       {shaping && shapingLeft > 0 && (
         <Row
           icon={shaping.code === 'INC' ? 'increase' : 'decrease'}
-          text={shapingLeft === 1 ? shaping.code : `${shapingLeft} ${shaping.code}`}
+          text={shapingLeft === 1 ? shaping.code : `${formatCount(shapingLeft)} ${shaping.code}`}
           note={[
             shaping.code === 'INC' ? 'two into one' : 'two together',
-            shapingLeft < shaping.count && `left of ${shaping.count}`,
+            shapingLeft < shaping.count && `left of ${formatCount(shaping.count)}`,
           ]
             .filter(Boolean)
             .join(', ')}

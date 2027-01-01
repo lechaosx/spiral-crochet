@@ -1,31 +1,29 @@
 /* Following a pattern, on a phone that stands beside the work or on a desktop */
 
-.editor[data-stage="crochet"] {
-  grid-template-areas: "top top top" "left middle right";
-  grid-template-rows: 48px minmax(0, 1fr);
-}
-
-[data-stage="crochet"] .middle {
-  grid-template-rows: minmax(0, 1fr);
-}
-
-/* What is said about a chosen line lies below the object, so that it hides nothing of it. */
-.editor:has(> .right > .accept) .turntable {
-  bottom: calc(18px + var(--control));
+/* What is said about a chosen stitch can be longer than the window. */
+[data-stage="crochet"] > .right {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
 }
 
 .right > :is(.crochet, .accept, .looking, .new-plan) {
-  flex: 1;
-  min-height: 0;
+  flex: none;
   display: flex;
   flex-direction: column;
-  padding: 12px 16px 16px;
+  padding: 12px 6px 16px 16px;
 }
 
 .right > .crochet {
-  overflow-y: auto;
-  scrollbar-width: thin;
   outline: none;
+}
+
+/* What is chosen is said below what is to be done, which stays where it is. */
+.right > .stitch {
+  flex: 1 0 auto;
+  /* The column scrolls it, and has the room for that. */
+  scrollbar-gutter: auto;
+  border-top: 1px solid var(--rule);
 }
 
 .progress {
@@ -173,7 +171,9 @@
   fill: var(--dec);
 }
 
+/* Empty on the last step, and the buttons below stay where they are. */
 .then {
+  min-height: 1lh;
   color: var(--ink-soft);
   font-size: 16px;
 }
@@ -185,9 +185,14 @@
   font: 600 17px / 24px var(--font-narrow);
 }
 
+.around-now {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
 .tools {
   display: flex;
-  justify-content: space-between;
   margin-top: 6px;
 }
 
@@ -202,15 +207,16 @@
   width: 17px;
 }
 
-/* As wide for every count, so that what can be pressed stays the same */
-.tools [aria-expanded] {
-  min-width: 212px;
-  justify-content: flex-start;
-  font-variant-numeric: tabular-nums;
-}
-
 .tools [aria-expanded="true"] svg {
   rotate: 90deg;
+}
+
+.within .number {
+  flex: 0 1 150px;
+}
+
+.within .number input[type="text"] {
+  text-align: center;
 }
 
 /* On a desktop the pattern is always in view. */
@@ -263,27 +269,14 @@
   font-size: 14px;
 }
 
-.counting {
-  display: grid;
-  gap: 8px 12px;
-  align-items: center;
-  padding: 4px 0 8px;
-}
-
-.counting > :last-child {
-  grid-column: 1 / -1;
-}
-
-/* It has the step beside it, or in its place. */
-.done small {
-  display: none;
+/* The list has its place at the end, whether or not anything stands before it. */
+.tools .list-button {
+  margin-left: auto;
 }
 
 /* Another plan, in the place of the step */
 .right > .new-plan {
   gap: 10px;
-  overflow-y: auto;
-  scrollbar-width: thin;
   outline: none;
 }
 
@@ -351,7 +344,6 @@
 
 .accept {
   gap: 10px;
-  overflow-y: auto;
 }
 
 .accept .solid {
@@ -378,28 +370,27 @@
   text-align: left;
 }
 
-/* Over the object, so that nothing has to move for it */
-.plan-card {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  left: 0;
-  right: 0;
-  /* Chromium does not draw the part of a canvas that something opaque hides, and at times leaves out
-     its mirror image at the other end instead. */
-  opacity: 0.99;
+.plan-card,
+.plan-notice {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 12px;
-  border-top: 4px solid var(--marker);
-  background: var(--panel);
-  color: var(--ink);
+  min-width: 0;
+  padding-left: 10px;
+  border-left: 4px solid var(--marker);
   font-weight: 550;
+  line-height: 1.2;
 }
 
-.plan-card > .look {
-  margin-left: auto;
+.over-mat > :is(.plan-card, .plan-notice) {
+  min-height: var(--control);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.look {
+  flex: none;
 }
 
 /* Nobody has to know that it is saved, and that it is not stands over the object. */
@@ -422,37 +413,18 @@
   clip-path: inset(50%);
 }
 
-/* In the bar above the object, whose room is there without it as well */
-.mode-bar > .plan-notice {
-  flex: 0 1 auto;
-  align-self: stretch;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: 6px;
-  padding: 0 4px 0 12px;
-  border-left: 4px solid var(--marker);
-  font-weight: 550;
-  line-height: 1.2;
-}
-
-.plan-notice > .look {
-  flex: none;
-}
-
 .plan-notice .short {
   display: none;
 }
 
-@container middle (width < 640px) {
+@container middle (width < 720px) {
   /* The tools of the drawing take all of the bar. */
   [data-mode="drawing"] .plan-notice {
     display: none;
   }
 }
 
-@container middle (width < 440px) {
+@container middle (width < 560px) {
   .plan-notice .long {
     display: none;
   }
@@ -460,28 +432,14 @@
   .plan-notice .short {
     display: inline;
   }
-}
 
-/* What the bar has to say comes before the help on turning the object. */
-@container middle (width < 280px) {
-  .mode-bar:has(> .plan-notice) > .popup-place {
-    display: none;
-  }
-
-  .mode-bar > .plan-notice > .look {
-    padding: 0 4px;
-  }
-}
-
-@container middle (width < 500px) {
-  .mode-bar > .plan-notice {
+  :is(.plan-notice, .plan-card) {
     gap: 6px;
-    margin-left: 0;
-    padding: 0 0 0 6px;
-    font: 600 17px / 1.1 var(--font-narrow);
+    padding-left: 6px;
+    font: 600 16px / 1 var(--font-narrow);
   }
 
-  .plan-notice > .look {
+  .look {
     padding: 0 7px;
   }
 }
@@ -576,23 +534,6 @@ button.tag.locked:not(.chosen) {
   fill: var(--stitch);
 }
 
-@container middle (width < 460px) {
-  /* What leads on from the place stands below its name. */
-  .place-card:has(.here) {
-    flex-wrap: wrap;
-    padding-bottom: 12px;
-  }
-
-  .place-card:has(.here) .place-name {
-    flex: 1 0 calc(100% - 60px);
-    width: 0;
-  }
-
-  .place-card:has(.here) .link {
-    order: 1;
-  }
-}
-
 /* On a touch screen the button is as large as the panel allows. */
 @media (pointer: coarse) {
   .move {
@@ -604,16 +545,35 @@ button.tag.locked:not(.chosen) {
   }
 }
 
-@media (width < 940px) {
-  .plan-card {
-    padding: 4px 8px;
-    font-size: 14px;
-  }
-}
-
 @media (width < 760px), (height < 480px) {
   .right .list-button {
     display: inline-flex;
+  }
+
+  .place-card {
+    display: inline-flex;
+  }
+
+  /* What is said about a chosen line lies below the object, so that it hides nothing of it. */
+  .editor:has(> .right > .accept) .turntable {
+    bottom: var(--bar-height);
+  }
+
+  .right > .stitch {
+    order: -1;
+    flex: 1 1 0;
+    scrollbar-gutter: stable;
+    border: 0;
+  }
+
+  /* A second press on what closes it would meet the list. */
+  .editor:not([data-detailed]) .lines {
+    animation: arrive 0.6s;
+  }
+
+  .right > :is(.crochet, .new-plan) {
+    flex: 1;
+    min-height: 0;
   }
 
   /* The buttons stay at the lower edge, and the step takes the room above them. */
@@ -622,10 +582,17 @@ button.tag.locked:not(.chosen) {
     grid-template:
       "progress" auto
       "now" minmax(0, 1fr)
+      "around" auto
       "tools" auto
       "move" auto
       / minmax(0, 1fr);
     overflow: visible;
+  }
+
+  /* The stitch has the room of the list or of the step, and the buttons below stay. */
+  .editor:not([data-detailed]) .right > .stitch,
+  [data-detailed] .right > .crochet {
+    display: none;
   }
 
   .crochet > .now {
@@ -646,6 +613,11 @@ button.tag.locked:not(.chosen) {
     margin: 0;
   }
 
+  .around-now {
+    grid-area: around;
+    margin-top: 0;
+  }
+
   .tools {
     grid-area: tools;
   }
@@ -654,30 +626,25 @@ button.tag.locked:not(.chosen) {
     grid-area: move;
   }
 
-  /* A count takes the place of the step, which the button names then. */
-  .counting {
+  /* It stands below the step, which makes room for it. */
+  .within {
     grid-area: now;
+    position: relative;
+    align-self: end;
+  }
+
+  .within .field {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .within label {
     margin: 0;
-    border: 0;
-    overflow-y: auto;
-    scrollbar-width: thin;
   }
 
-  .crochet:has(> .counting) .now {
-    visibility: hidden;
-  }
-
-  .now > .taken {
-    visibility: visible;
-  }
-
-  .done small {
-    display: block;
-  }
-
-  .counting {
-    grid-template-columns: 1fr 1fr;
-    align-content: start;
+  .crochet:has(> .within) > .now {
+    padding-bottom: calc(var(--control) + 6px);
   }
 
   .new-plan .actions {
@@ -687,10 +654,6 @@ button.tag.locked:not(.chosen) {
     background: var(--panel);
   }
 
-  .accept .hint {
-    display: none;
-  }
-
   /* The list and what to do take turns. */
   [data-tab="step"] .left {
     display: none;
@@ -698,21 +661,8 @@ button.tag.locked:not(.chosen) {
 }
 
 @media (760px <= width < 940px) and (height >= 480px) {
-  .editor[data-stage="crochet"] {
-    grid-template-columns: 220px minmax(0, 1fr) 264px;
-  }
-
-  .share svg {
-    display: none;
-  }
-
-  /* Over what is said about the chosen stitch, which takes the width */
-  [data-stage="crochet"] .views {
-    bottom: calc(18px + var(--control));
-  }
-
-  .place-card {
-    max-width: calc(100% - 24px);
+  .round-now {
+    font-size: 16px;
   }
 
   .looking .return {
@@ -724,23 +674,24 @@ button.tag.locked:not(.chosen) {
 @media (width < 760px) and (height >= 480px), (width < 560px) {
   .editor[data-stage="crochet"] {
     grid-template:
-      "top" 48px
+      "top" var(--header)
       "middle" 38dvh
       "left" minmax(0, 1fr)
       "right" auto
       / minmax(0, 1fr);
   }
 
-  [data-stage="crochet"][data-tab="step"] .right {
+  [data-stage="crochet"] > .left {
+    grid-area: left;
+  }
+
+  [data-stage="crochet"] > .right {
+    grid-area: right;
+    border: 0;
+  }
+
+  [data-stage="crochet"]:is([data-tab="step"], [data-detailed]) .right {
     grid-row: 3 / -1;
-  }
-
-  [data-stage="crochet"] .chip {
-    display: none;
-  }
-
-  [data-stage="crochet"] .more-button {
-    margin-left: auto;
   }
 
   .right > :is(.crochet, .accept, .looking, .new-plan) {
@@ -759,7 +710,7 @@ button.tag.locked:not(.chosen) {
 
 @media (width < 760px) and (480px <= height < 700px) {
   .editor[data-stage="crochet"] {
-    grid-template-rows: 48px 32dvh minmax(0, 1fr) auto;
+    grid-template-rows: var(--header) 32dvh minmax(0, 1fr) auto;
   }
 
   .right > :is(.crochet, .accept, .looking, .new-plan) {
@@ -768,10 +719,6 @@ button.tag.locked:not(.chosen) {
 
   .progress {
     margin-bottom: 4px;
-  }
-
-  .counting {
-    row-gap: 2px;
   }
 
   .tools,
@@ -790,26 +737,6 @@ button.tag.locked:not(.chosen) {
 
 /* All that there is to decide on is in view, however low the window is. */
 @media (width < 760px) and (height < 700px), (height < 480px) {
-  .counting {
-    gap: 6px 12px;
-    padding-block: 0;
-  }
-
-  .counting > .field:last-child {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .counting > .field:last-child legend {
-    float: left;
-    margin: 0;
-  }
-
-  .counting > .field:last-child .options {
-    flex: 1;
-  }
-
   .right > .new-plan {
     gap: 4px;
     line-height: 1.3;
@@ -820,18 +747,14 @@ button.tag.locked:not(.chosen) {
 @media (width >= 560px) and (height < 480px) {
   .editor[data-stage="crochet"] {
     grid-template:
-      "top top" 44px
+      "top top" var(--header)
       "middle left" minmax(0, 1fr)
       "middle right" auto
       / minmax(0, 1fr) clamp(300px, 46vw, 420px);
   }
 
-  [data-stage="crochet"][data-tab="step"] .right {
+  [data-stage="crochet"]:is([data-tab="step"], [data-detailed]) .right {
     grid-row: 2 / -1;
-  }
-
-  [data-stage="crochet"] .sheet {
-    grid-area: 2 / 2 / -1 / -1;
   }
 
   [data-stage="crochet"] .left {
@@ -851,6 +774,14 @@ button.tag.locked:not(.chosen) {
     margin-top: 2px;
   }
 
+  .crochet:has(> .within) > .now {
+    --beside: 0px;
+  }
+
+  .crochet:has(> .within) :is(.last, .then, .round-now) {
+    display: none;
+  }
+
   .looking {
     gap: 4px 8px;
   }
@@ -865,15 +796,6 @@ button.tag.locked:not(.chosen) {
     margin-top: 2px;
   }
 
-  .counting {
-    row-gap: 2px;
-  }
-
-  .place-card {
-    left: 6px;
-    max-width: calc(100% - var(--control) - 84px);
-  }
-
   .move {
     --done: 60px;
   }
@@ -883,39 +805,8 @@ button.tag.locked:not(.chosen) {
   }
 }
 
-/* The object is too narrow for what is said about the chosen stitch to stand beside the views. */
-@media (560px <= width < 700px) and (height < 480px) {
-  .place-card {
-    max-width: calc(100% - 12px);
-  }
-
-  [data-stage="crochet"] .views {
-    bottom: calc(12px + var(--control));
-  }
-}
-
-/* Below the views there is room for one row only. */
-@media (760px <= width < 940px) and (height >= 480px), (560px <= width < 700px) and (height < 480px) {
-  .place-card:has(.here) {
-    flex-wrap: nowrap;
-    padding-bottom: 0;
-    font: 600 17px / 1.1 var(--font-narrow);
-  }
-
-  .place-card:has(.here) .place-name {
-    flex: 0 1 auto;
-    width: auto;
-  }
-
-  .place-card:has(.here) .link {
-    order: 0;
-    font: inherit;
-  }
-}
-
 /* Where even that does not fit, a shadow says that there is more. */
 @media (height < 340px) {
-  .counting,
   .new-plan {
     background:
       linear-gradient(var(--panel), var(--panel)) bottom / 100% 14px local no-repeat,

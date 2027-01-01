@@ -11,14 +11,11 @@ import {
   canBeOval,
   canRemoveNode,
   drawnHandle,
-  letGo,
-  makeEven,
   measurePlacement,
   moveHandle,
   moveNode,
   moveSection,
   removePart,
-  resizeEven,
   resizeNode,
   setCurve,
   setFabricLength,
@@ -89,7 +86,7 @@ function editsOf(shape: Shape, begun: number, pick: (from: number, to: number) =
   const join: Join = (['corner', 'smooth', 'extra-smooth'] as const)[Math.floor(pick(0, 3))];
   const handle = drawnHandle(shape, part, 'out');
   const edits: Record<string, () => Shape> = {
-    size: () => resizeEven(shape, node, sizeOf(shape, node) * pick(0.8, 1.3)),
+    size: () => resizeNode(shape, node, sizeOf(shape, node) * pick(0.8, 1.3)),
     move: () => moveNode(shape, node, { r: Math.max(8, r + pick(-15, 15)), z: z + pick(-4, 15) }),
     'move by its side': () =>
       part > begun ? moveSection(shape, part, { r: pick(-4, 9), z: pick(-3, 9) }) : shape,
@@ -97,8 +94,7 @@ function editsOf(shape: Shape, begun: number, pick: (from: number, to: number) =
     'fabric length': () =>
       setFabricLength(shape, part, sketchOf(shape)[part].fabricMm * pick(1, 1.3)),
     measure: () => measurePlacement(shape, part, pick(0, 1) < 0.5 ? 'rise' : 'fabricLength'),
-    even: () => makeEven(shape, part),
-    'let go': () => letGo(shape, part),
+    even: () => resizeNode(shape, node, sizeOf(shape, part)),
     type: () =>
       kind === 'oval' && !canBeOval(shape, part)
         ? shape
@@ -223,7 +219,7 @@ describe('parts that are begun', () => {
   });
 
   it('do not follow a side that is tilted behind them', () => {
-    const wider = withPartsOf(ROUND_HAT, resizeEven(letGo(ROUND_HAT, 1), 2, 560), 1)!;
+    const wider = withPartsOf(ROUND_HAT, resizeNode(ROUND_HAT, 2, 560), 1)!;
     expect(sizeOf(wider, 2)).toBeCloseTo(560, 6);
     expect(changeOf(ROUND_HAT, wider, 1).mm).toBeLessThan(0.01);
     expect(sketchOf(wider)[0].join).toBe('corner');
@@ -242,7 +238,7 @@ describe('parts that are begun', () => {
   it('do not creep, however often what follows is changed a little', () => {
     let shape = ROUND_HAT;
     for (let i = 0; i < 30; i++) {
-      shape = withPartsOf(ROUND_HAT, resizeEven(letGo(shape, 1), 2, sizeOf(shape, 2) + 0.8), 1)!;
+      shape = withPartsOf(ROUND_HAT, resizeNode(shape, 2, sizeOf(shape, 2) + 0.8), 1)!;
     }
     expect(sizeOf(shape, 2)).toBeCloseTo(sizeOf(ROUND_HAT, 2) + 24, 6);
     expect(changeOf(ROUND_HAT, shape, 1).mm).toBeLessThan(0.51);

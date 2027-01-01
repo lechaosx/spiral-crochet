@@ -1,5 +1,5 @@
 import { type Join, partNames, type RowProfile, sampleCurve } from '@spiral-crochet/core';
-import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useMemo, useRef, useState } from 'react';
 import type { Spot } from '../pattern/spot.ts';
 import type { Finding } from '../pattern/summary.ts';
 import {
@@ -7,7 +7,6 @@ import {
   canRemoveNode,
   drawnHandle,
   fabricOf,
-  isEven,
   moveHandle,
   moveNode,
   moveSection,
@@ -34,7 +33,7 @@ import { formatLength, MEASURES, radiusPer } from '../units.ts';
 import type { FindingEntry } from './Findings.tsx';
 import { type SizeTag, SizeTags, TAG_WIDTH } from './SizeTags.tsx';
 import { isSelected, type Selection } from './selection.ts';
-import { Grid, linePath, type Place, useSheet, ViewButtons } from './sheet.tsx';
+import { Grid, linePath, type Place, useSheet } from './sheet.tsx';
 import { WeightIcon } from './WeightIcon.tsx';
 
 export interface DrawingProps {
@@ -47,6 +46,8 @@ export interface DrawingProps {
   readonly onCommit: (shape: Shape, joins?: string) => void;
   /** Parts that are crocheted, or begun, and stay as they are. */
   readonly begun: number;
+  /** Gives others the way back to all of it. */
+  readonly showAll: RefObject<() => void>;
 }
 
 /** Whether a point belongs to what is crocheted. */
@@ -58,7 +59,6 @@ interface SideDrawingProps extends DrawingProps {
   readonly activeFinding: Finding | null;
   readonly onFinding: (finding: Finding) => void;
   /** What the object would be with a problem solved. */
-  readonly proposal: Shape | null;
   /** The size that is typed from the beginning, by its key. */
   readonly typedSize: string | null;
 }
@@ -78,7 +78,7 @@ const HOLD = { least: 12, most: 22 };
 /** The object from the side, as large as it will be, to change its shape by hand. */
 export function Drawing(props: SideDrawingProps) {
   const { shape, startsAt, selection, onSelect, onPreview, onCommit, seenFrom } = props;
-  const { findings, activeFinding, proposal, begun, typedSize } = props;
+  const { findings, activeFinding, begun, typedSize, showAll } = props;
   const [{ unit, measure, isSnapping }, setPreferences] = usePreferences();
   const [snap, setSnap] = useState<Snap | null>(null);
   /** Where a click on the chosen side would add a point, from 0 to 1 along it. */
@@ -164,6 +164,7 @@ export function Drawing(props: SideDrawingProps) {
     },
   });
   const { svg, size, view, at, press } = sheet;
+  showAll.current = sheet.showAll;
   const placeOf = (index: number) => at(centreAt(index) + positions[index].r, positions[index].z);
   const pressed = useRef<Grip | null>(null);
   const hold = (event: React.PointerEvent, grip: Grip) => {
@@ -431,7 +432,6 @@ export function Drawing(props: SideDrawingProps) {
         column: 'right',
         y,
         isChosen: chosenPoint === index,
-        isEven: index > 0 && isEven(shape, index - 1),
         isLocked: isPointLocked(index, begun),
         onChoose: () => onSelect({ kind: 'point', index }),
         onCommit: (mm, joins) => onCommit(resizeEven(shape, index, mm / MEASURES[measure]), joins),
@@ -517,7 +517,6 @@ export function Drawing(props: SideDrawingProps) {
                 />
               ),
           )}
-        {proposal !== null && <path className="proposal" d={silhouetteOf(proposal)} />}
         {sketch.map((segment, index) => {
           const path = linePath(segment.rows.map(onSide));
           const isChosen = chosenSide === index;
@@ -634,7 +633,7 @@ export function Drawing(props: SideDrawingProps) {
           {marks.map(({ finding, weight, title, spot }, i) => {
             const x = Math.max(columns.left + TAG_WIDTH + 13, spot.x - 28);
             return (
-              // biome-ignore lint/a11y/noStaticElementInteractions: the panel offers the same
+              // biome-ignore lint/a11y/noStaticElementInteractions: it only follows the pointer
               <g
                 key={i}
                 className={`mark ${weight}`}
@@ -652,7 +651,7 @@ export function Drawing(props: SideDrawingProps) {
             );
           })}
           {handles.map(({ index, side: handleSide, to }) => (
-            // biome-ignore lint/a11y/noStaticElementInteractions: the panel offers the same
+            // biome-ignore lint/a11y/noStaticElementInteractions: it only follows the pointer
             <g
               key={`${index} ${handleSide}`}
               className="handle"
@@ -680,7 +679,6 @@ export function Drawing(props: SideDrawingProps) {
       </button>
       <SizeTags tags={tags} unit={unit} columns={columns} height={tagHeight} openKey={typedSize} />
       {!isRound && <p className="mat-note">The line is drawn as if it were round.</p>}
-      <ViewButtons onZoom={(factor) => sheet.zoom(factor)} onShowAll={sheet.showAll} />
     </div>
   );
 }
@@ -691,7 +689,7 @@ const JOINED: Record<Join, string> = {
   'extra-smooth': 'extra smoothly',
 };
 
-/** Handles of the free sides beside what is chosen. */
+/** Handles of the sides beside what is chosen that can be bent. */
 function handlesOf(shape: Shape, selection: Selection | null) {
   if (selection === null) return [];
   const { kind, index } = selection;

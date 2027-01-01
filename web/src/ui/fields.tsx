@@ -4,35 +4,25 @@ import { formatNumber, parseLength, parseNumber, UNITS, type Unit } from '../uni
 interface FieldProps {
   readonly label: string;
   readonly isLabelHidden?: boolean;
-  /**
-   * What to say below it. A string of any length, also none, keeps its room free for an error, which
-   * else stands in the place of the label.
-   */
+  /** What to say below it, where an error stands instead. Without it that covers the label. */
   readonly hint?: ReactNode;
-  /** Lines that the hint can take, for which room is kept. */
-  readonly lines?: 1 | 2 | 4;
 }
 
 /** What follows from a field, or what is wrong with it, always in the same place. */
-function Below({
-  id,
-  hint,
-  error,
-  lines = 1,
-}: { id: string; error: string | null } & Omit<FieldProps, 'label'>) {
-  if (hint === undefined && error === null) return null;
-  return error === null ? (
-    <p id={id} className={`below lines-${lines}`}>
-      {hint}
-    </p>
-  ) : (
-    <p
-      id={id}
-      className={`below lines-${lines} error ${hint === undefined ? 'over' : ''}`}
-      role="alert"
-    >
-      {error}
-    </p>
+function Below({ id, hint, error }: { id: string; hint: ReactNode; error: string | null }) {
+  if (error !== null) {
+    return (
+      <p id={id} className={`below error ${hint ? '' : 'over'}`} role="alert">
+        {error}
+      </p>
+    );
+  }
+  return (
+    hint && (
+      <p id={id} className="below">
+        {hint}
+      </p>
+    )
   );
 }
 
@@ -90,7 +80,7 @@ interface TextNumberProps extends FieldProps {
 }
 
 function TextNumber(props: TextNumberProps) {
-  const { label, isLabelHidden, hint, lines, text, suffix, parse, refuse, example } = props;
+  const { label, isLabelHidden, hint, text, suffix, parse, refuse, example } = props;
   const { isDisabled = false, onCommit, onStep } = props;
   const id = useId();
   const { input, error, press, isTyping } = useTyping(text, (typed) => {
@@ -132,7 +122,7 @@ function TextNumber(props: TextNumberProps) {
             id={id}
             inputMode="decimal"
             disabled={isDisabled}
-            aria-describedby={hint !== undefined || error ? `${id}-below` : undefined}
+            aria-describedby={hint || error ? `${id}-below` : undefined}
             onFocus={(event) => event.target.select()}
             onKeyDown={pressKey}
           />
@@ -141,7 +131,7 @@ function TextNumber(props: TextNumberProps) {
         </div>
         {props.children}
       </div>
-      <Below id={`${id}-below`} {...{ hint, error, lines }} />
+      <Below id={`${id}-below`} {...{ hint, error }} />
     </div>
   );
 }
@@ -155,7 +145,7 @@ interface TextFieldProps extends FieldProps {
 }
 
 export function TextField(props: TextFieldProps) {
-  const { label, isLabelHidden, hint, lines, text, suggestions, refuse, onCommit } = props;
+  const { label, isLabelHidden, hint, text, suggestions, refuse, onCommit } = props;
   const id = useId();
   const { input, error, press } = useTyping(text, (typed) => {
     const value = typed.trim();
@@ -173,7 +163,7 @@ export function TextField(props: TextFieldProps) {
         {...input}
         id={id}
         list={suggestions && `${id}-suggestions`}
-        aria-describedby={hint !== undefined || error ? `${id}-below` : undefined}
+        aria-describedby={hint || error ? `${id}-below` : undefined}
         onKeyDown={press}
       />
       {suggestions && (
@@ -183,7 +173,7 @@ export function TextField(props: TextFieldProps) {
           ))}
         </datalist>
       )}
-      <Below id={`${id}-below`} {...{ hint, error, lines }} />
+      <Below id={`${id}-below`} {...{ hint, error }} />
     </div>
   );
 }
@@ -361,15 +351,17 @@ interface ChoiceProps<T extends string> extends FieldProps {
     readonly isDisabled?: boolean;
   }[];
   readonly onChange: (value: T) => void;
+  /** The one that is chosen already is pressed. */
+  readonly onConfirm?: () => void;
 }
 
 /** One of a few options, all in view. */
 export function Choice<T extends string>(props: ChoiceProps<T>) {
-  const { label, isLabelHidden, hint, lines, value, options, onChange } = props;
+  const { label, isLabelHidden, hint, value, options, onChange, onConfirm } = props;
   const id = useId();
   const isPictured = options.some(({ picture }) => picture !== undefined);
   return (
-    <fieldset className="field" aria-describedby={hint !== undefined ? `${id}-below` : undefined}>
+    <fieldset className="field" aria-describedby={hint ? `${id}-below` : undefined}>
       <legend className={isLabelHidden ? 'visually-hidden' : undefined}>{label}</legend>
       <div className={isPictured ? 'options pictured' : 'options'}>
         {options.map((option) => (
@@ -380,6 +372,7 @@ export function Choice<T extends string>(props: ChoiceProps<T>) {
               checked={value === option.value}
               disabled={option.isDisabled}
               onChange={() => onChange(option.value)}
+              onClick={() => value === option.value && onConfirm?.()}
             />
             <span>
               {option.picture}
@@ -388,7 +381,7 @@ export function Choice<T extends string>(props: ChoiceProps<T>) {
           </label>
         ))}
       </div>
-      <Below id={`${id}-below`} error={null} {...{ hint, lines }} />
+      <Below id={`${id}-below`} error={null} hint={hint} />
     </fieldset>
   );
 }

@@ -14,7 +14,7 @@
 .start {
   height: 100dvh;
   display: grid;
-  grid-template-rows: 48px minmax(0, 1fr);
+  grid-template-rows: var(--header) minmax(0, 1fr);
 }
 
 .start > .top {
@@ -323,7 +323,7 @@
 @media (width < 760px) {
   .start {
     --bar: 60px;
-    grid-template-rows: 48px minmax(0, 1fr) var(--bar);
+    grid-template-rows: var(--header) minmax(0, 1fr) var(--bar);
   }
 
   .start > main {

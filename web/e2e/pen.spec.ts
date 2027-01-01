@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { field, patternLines, settled, test } from './helpers.ts';
+import { field, patternLines, settled, test, zoomIn } from './helpers.ts';
 
 async function begin(page: Page) {
   await page.goto('/');
@@ -65,9 +65,8 @@ test('a click on the centre line closes the object', async ({ page }) => {
   await click(120, 200);
   await click(1, 300);
   await settled(page);
-  await page.locator('.row.whole').click();
-  await expect(page.getByLabel('Pulled closed')).toBeChecked();
   await expect(parts(page)).toHaveCount(3);
+  expect(await patternLines(page)).toContain('pull closed');
 });
 
 for (const [way, end] of [
@@ -141,7 +140,7 @@ test('what is typed comes into view, whatever its size', async ({ page }) => {
   await page.keyboard.type('500');
   await page.keyboard.press('Enter');
   await expect(points(page)).toHaveCount(2);
-  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Zoom in' }).click();
+  await zoomIn(page, 5);
   await page.getByRole('button', { name: 'Show all of it' }).click();
   await expect(areInView).toPass();
 });

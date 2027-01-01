@@ -10,16 +10,17 @@ import {
 import { asWorked, placesOf } from '../object/model.ts';
 import { stitchesOfParts } from '../object/parts.ts';
 import type { ProjectContent } from '../projects/project.ts';
-import { isSameObject, movesToStart, operationsIn, type Plan } from '../projects/work.ts';
+import {
+  isSameObject,
+  movesToStart,
+  operationsIn,
+  type Plan,
+  type Work,
+} from '../projects/work.ts';
 
 /** An object to find the pattern of, and what is crocheted of it. */
 export interface Asked extends Pick<ProjectContent, 'design' | 'startsAt'> {
-  readonly work?: {
-    readonly plans: readonly Plan[];
-    readonly made: number;
-    /** The live stitches as they were counted, if they were. */
-    readonly counted: number | null;
-  } | null;
+  readonly work?: Pick<Work, 'plans' | 'made'> | null;
 }
 
 /** A pattern that can be taken. */
@@ -80,39 +81,25 @@ export function patternOf({ design: drawn, startsAt, work }: Asked): {
   const current = work?.plans.at(-1);
   if (!work || current === undefined) return offered(generate(design), null, 0);
 
-  const { made, counted } = work;
+  const { made } = work;
   const { record } = current;
   const all = operationsIn(record);
-  let done = Math.min(all, Math.max(0, made - movesToStart(record)));
-  // Counting again corrects the count before.
-  const isCountAt = (one: Worked, index: number) =>
-    /^\d/.test(firstOf(one, index + 1)[index] ?? '');
-  const isRecount = counted !== null && isCountAt(record, done - 1);
-  if (isRecount) done--;
+  const done = Math.min(all, Math.max(0, made - movesToStart(record)));
   const before = restored(current);
   if (!before.ok) return { generation: before, offer: null };
-  const { operations, ringStitches } = before.pattern;
-  const live = operations[done - 1]?.live ?? ringStitches;
-  const isOff = counted !== null && counted !== live;
 
-  if (!isOff) {
-    const fitting = work.plans.findLast(
-      (plan) =>
-        isSameObject(plan.content, { design: drawn, startsAt }) &&
-        isSameWork(plan.record, record, done) &&
-        !(isRecount && isCountAt(plan.record, done)),
-    );
-    const isDone = done === all && !isRecount;
-    const kept = fitting ?? (isDone ? current : undefined);
-    if (kept !== undefined) {
-      const generation = kept === current ? before : restored(kept);
-      const isOther = !isSameWork(kept.record, record);
-      const offer = { record: kept.record, kept: kept.kept, made: made - +isRecount, isOther };
-      return { generation, offer: generation.ok ? offer : null };
-    }
+  const fitting = work.plans.findLast(
+    (plan) =>
+      isSameObject(plan.content, { design: drawn, startsAt }) &&
+      isSameWork(plan.record, record, done),
+  );
+  const kept = fitting ?? (done === all ? current : undefined);
+  if (kept !== undefined) {
+    const generation = kept === current ? before : restored(kept);
+    const isOther = !isSameWork(kept.record, record);
+    const offer = { record: kept.record, kept: kept.kept, made, isOther };
+    return { generation, offer: generation.ok ? offer : null };
   }
   if (made === 0) return offered(generate(design), null, 0);
-  const kept = done + +isOff;
-  const worked = workedSoFar(before, done, isOff ? counted : null);
-  return offered(replan(design, worked), kept, movesToStart(record) + kept);
+  return offered(replan(design, workedSoFar(before, done)), done, movesToStart(record) + done);
 }

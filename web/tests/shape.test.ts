@@ -15,10 +15,9 @@ import {
   arcOf,
   canBeOval,
   drawnHandle,
+  endedAsDrawn,
   hasRoomFor,
   hasRoomToTurn,
-  letGo,
-  makeEven,
   measurePlacement,
   moveHandle,
   moveNode,
@@ -109,8 +108,7 @@ it.each(STARTING_SHAPES)(
     const generation = generate(content.design);
     const kinds = generation.diagnostics.map(({ kind }) => kind);
     expect(generation.ok).toBe(true);
-    // Soft edges of a flat bottom are meant.
-    expect(kinds.filter((kind) => kind !== 'crease')).toEqual([]);
+    expect(kinds).toEqual([]);
   },
 );
 
@@ -269,36 +267,49 @@ describe('a part whose ends are equally wide', () => {
   const roundHat = shapeOf('round-hat');
   const across = (shape: Shape) => positionsOf(shape).map(({ r }) => Math.round(2 * r));
 
-  it('stays so when either end gets another size', () => {
+  it('stays so when the point where it begins is sized or dragged', () => {
     expect(across(resizeEven(roundHat, 1, 200 * Math.PI))).toEqual([0, 200, 200]);
-    expect(across(resizeEven(roundHat, 2, 200 * Math.PI))).toEqual([0, 200, 200]);
+    expect(across(moveNode(roundHat, 1, { r: 100, z: 85 }))).toEqual([0, 200, 200]);
     const split = addNode(roundHat, 1, 0.5);
-    expect(across(resizeEven(split, 2, 200 * Math.PI))).toEqual([0, 200, 200, 200]);
+    expect(across(resizeEven(split, 1, 200 * Math.PI))).toEqual([0, 200, 200, 200]);
   });
 
-  it('stays so when the point where it begins is dragged, and not when its end is', () => {
-    expect(across(moveNode(roundHat, 1, { r: 100, z: 85 }))).toEqual([0, 200, 200]);
+  it('has its end sized and dragged on its own', () => {
+    expect(across(resizeEven(roundHat, 2, 200 * Math.PI))).toEqual([0, 170, 200]);
     expect(across(moveNode(roundHat, 2, { r: 100, z: 165 }))).toEqual([0, 170, 200]);
   });
 
-  it('does not if its ends were let go of each other', () => {
-    const loose = letGo(roundHat, 1);
-    expect(across(resizeEven(loose, 1, 200 * Math.PI))).toEqual([0, 200, 170]);
-    expect(across(moveNode(loose, 1, { r: 100, z: 85 }))).toEqual([0, 200, 170]);
-    expect(across(resizeEven(makeEven(loose, 1), 1, 200 * Math.PI))).toEqual([0, 200, 200]);
+  it('leaves its end as it is where a file says so', () => {
+    const own = withSegment(roundHat, 1, { keepsWidth: false });
+    expect(across(resizeEven(own, 1, 200 * Math.PI))).toEqual([0, 200, 170]);
+    expect(across(moveNode(own, 1, { r: 100, z: 85 }))).toEqual([0, 200, 170]);
   });
 
-  it('stays let go when parts are split and removed', () => {
-    const split = addNode(letGo(roundHat, 1), 0, 0.5);
-    expect(across(resizeEven(split, 2, 200 * Math.PI)).slice(2)).toEqual([200, 170]);
-    const halves = addNode(letGo(roundHat, 1), 1, 0.5);
-    expect(across(resizeEven(halves, 1, 200 * Math.PI))).toEqual([0, 200, 170, 170]);
-    const whole = removeNode(makeEven(halves, 2), 2);
-    expect(across(resizeEven(whole, 1, 200 * Math.PI))).toEqual([0, 200, 170]);
+  it('stays so when its side is dragged', () => {
+    expect(across(moveSection(roundHat, 1, { r: 15, z: 0 }))).toEqual([0, 200, 200]);
+  });
+});
+
+describe('the end of the work', () => {
+  const ball = shapeOf('ball');
+  const last = ball.segments.length;
+  const ended = (before: Shape, edit: (shape: Shape) => Shape) =>
+    endedAsDrawn(before, edit(before)).end;
+
+  it('is pulled closed where it comes to the centre line, and open where it leaves that', () => {
+    const hat = shapeOf('round-hat');
+    expect(hat.end).toBe('open');
+    expect(ended(hat, (shape) => resizeNode(shape, 2, 0))).toBe('closed');
+    expect(ball.end).toBe('closed');
+    expect(ended(ball, (shape) => resizeNode(shape, last, 50))).toBe('open');
+    expect(ended(ball, (shape) => removePart(shape, last - 1))).toBe('open');
   });
 
-  it('can be made of any other', () => {
-    expect(across(makeEven(shapeOf('basket'), 1))).toEqual([0, 160, 160]);
+  it('stays as an older file has it while it does neither', () => {
+    const pouch: Shape = { ...shapeOf('round-hat'), end: 'closed' };
+    expect(ended(pouch, (shape) => resizeNode(shape, 2, 300))).toBe('closed');
+    const hole: Shape = { ...ball, end: 'open' };
+    expect(ended(hole, (shape) => resizeNode(shape, 1, 300))).toBe('open');
   });
 });
 
@@ -572,11 +583,30 @@ describe('bending with a handle', () => {
     });
   });
 
-  it('is for free sides alone', () => {
+  it('is not for straight sides', () => {
     const cone = shapeOf('cone');
     expect(drawnHandle(cone, 0, 'out')).toBeNull();
     expect(moveHandle(cone, 0, 'out', { r: 30, z: 20 })).toBe(cone);
   });
+
+  it.each(['in', 'out'] as const)(
+    'gives a round side the bend that its %s end is pulled to',
+    (end) => {
+      const round = setCurve(shapeOf('cone'), 0, 'round');
+      const node = end === 'out' ? 0 : 1;
+      const { from, to } = drawnHandle(round, node, end)!;
+      // Left alone it stays as it is.
+      expect(directionAt(moveHandle(round, node, end, to), node, end)).toBeCloseTo(
+        directionAt(round, node, end),
+        6,
+      );
+      const sign = end === 'out' ? 1 : -1;
+      const bent = moveHandle(round, node, end, { r: from.r + sign * 30, z: from.z + sign * 30 });
+      expect(directionAt(bent, node, end)).toBeCloseTo(45, 6);
+      expect(kindsOf(bent)).toEqual(['round']);
+      expectSamePlaces(bent, round);
+    },
+  );
 });
 
 describe('adding and removing points', () => {

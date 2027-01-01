@@ -7,38 +7,30 @@ import { useResult } from '../pattern/use-result.ts';
 import type { ProjectContent } from '../projects/project.ts';
 import { followed, isSameObject, type Work, withNamesOf } from '../projects/work.ts';
 import { usePreferences } from '../ui/preferences.ts';
-import { placeAfter, stepsOf, UNSPLIT } from './steps.ts';
+import { placeAfter, stepsOf } from './steps.ts';
 
 /**
  * What is crocheted of an object and the pattern for it as it is drawn now, which can be another one
  * than the plan that is followed.
  */
-export function useCrochet(content: ProjectContent, work: Work | null, counted: number | null) {
+export function useCrochet(content: ProjectContent, work: Work | null) {
   const [{ hasRounds, piece }] = usePreferences();
   const { design, startsAt } = content;
-  const { end } = design.shape;
   const plan = work && followed(work);
   const plans = work?.plans ?? null;
   const isApart = useMemo(
     () => plan !== null && !isSameObject(content, plan.content),
     [content, plan],
   );
-  const isAsking = isApart || counted !== null;
   // Without a change, how far the piece is makes no difference to its pattern.
-  const from = isAsking && work ? work.made : 0;
+  const from = isApart && work ? work.made : 0;
   const asked = useMemo(
-    (): Asked => ({ design, startsAt, work: plans && { plans, made: from, counted } }),
-    [design, startsAt, plans, from, counted],
+    (): Asked => ({ design, startsAt, work: plans && { plans, made: from } }),
+    [design, startsAt, plans, from],
   );
   const latest = useResult(asked);
   const { result, isCurrent, pattern } = latest;
   const state: PatternState = !isCurrent ? 'updating' : result?.pattern ? 'current' : 'old';
-
-  const offer = isCurrent ? (result?.offer ?? null) : null;
-  const stitchesThen = useMemo(
-    () => offer && placeAfter(stepsOf(offer.record, { ...UNSPLIT, end }), offer.made).stitches,
-    [offer, end],
-  );
 
   const named = plan && withNamesOf(plan, content);
   const namesText = named && JSON.stringify(partNames(named.design.shape));
@@ -49,7 +41,7 @@ export function useCrochet(content: ProjectContent, work: Work | null, counted: 
       planned &&
       plans && {
         ...{ design: planned.design, startsAt: planned.startsAt },
-        work: { plans, made: 0, counted: null },
+        work: { plans, made: 0 },
       },
     [planned, plans],
   );
@@ -88,9 +80,7 @@ export function useCrochet(content: ProjectContent, work: Work | null, counted: 
       place,
       total,
       /** There is another plan for the rest, or there is going to be one. */
-      hasProposal: isAsking && !(isCurrent && result?.offer?.isOther === false),
-      /** Stitches that are made once it is taken, more than now if more were counted. */
-      stitchesThen: stitchesThen ?? place.stitches,
+      hasProposal: isApart && !(isCurrent && result?.offer?.isOther === false),
       /** Parts of the object that are begun. */
       begun:
         work.made === 0

@@ -15,6 +15,24 @@ type Ring = readonly [up: number, out: number];
 /** All of the object from the front, a place on it from close by, or what the user has turned to. */
 export type Seen = 'front' | 'near' | 'other';
 
+/** Pixels at the edges of the view that something else takes. */
+export interface Insets {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/** What something takes of the view, from -1 to 1 to the right and up. */
+export interface Box {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+  /** It is seen from a side, and not from above or below. */
+  readonly isUpright: boolean;
+}
+
 /** From where the object is seen, and everything that changes that. */
 export interface Viewpoint {
   readonly camera: PerspectiveCamera;
@@ -23,7 +41,10 @@ export interface Viewpoint {
   scale(): number;
   /** Takes the extent of the object. It keeps filling the view until the user zooms or moves it. */
   setExtent(extent: Extent): void;
-  setSize(width: number, height: number): void;
+  /** In the middle the object is, or beside it as far as it has to be to keep clear of the insets. */
+  setSize(width: number, height: number, insets: Insets): void;
+  /** What the object takes of the view as it is seen now, whichever way it is turned around itself. */
+  box(): Box;
   /** Zooms into the middle, or so that a place in view stays where it is. */
   zoom(factor: number, place: Vector3 | null): void;
   turn(sideways: number, upward: number): void;
@@ -31,8 +52,6 @@ export interface Viewpoint {
   /** Stops an unfinished turn. */
   stop(): void;
   showAll(): void;
-  /** Looks against a direction, with all of the object in view. */
-  face(direction: Vec3): void;
   /** Brings a place on the surface to the front, with as little turning as it takes. */
   reveal(place: Vector3, outward: Vector3): void;
   /**
@@ -93,6 +112,8 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
   /** What fills the view until the user zooms or moves it: everything, or so many mm around its centre. */
   let fitted: 'all' | number | null = 'all';
   let turning = 0;
+  let size = { width: 1, height: 1 };
+  let insets: Insets = { left: 0, right: 0, top: 0, bottom: 0 };
 
   const centre = () => middle.clone();
   const direction = () => {
@@ -102,19 +123,61 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
     return { polar: phi, azimuth: theta };
   };
 
-  /** Zoom at which all of the object is just in view, whichever way it is turned around itself. */
-  const fittingZoom = (polar: number) => {
+  /** The furthest that the object reaches up or down, and sideways, over how far away that is. */
+  const reachAt = (polar: number) => {
     const [cos, sin] = [Math.cos(polar), Math.sin(polar)];
-    let needed = 0;
+    let [above, below, wide] = [0, 0, 0];
     for (const [up, out] of rings) {
       for (const [side, front] of AROUND) {
         const depth = distance - up * cos - out * front * sin;
-        const high = Math.abs(up * sin - out * front * cos);
-        needed = Math.max(needed, high / depth, (out * side) / camera.aspect / depth);
+        const high = (up * sin - out * front * cos) / depth;
+        above = Math.max(above, high);
+        below = Math.max(below, -high);
+        wide = Math.max(wide, (out * side) / depth);
       }
     }
-    return (TAN * (1 - ROOM)) / needed;
+    return { above, below, wide };
   };
+  /** Turns the object around the height at which it reaches as far up as down, seen from the front. */
+  const balance = () => {
+    for (let i = 0; i < 3; i++) {
+      const { above, below } = reachAt(STANDARD.polar);
+      const by = ((above - below) * distance) / 2 / Math.sin(STANDARD.polar);
+      middle.y += by;
+      rings = rings.map(([up, out]) => [up - by, out]);
+    }
+  };
+  /** Zoom at which so much of the height and the width of the view holds all of the object. */
+  const zoomInto = (polar: number, height: number, width: number) => {
+    const { above, below, wide } = reachAt(polar);
+    return (
+      (TAN * (1 - ROOM)) / Math.max(above / height, below / height, wide / camera.aspect / width)
+    );
+  };
+  /**
+   * Where the object fits: how much of the view it can take, and how far its middle lies from that of
+   * the view, in pixels to the right and down.
+   */
+  const fitInto = ({ left, right, top, bottom }: Insets) => {
+    const { width, height } = size;
+    const high = (height - top - bottom) / height;
+    const zoom = zoomInto(STANDARD.polar, high, (width - left - right) / width);
+    const half = (reachAt(STANDARD.polar).wide * zoom * height) / 2 / TAN;
+    const middle = Math.max(left + half, Math.min(width / 2, width - right - half));
+    return {
+      high,
+      wide: (2 * Math.min(middle - left, width - right - middle)) / width,
+      x: middle - width / 2,
+      y: (top - bottom) / 2,
+    };
+  };
+  let room = { high: 1, wide: 1, x: 0, y: 0 };
+  const makeRoom = () => {
+    room = fitInto(insets);
+    camera.setViewOffset(size.width, size.height, -room.x, -room.y, size.width, size.height);
+  };
+  /** Zoom at which all of the object is just in view, whichever way it is turned around itself. */
+  const fittingZoom = (polar: number) => zoomInto(polar, room.high, room.wide);
   /** Null where the user has zoomed. */
   const wantedZoom = (polar: number) =>
     typeof fitted === 'number'
@@ -204,9 +267,12 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
     turnTo(fitted === 'all' || isInView ? controls.target.clone() : spot, ...turnedTo(outward));
   };
 
+  /** A place in the view, from what the object is turned around. */
+  const fromMiddle = (x: number, y: number) =>
+    [x - (2 * room.x) / size.width, y + (2 * room.y) / size.height] as const;
   const inView = (x: number, y: number) => {
     const { left, top, width, height } = canvas.getBoundingClientRect();
-    return [((x - left) / width) * 2 - 1, 1 - ((y - top) / height) * 2] as const;
+    return fromMiddle(((x - left) / width) * 2 - 1, 1 - ((y - top) / height) * 2);
   };
   const wheel = (event: WheelEvent) => {
     event.preventDefault();
@@ -273,12 +339,40 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
       distance = (1.05 * reach) / Math.sin(Math.atan(TAN));
       camera.near = distance / 10;
       camera.far = distance * 4;
+      balance();
+      makeRoom();
       refit();
     },
-    setSize: (width, height) => {
+    setSize: (width, height, taken) => {
+      size = { width, height };
+      insets = taken;
       camera.aspect = width / height;
-      camera.updateProjectionMatrix();
+      makeRoom();
       refit();
+    },
+    box: () => {
+      camera.updateMatrixWorld();
+      const { polar, azimuth } = direction();
+      const [sin, cos] = [Math.sin(azimuth), Math.cos(azimuth)];
+      const place = new Vector3();
+      const [xs, ys]: [number[], number[]] = [[], []];
+      for (const [up, out] of rings) {
+        for (const [side, front] of AROUND) {
+          for (const way of [side, -side]) {
+            place
+              .set(way * cos + front * sin, 0, front * cos - way * sin)
+              .multiplyScalar(out)
+              .add(middle);
+            place.y += up;
+            place.project(camera);
+            xs.push(place.x);
+            ys.push(place.y);
+          }
+        }
+      }
+      const [left, right] = [Math.min(...xs), Math.max(...xs)];
+      const isUpright = Math.abs(polar - Math.PI / 2) < Math.PI / 4;
+      return { left, right, top: Math.max(...ys), bottom: Math.min(...ys), isUpright };
     },
     zoom: (factor, place) => {
       camera.updateMatrixWorld();
@@ -288,7 +382,8 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
       }
       // Moving the view shifts what is nearer than its centre by more, and what is behind by less.
       const depth = -place.clone().applyMatrix4(camera.matrixWorldInverse).z / distance;
-      zoomAt(factor, seen.x * depth, seen.y * depth);
+      const [x, y] = fromMiddle(seen.x, seen.y);
+      zoomAt(factor, x * depth, y * depth);
     },
     turn: (sideways, upward) => {
       stop();
@@ -306,11 +401,6 @@ export function createViewpoint(canvas: HTMLElement, onChange: () => void): View
       stop();
       fitted = 'all';
       place(centre(), STANDARD.polar, STANDARD.azimuth);
-    },
-    face: (towards) => {
-      fitted = 'all';
-      const { phi, theta } = new Spherical().setFromVector3(toVector(towards));
-      turnTo(centre(), phi, theta);
     },
     reveal,
     approach: (spot, outward, reach, insists) => {
