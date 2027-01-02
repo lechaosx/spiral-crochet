@@ -43,7 +43,7 @@ test('a pattern is followed step by step, taken back, and found again', async ({
   await startCrocheting(page);
   await expect(page.locator('.step')).toContainText('7 HDC');
   await done(page).click();
-  await expect(page.locator('.step')).toContainText('8 INC');
+  await expect(page.locator('.step')).toContainText('7 INC');
   const second = await toDo(page);
   await done(page).click();
   expect(await toDo(page)).not.toBe(second);
@@ -130,8 +130,7 @@ test('every tap counts, even if the page is closed right after it', async ({ pag
 test('a file brings back the pattern as it was accepted, whatever it says', async ({ page }) => {
   await startWith(page, 'Ball');
   await startCrocheting(page);
-  await done(page).click();
-  await done(page).click();
+  for (let i = 0; i < 3; i++) await done(page).click();
   const file = await exported(page);
   // The app would not make this pattern.
   const { steps } = file.work.plans[0].record;
@@ -192,7 +191,7 @@ test('another step is looked at from where it begins, and nothing is marked as m
 });
 
 test('the step that is worked on is not elsewhere', async ({ page }) => {
-  await startWith(page, 'Mushroom hat');
+  await startWith(page, 'Vase');
   await startCrocheting(page);
   for (let i = 0; i < 4; i++) await done(page).click();
   const own = await toDo(page);
@@ -442,10 +441,10 @@ test('what is begun cannot be changed, and going back passes a change of the res
 });
 
 test('how long a step is at most is chosen with the rest, on both stages', async ({ page }) => {
-  await startWithWalledHat(page);
+  await startWith(page, 'Mushroom hat');
   await setStep(page, '20 st');
   await startCrocheting(page);
-  await done(page).click();
+  await goOnAt(page, '161\u00a0HDC');
   await expect(page.locator('.step')).toContainText('20 HDC');
   await setStep(page, '10 st');
   await expect(page.locator('.step')).toContainText('10 HDC');

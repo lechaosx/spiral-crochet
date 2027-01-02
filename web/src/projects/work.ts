@@ -26,7 +26,11 @@ export interface Work {
   readonly plans: readonly Plan[];
   /** Where the work was, one place after another, by the moves that were made. It is at the last one. */
   readonly places: readonly number[];
-  /** The moves of the step that was shown when the plan changed last. */
+  /**
+   * The moves of the step that was shown when the plan changed here, or none, `from` being `until`.
+   * Work that is stored from before steps ended once around has null or the moves of a step at
+   * another place: the step that was shown there can be longer, and stays.
+   */
   readonly held: { readonly from: number; readonly until: number } | null;
 }
 
@@ -111,8 +115,13 @@ export function lastPlaces({ places }: Work): readonly number[] {
 
 /** Goes on from another place. */
 export const goTo = (work: Work, moves: number): Work =>
-  moves === movesMade(work) ? work : { ...work, places: [...work.places, moves] };
+  moves === movesMade(work) ? work : at(work, [...work.places, moves]);
 
 /** Goes back to the place before, and from the first one to where nothing was begun. */
 export const goBack = (work: Work): Work | null =>
-  work.places.length === 1 ? null : { ...work, places: work.places.slice(0, -1) };
+  work.places.length === 1 ? null : at(work, work.places.slice(0, -1));
+
+function at({ plans }: Work, places: Work['places']): Work {
+  const now = places[places.length - 1];
+  return { plans, places, held: { from: now, until: now } };
+}

@@ -16,7 +16,7 @@ Draw the side of an object, type its sizes, and get a crochet pattern for it, wo
 - **Says what will not work.** Where crochet cannot follow the shape, it marks the place and suggests what would help.
 - **Shapes it in two ways:** with each increase and decrease where the drawing needs it, or in even rounds as in classical patterns.
 - **Gives you the pattern** to print, copy or send to another app, as one spiral or split by round.
-- **Follows you while you crochet**, on a phone too: one tap per step, which is a line of the pattern or a whole round, with the place shown on the object. It keeps your place, works without a network, and can start from a piece that you have begun already.
+- **Follows you while you crochet**, on a phone too: one tap per step, with the place shown on the object. A step is a line of the pattern or a round, and never more than once around, so that a marker can show where it ends. The app keeps your place, works without a network, and can start from a piece that you have begun already.
 - **Plans the rest again** when you change the design on the way. What is crocheted and the step that you are at stay.
 
 ## Known limits

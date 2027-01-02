@@ -23,7 +23,10 @@ import {
 } from '../projects/work.ts';
 import type { Preferences } from '../ui/preferences.ts';
 
-/** What is worked with one tap: the first stitches, a round, or a line of the list or a piece of it. */
+/**
+ * What is worked with one tap: the first stitches, a round, or a line of the list or a piece of it. It
+ * is never longer than once around, so a marker for its end can be put into a stitch that is there.
+ */
 export interface Step {
   readonly instruction: Instruction;
   /** Moves before it, and moves that it takes. */
@@ -45,6 +48,7 @@ export interface Step {
 }
 
 interface Piece {
+  /** Of stitches, those of the run, or of the shaping where a step has nothing else. */
   readonly what: 'stitches' | 'repeats';
   readonly from: number;
   readonly to: number;
@@ -56,8 +60,11 @@ interface Options {
   readonly size: Preferences['step'];
   /** Moves after which a step ends in any case. */
   readonly ends: readonly number[];
-  /** Moves that were a step when the plan changed, and stay one wherever its lines begin now. */
-  readonly held?: Work['held'];
+  /**
+   * Moves that were a step before and stay one, also if that is longer than once around now. Without
+   * an end it is what the size makes of it.
+   */
+  readonly held?: { readonly from: number; readonly until: number | null } | null;
 }
 
 interface Written {
@@ -71,6 +78,8 @@ interface Written {
 /** The state of the work after some moves. */
 interface Place {
   readonly stitch: number;
+  /** Stitches that are worked into. The edge has the others. */
+  readonly used: number;
   /** The round that goes on, or begins, there. */
   readonly round: number;
   readonly isRoundStart: boolean;
@@ -88,24 +97,32 @@ export function stepsOf(
   });
   const total = operations.reduce((sum, { produces }) => sum + produces, ringStitches);
 
-  const places: Place[] = [{ stitch: 0, round: 1, isRoundStart: true }];
+  const places: Place[] = [{ stitch: 0, used: 0, round: 1, isRoundStart: true }];
   let [consumed, produced] = [0, ringStitches];
   let round = { number: 1, stitch: 0 };
   for (const { consumes, produces } of operations) {
     const isRoundStart = consumed >= round.stitch && produced > round.stitch && produced < total;
     if (isRoundStart) round = { number: round.number + 1, stitch: produced };
-    places.push({ stitch: produced, round: round.number, isRoundStart });
+    places.push({ stitch: produced, used: consumed, round: round.number, isRoundStart });
     consumed += consumes;
     produced += produces;
   }
-  places.push({ stitch: produced, round: round.number, isRoundStart: true });
+  places.push({ stitch: produced, used: consumed, round: round.number, isRoundStart: true });
 
   /** Operations before which a step ends. */
-  const cuts = [...ends, ...(held ? [held.from, held.until] : [])]
+  const cuts = [...ends, ...(held ? [held.from, held.until ?? held.from] : [])]
     .map((moves) => moves - 1)
     .sort((a, b) => a - b);
-  const nextCut = (from: number) => cuts.find((cut) => cut > from) ?? Number.POSITIVE_INFINITY;
+  const nextCut = (from: number) => cuts.find((cut) => cut > from) ?? operations.length;
+  let reach = 0;
+  /** Where a step ends at the latest that begins with an operation: once around, or at a cut. */
+  const limits = operations.map((_, from) => {
+    while (reach < operations.length && places[reach + 2].used <= places[from + 1].stitch) reach++;
+    const around = from + 1 === held?.from ? operations.length : Math.max(reach, from + 1);
+    return Math.min(around, nextCut(from));
+  });
 
+  /** Each is once around, and the decrease at its end can take the first stitch of the round as well. */
   function byRound(): Written[] {
     const written: Written[] = [];
     let from = 0;
@@ -128,11 +145,13 @@ export function stepsOf(
       const isLast = plain - from <= most;
       const until = Math.min(
         isLast ? Math.max(from, plain) + (count > plain ? most : 0) : from + most,
-        nextCut(start + from) - start,
+        limits[start + from] - start,
         count,
       );
       const plainHere = Math.max(0, Math.min(until, plain) - from);
       const shaping = until - from - plainHere;
+      const [before, here, of] =
+        plainHere > 0 ? [from, plainHere, plain] : [from - plain, shaping, count - plain];
       written.push({
         phrases: [
           ...(plainHere > 0 ? [{ code: PLAIN.code, count: plainHere }] : []),
@@ -140,10 +159,7 @@ export function stepsOf(
         ],
         from: start + from,
         count: until - from,
-        piece:
-          plainHere === 0 || plainHere === plain
-            ? null
-            : { what: 'stitches', from: from + 1, to: from + plainHere, of: plain },
+        piece: here === of ? null : { what: 'stitches', from: before + 1, to: before + here, of },
       });
       from = until;
     }
@@ -156,15 +172,23 @@ export function stepsOf(
     const written: Written[] = [];
     for (let i = 0; i < times; ) {
       const from = start + i * count;
-      const room = Math.min(most / stitches, (nextCut(from) - from) / count, times - i);
+      const room = Math.min(most / stitches, (limits[from] - from) / count, times - i);
       const taken = Math.floor(room);
-      if (taken === 0) written.push(...cutLines(body, from));
-      else {
+      const repeat = {
+        what: 'repeats',
+        from: i + 1,
+        to: i + Math.max(1, taken),
+        of: times,
+      } as const;
+      if (taken === 0) {
+        // The line after the repeats can be like the last one in them.
+        const lines = cutLines(body, from);
+        written.push(...lines.map((one) => ({ ...one, piece: one.piece ?? repeat })));
+      } else {
         written.push({
           phrases: taken === 1 ? body : [{ body, times: taken }],
           ...{ from, count: taken * count },
-          piece:
-            taken === times ? null : { what: 'repeats', from: i + 1, to: i + taken, of: times },
+          piece: taken === times ? null : repeat,
         });
       }
       i += Math.max(1, taken);
@@ -180,7 +204,7 @@ export function stepsOf(
     });
   }
   function byLine(): Written[] {
-    const [from, until] = held === null ? [0, 0] : [held.from - 1, held.until - 1];
+    const [from, until] = [held?.from ?? 1, held?.until ?? 1].map((moves) => moves - 1);
     const all = inSections({ operations, ringStitches }, starts)
       .flat()
       .flatMap((line) => (line.kind === 'work' ? cutLines(line.phrases, line.firstOperation) : []));
@@ -189,7 +213,7 @@ export function stepsOf(
     const { phrases } = instructionFor(operations, from, until);
     const stitches = places[until + 1].stitch - places[from + 1].stitch;
     const alone =
-      stitches <= most && nextCut(from) === until
+      stitches <= most && limits[from] === until
         ? [{ phrases, from, count: until - from, piece: null }]
         : cutLines(phrases, from);
     return alone.length < now.length
@@ -224,10 +248,12 @@ export function stepsOf(
 
 /** The steps of what is crocheted, in which one begins where the work is. */
 export function stepsIn(work: Work, size: Preferences['step']): readonly Step[] {
-  const { held } = work;
-  const ends = lastPlaces(work);
-  const isHeld = held !== null && ends.includes(held.from);
-  return stepsOf(followed(work), { size, ends, held: isHeld ? held : null });
+  const from = movesMade(work);
+  const held = work.held?.from === from ? work.held : { from, until: null };
+  const places = lastPlaces(work);
+  // Whoever stopped inside of the step that was shown when the plan changed goes on to its end.
+  const ends = work.held && places.includes(work.held.from) ? [...places, work.held.until] : places;
+  return stepsOf(followed(work), { size, ends, held: held.until === from ? null : held });
 }
 
 /** How many stitches are made, of how many, and whether nothing is left to do. */

@@ -1,4 +1,4 @@
-import type { Worked } from '@spiral-crochet/core';
+import { formatInstruction, OPERATIONS, type Worked } from '@spiral-crochet/core';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { type Step, stepsIn } from '../src/crochet/steps.ts';
@@ -45,6 +45,11 @@ const cone = scaled(contentOf('cone'), 0.3);
 
 const codes = ({ steps }: Worked) =>
   steps.flatMap(({ code, times }) => Array<string>(times).fill(code));
+/** Stitches that the first moves of a record are worked into. */
+const usedBy = (record: Worked, moves: number) =>
+  codes(record)
+    .slice(0, moves - 1)
+    .reduce((sum, code) => sum + OPERATIONS.find((one) => one.code === code)!.consumes, 0);
 /** What is to be followed for an object, of which so many moves stay. */
 const planFor = (content: ProjectContent, work: Work, locked = movesMade(work)) =>
   workOut({ ...content, work: { plans: work.plans, locked } }).plan;
@@ -294,6 +299,78 @@ it('works whole rounds again after going back, however it was cut before', () =>
   expect(stepsIn(work, 'round').find(({ first }) => first === sixth.first)).toEqual(sixth);
 });
 
+describe('work from before steps ended once around', () => {
+  /** An antenna of 5 stitches that widens. */
+  const steps = [
+    { code: 'PLAIN', times: 61 },
+    { code: 'INC', times: 1 },
+    ...Array(4)
+      .fill([
+        { code: 'PLAIN', times: 7 },
+        { code: 'INC', times: 1 },
+      ])
+      .flat(),
+    { code: 'PLAIN', times: 2 },
+    { code: 'INC', times: 30 },
+    { code: 'PLAIN', times: 9 },
+    { code: 'DEC', times: 20 },
+  ];
+  const plan = followed(begunWith(cone));
+  const plans = [{ ...plan, record: { ...plan.record, ringStitches: 5, steps }, starts: [] }];
+  const said = (work: Work, size: Preferences['step']) => {
+    const { instruction, first, moves } = shownIn(work, size)!;
+    return [formatInstruction(instruction, 'HDC'), first + moves];
+  };
+  /** As it was stored without a change of the design, and with one at the step before. */
+  const storedAt = (place: number): Work[] => {
+    const before = place === 1 ? 0 : 1;
+    return [null, { from: before, until: place }].map((held) => ({
+      ...{ plans, places: [before, place], held },
+    }));
+  };
+
+  it.each([
+    ['10', 1, '10 HDC', 11],
+    ['20', 1, '20 HDC', 21],
+    ['50', 1, '50 HDC', 51],
+    ['50', 24, '38 HDC, INC', 63],
+    ['50', 63, '[7 HDC, INC] × 4', 95],
+    ['20', 63, '[7 HDC, INC] × 2', 79],
+    ['20', 67, '3 HDC, INC', 71],
+    ['50', 97, '30 INC', 127],
+    ['round', 1, '5 HDC', 6],
+    ['round', 125, '2 INC, 9 HDC, 14 DEC', 150],
+  ] as const)('keeps the step that was shown, by %s from move %i', (size, place, text, until) => {
+    for (const stored of storedAt(place)) {
+      const { work } = reopened({ ...cone, work: stored });
+      expect(movesMade(work!)).toBe(place);
+      expect(said(work!, size)).toEqual([text, until]);
+      // A change of the design, which is taken with the step that is shown, leaves it as well.
+      expect(said(take(work!, plans[0], until), size)).toEqual([text, until]);
+    }
+  });
+
+  it('ends a step where the one ended that was shown when the design changed', () => {
+    const stored: Work = { plans, places: [0, 1, 8], held: { from: 1, until: 10 } };
+    expect(said(stored, 'round')).toEqual(['2 HDC', 10]);
+    expect(said({ ...stored, held: null }, 'round')).toEqual(['3 HDC', 11]);
+  });
+
+  it('goes on with steps that end once around, and does not bring back a longer one', () => {
+    for (const stored of [...storedAt(1), take(storedAt(1)[0], plans[0], 51)]) {
+      const next = goTo(stored, 51);
+      expect(said(next, '50')).toEqual(['5 HDC', 56]);
+      expect(said(goTo(next, 56), '50')).toEqual(['5 HDC', 61]);
+      expect(said(goBack(next)!, '50')).toEqual(['5 HDC', 6]);
+    }
+    expect(
+      stepsIn(storedAt(24)[0], '50')
+        .map(({ moves }) => moves)
+        .slice(0, 7),
+    ).toEqual([...[1, 5, 5, 5, 5, 3, 39]]);
+  });
+});
+
 it('never changes what is made nor the step that is shown, whatever is done in whatever order', async () => {
   const share = fc.double({ min: 0, max: 1, noNaN: true });
   const plain = <K extends string>(kind: K) => fc.constant({ kind });
@@ -375,6 +452,12 @@ it('never changes what is made nor the step that is shown, whatever is done in w
           const all = movesIn(followed(work).record);
           // There is always a step that begins where the work is, unless all is made.
           if (step === undefined) expect(made).toBe(all);
+          // All that it is worked into is made before it, but for a stitch of its own at the end of a
+          // round.
+          else if (made > 0) {
+            const most = step.stitch + (size === 'round' ? 1 : 0);
+            expect(usedBy(followed(work).record, endOf(step))).toBeLessThanOrEqual(most);
+          }
           const locked = step ? endOf(step) : made;
           const content = drawn[drawn.length - 1];
           const next = one.kind === 'undo' ? (drawn.at(-2) ?? content) : changeOf(content, one);
