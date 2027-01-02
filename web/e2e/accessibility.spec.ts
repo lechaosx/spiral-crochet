@@ -11,12 +11,15 @@ import {
   openSettings,
   openShare,
   openYarn,
+  picturesDrawn,
   placeBy,
   setStep,
   settled,
   startCrocheting,
+  startWith,
   startWithWalledHat,
   test,
+  toStart,
   toWhole,
   type,
 } from './helpers.ts';
@@ -37,9 +40,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     const check = checking(page);
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Start something new' })).toBeVisible();
+    await picturesDrawn(page);
     await check('no objects');
-    await page.goto('/#/new');
+    await page.goto('/#/new/drawing');
     await expect(page.locator('.grid')).toBeAttached();
     await page.keyboard.type('30');
     await page.keyboard.press('Enter');
@@ -78,11 +81,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await check('the pattern split by round');
     await openShare(page);
     await check('what can be shared');
-    await page.goto('/');
-    await expect(page.getByRole('link', { name: /^Walled hat/ })).toBeVisible();
+    await startWith(page, 'Cone');
+    await toStart(page);
+    await picturesDrawn(page);
     await check('objects');
     await openMenu(page, 'Walled hat');
     await check('the menu of an object');
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+    await check('a deleted object');
   });
 
   test(`nor is one while crocheting in ${colorScheme} colours`, async ({ page }) => {

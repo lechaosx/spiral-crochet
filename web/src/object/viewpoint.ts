@@ -1,6 +1,7 @@
 import type { Vec3 } from '@spiral-crochet/core';
 import { PerspectiveCamera, Spherical, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { POLAR } from './from-front.ts';
 import { between, type Pose, poseOf, type Stand, shortest, takePose } from './stand.ts';
 
 export interface Extent {
@@ -70,8 +71,7 @@ export interface Viewpoint {
 }
 
 const TAN = Math.tan((14 * Math.PI) / 180);
-/** From the front and slightly from above. */
-const STANDARD = { polar: (74 * Math.PI) / 180, azimuth: 0 };
+const STANDARD = { polar: POLAR, azimuth: 0 };
 /** The furthest that a place is turned away from the viewer once it is revealed, or approached. */
 const AWAY = Math.PI / 4;
 const AWAY_UP_CLOSE = Math.PI / 10;

@@ -3,31 +3,17 @@ import { howFar } from '../src/crochet/steps.ts';
 import { workOut } from '../src/pattern/summary.ts';
 import { STARTING_SHAPES } from '../src/projects/starting-shapes.ts';
 import { begin, goTo, movesIn } from '../src/projects/work.ts';
-import { distanceMade } from '../src/shape/made.ts';
 
 describe('how far a piece is', () => {
-  it.each(STARTING_SHAPES)('is where its stitches are, for $id', ({ content }) => {
-    const { design, startsAt } = content;
-    const { distance, count } = workOut({ design, startsAt }).pattern!.object.stitches;
-    for (const share of [0.1, 0.24, 0.5, 0.9]) {
-      const [told, actual] = [
-        distanceMade(design.shape, share),
-        distance[Math.floor(share * count)],
-      ];
-      expect(Math.abs(told - actual), `${share}`).toBeLessThan(2 * design.gauge.rowHeight);
-    }
-    expect(distanceMade(design.shape, 0)).toBe(0);
-  });
-
   it('is told by the stitches that are made, and it is finished once nothing is left to do', () => {
     const { content } = STARTING_SHAPES.find(({ id }) => id === 'ball')!;
     const { plan, pattern } = workOut(content);
     const work = begin({ content, ...plan! });
-    expect(howFar(work)).toEqual({ share: 0, isDone: false });
-    const { stitches } = pattern!;
+    const total = pattern!.stitches;
+    expect(howFar(work)).toEqual({ made: 0, total, isDone: false });
     const later = howFar(goTo(work, 40));
-    expect(later.share).toBeGreaterThan(40 / stitches);
-    expect(later.share).toBeLessThan(80 / stitches);
-    expect(howFar(goTo(work, movesIn(plan!.record)))).toEqual({ share: 1, isDone: true });
+    expect(later.made).toBeGreaterThan(40);
+    expect(later.made).toBeLessThan(80);
+    expect(howFar(goTo(work, movesIn(plan!.record)))).toEqual({ made: total, total, isDone: true });
   });
 });

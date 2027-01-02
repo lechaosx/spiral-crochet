@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { done, startCrocheting, startWith, test, toDo } from './helpers.ts';
+import { done, goOn, startCrocheting, startWith, test, toDo } from './helpers.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html',
@@ -63,11 +63,24 @@ const kept = (page: Page) =>
     );
   });
 
+/** Waits while one version takes over from another, when Chromium can lose what a page asks for. */
+const takenOver = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const { installing, waiting, active } = await navigator.serviceWorker.ready;
+        return !installing && !waiting && active?.state === 'activated';
+      }),
+    )
+    .toBe(true);
+
 /** Looks for a new version, as a page does that comes into view again. */
-const lookAgain = (page: Page) =>
-  page.evaluate(() => {
+const lookAgain = async (page: Page) => {
+  await takenOver(page);
+  await page.evaluate(() => {
     document.dispatchEvent(new Event('visibilitychange'));
   });
+};
 
 test.describe('a new version', () => {
   test.use({ serviceWorkers: 'allow' });
@@ -96,7 +109,7 @@ test.describe('a new version', () => {
 
     await page.getByRole('link', { name: 'All objects' }).click();
     await expect.poll(() => versionOf(page)).toBe('three');
-    await page.getByRole('link', { name: /^Ball/ }).click();
+    await goOn(page).click();
     await expect(done(page)).toBeVisible();
     expect(await toDo(page)).toBe(place);
 
@@ -130,6 +143,7 @@ test.describe('a new version', () => {
       const registration = await navigator.serviceWorker.ready;
       await registration.update();
     });
+    await takenOver(page);
     await expect
       .poll(async () => {
         await page.reload();
@@ -139,9 +153,9 @@ test.describe('a new version', () => {
     await page.close();
     const next = await context.newPage();
     await next.goto(site.address);
-    await expect(next.getByRole('link', { name: /^Ball/ })).toBeVisible();
+    await expect(goOn(next)).toBeVisible();
     site.close();
     await next.reload();
-    await expect(next.getByRole('link', { name: /^Ball/ })).toBeVisible();
+    await expect(goOn(next)).toBeVisible();
   });
 });

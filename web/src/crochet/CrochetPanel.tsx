@@ -104,7 +104,7 @@ function Taken({ made }: { readonly made: number }) {
 
 type ProgressProps = Pick<CrochetPanelProps, 'made' | 'total' | 'part'>;
 
-const Progress = ({ made, total, part }: ProgressProps) => (
+export const Progress = ({ made, total, part }: ProgressProps) => (
   <div className="progress">
     <div className="bar" aria-hidden="true">
       <i style={{ width: `${(100 * made) / total}%` }} />

@@ -120,7 +120,7 @@ test('a reload leads back to the drawing or to the object', async ({ page }) => 
   await page.reload();
   await expect(edit).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('link', { name: 'New object' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'New object' })).toBeVisible();
 });
 
 test('a second click on a button never meets another one', async ({ page }) => {
@@ -587,7 +587,7 @@ test('the settings are at the top right on every page, and hold on all of them',
     const place = await fromCorner();
     await openSettings(page);
     await page.getByRole('radio', { name: 'inches' }).check();
-    await page.goto('/#/new');
+    await page.goto('/#/new/drawing');
     expect(await fromCorner(), `${width}: drawing`).toEqual(place);
     await openSettings(page);
     await expect(page.getByRole('radio', { name: 'inches' })).toBeChecked();

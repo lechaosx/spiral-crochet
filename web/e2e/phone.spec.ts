@@ -10,6 +10,7 @@ import {
   expectNoWayBackAtOnce,
   field,
   fillStorage,
+  goOn,
   goOnAt,
   goTo,
   menuOf,
@@ -135,7 +136,7 @@ test('fingers beside the points move and zoom the sheet and leave the shape alon
 
 test('a new object is drawn by touch', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'New object' }).tap();
+  await page.getByRole('link', { name: 'Draw your own' }).tap();
   const sheet = page.locator('.drawing > svg');
   const { width } = (await sheet.boundingBox()) ?? { width: 0 };
   await sheet.tap({ position: { x: width / 2, y: 60 } });
@@ -209,7 +210,7 @@ test('what can be done with an object is in reach on the first page, and nothing
   await page.goto('/');
   for (const [width, height] of TOUCHED) {
     await page.setViewportSize({ width, height });
-    await expect(page.getByRole('link', { name: 'New object' })).toBeInViewport({ ratio: 1 });
+    await expect(goOn(page), `${width} × ${height}`).toBeInViewport({ ratio: 1 });
     for (const name of ['Cone', 'Vase', 'Ball']) {
       const menu = menuOf(page, name);
       await menu.evaluate((element) => element.scrollIntoView({ block: 'end' }));

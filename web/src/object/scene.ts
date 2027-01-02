@@ -1,12 +1,8 @@
 import type { RefObject } from 'react';
 import {
-  BufferAttribute,
-  BufferGeometry,
   type Camera,
-  Color,
   ColorManagement,
   LinearSRGBColorSpace,
-  Mesh,
   Raycaster,
   Scene,
   Vector2,
@@ -20,8 +16,9 @@ import type { Selection } from '../editor/selection.ts';
 import type { Stretch } from '../pattern/summary.ts';
 import type { Shape } from '../shape/nodes.ts';
 import type { StartsAt } from '../shape/view.ts';
-import { COLOURS, type Colours, tileMaterial, tileUniforms } from './materials.ts';
-import { CORNERS, LOOKS, middleOf, type ObjectModel, TILE_TRIANGLES } from './model.ts';
+import { readColours } from './colours.ts';
+import { createFabric } from './fabric.ts';
+import { CORNERS, middleOf, type ObjectModel, TILE_TRIANGLES } from './model.ts';
 import { boundsOfRings, lineBeside, outlineOf, type Rings, ringsOf, sideOf } from './outline.ts';
 import { createViewpoint, type Seen, type Viewpoint } from './viewpoint.ts';
 
@@ -98,16 +95,12 @@ export function createScene(
   canvas.setAttribute('aria-hidden', 'true');
   host.prepend(canvas);
 
-  const colours = Object.fromEntries(
-    Object.keys(COLOURS).map((name) => [name, new Color()]),
-  ) as unknown as Colours;
-  const uniforms = tileUniforms(colours);
+  const fabric = createFabric();
+  const { uniforms } = fabric;
   uniforms.pixelRatio.value = renderer.getPixelRatio();
-  const fabric = new Mesh(new BufferGeometry(), tileMaterial(uniforms, false));
-  const toCome = new Mesh(fabric.geometry, tileMaterial(uniforms, true));
   const markerLine = ({ isBehind }: { isBehind: boolean }) => {
     const material = new LineMaterial({ linewidth: 3.5 });
-    material.color = colours.marker;
+    material.color = fabric.colours.marker;
     if (isBehind) {
       Object.assign(material, { transparent: true, opacity: 0.28, depthTest: false });
     }
@@ -117,23 +110,11 @@ export function createScene(
   };
   const pointLines = [markerLine({ isBehind: false }), markerLine({ isBehind: true })];
   const scene = new Scene();
-  scene.add(fabric, toCome, ...pointLines);
-  // It is nearly always in view, and finding out takes longer than drawing it.
-  for (const part of [fabric, toCome]) part.frustumCulled = false;
+  scene.add(fabric.made, fabric.toCome, ...pointLines);
 
   let sight: Sight | null = null;
   let wanted: Rings | null = null;
   let frame = 0;
-
-  const readColours = () => {
-    const probe = document.createElement('span');
-    host.append(probe);
-    for (const [name, token] of Object.entries(COLOURS)) {
-      probe.style.color = `var(${token})`;
-      colours[name as keyof Colours].setStyle(getComputedStyle(probe).color);
-    }
-    probe.remove();
-  };
 
   const draw = () => {
     frame = 0;
@@ -185,23 +166,6 @@ export function createScene(
   };
   const view = createViewpoint(canvas, render);
 
-  const layModel = (model: ObjectModel) => {
-    const index = fabric.geometry.getIndex();
-    const count = model.net.kinds.length;
-    const needed = count * TILE_TRIANGLES.length;
-    const isEnough = index !== null && index.count >= needed;
-    // The triangles are the same for every pattern, so they stay where they are.
-    if (isEnough) fabric.geometry.setIndex(null);
-    fabric.geometry.dispose();
-    fabric.geometry = new BufferGeometry()
-      .setAttribute('position', new BufferAttribute(model.tiles.positions, 3))
-      .setAttribute('normal', new BufferAttribute(model.tiles.normals, 4, true))
-      .setAttribute('looks', new BufferAttribute(model.tiles.looks, LOOKS))
-      .setIndex(isEnough ? index : new BufferAttribute(trianglesFor(count), 1));
-    fabric.geometry.setDrawRange(0, needed);
-    toCome.geometry = fabric.geometry;
-  };
-
   const layPoint = ({ model: { drawn: shape }, selection }: Sight) => {
     const chosen =
       selection === null
@@ -229,7 +193,7 @@ export function createScene(
     sight = next;
     const isNew = before?.model !== next.model;
     const { model, isOld, made } = next;
-    if (isNew) layModel(model);
+    if (isNew) fabric.lay(model);
     if (isNew || before?.selection !== next.selection) layPoint(next);
 
     uniforms.isOld.value = isOld;
@@ -242,11 +206,7 @@ export function createScene(
     uniforms.isStep.value = step !== null;
     uniforms.kept.value = next.kept;
     if (parts !== before?.parts) lightUp(null);
-    const { count: all } = model.stitches;
-    const isPartly = made !== null && made < all && !isOld;
-    toCome.visible = isPartly;
-    // The fabric that closes an end is of no stitch, and comes after the last one.
-    uniforms.made.value = isPartly ? made : all + 1;
+    fabric.showMade(isOld ? null : made, model.stitches.count);
 
     const { startsAt } = next;
     const isOther = before?.wanted !== next.wanted;
@@ -272,7 +232,7 @@ export function createScene(
     );
     raycaster.setFromCamera(at, view.camera());
     const { model } = sight;
-    const [hit] = raycaster.intersectObject(fabric);
+    const [hit] = raycaster.intersectObject(fabric.made);
     if (hit?.faceIndex == null) return null;
     const tile = Math.floor((hit.faceIndex * 3) / TILE_TRIANGLES.length);
     const stitch = model.net.stitches[tile];
@@ -339,10 +299,10 @@ export function createScene(
 
   const theme = matchMedia('(prefers-color-scheme: dark)');
   const repaint = () => {
-    readColours();
+    fabric.paint(readColours(host));
     render();
   };
-  readColours();
+  repaint();
   theme.addEventListener('change', repaint);
   canvas.addEventListener('webglcontextrestored', render);
 
@@ -382,7 +342,7 @@ export function createScene(
       observer.disconnect();
       theme.removeEventListener('change', repaint);
       view.dispose();
-      for (const { geometry, material } of [fabric, toCome, ...pointLines]) {
+      for (const { geometry, material } of [fabric.made, fabric.toCome, ...pointLines]) {
         geometry.dispose();
         material.dispose();
       }
@@ -409,16 +369,6 @@ const markOf = (model: ObjectModel, stitch: number) => {
     outward: new Vector3().fromArray(model.outward, 3 * stitch),
   };
 };
-
-function trianglesFor(tiles: number): Uint32Array {
-  // Some more than needed, so that growing a little does not take new ones.
-  const triangles = new Uint32Array(Math.ceil(tiles * 1.3) * TILE_TRIANGLES.length);
-  for (let i = 0; i < triangles.length; i++) {
-    const tile = Math.floor(i / TILE_TRIANGLES.length);
-    triangles[i] = tile * CORNERS + TILE_TRIANGLES[i % TILE_TRIANGLES.length];
-  }
-  return triangles;
-}
 
 /** A line of places as the pairs that its parts go between. */
 function pairsOf(path: Float32Array): Float32Array {

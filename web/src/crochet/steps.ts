@@ -230,11 +230,15 @@ export function stepsIn(work: Work, size: Preferences['step']): readonly Step[] 
   return stepsOf(followed(work), { size, ends, held: isHeld ? held : null });
 }
 
-/** The part of all stitches that is made, and whether nothing is left to do. */
-export function howFar(work: Work): { readonly share: number; readonly isDone: boolean } {
+/** How many stitches are made, of how many, and whether nothing is left to do. */
+export function howFar(work: Work) {
   const { record } = followed(work);
-  const [made, all] = [movesMade(work), movesIn(record)];
-  return { share: stitchesAfter(record, made) / stitchesAfter(record, all), isDone: made === all };
+  const [moves, all] = [movesMade(work), movesIn(record)];
+  return {
+    made: stitchesAfter(record, moves),
+    total: stitchesAfter(record, all),
+    isDone: moves === all,
+  };
 }
 
 export function pieceText({ piece }: Step): string | null {

@@ -86,19 +86,6 @@ export const STARTING_SHAPES: readonly StartingShape[] = [
     content: example(),
   },
   {
-    id: 'ball',
-    content: inEarlierYarn(
-      design(
-        'Ball',
-        shape(0, [
-          { name: 'Lower half', rise: 50, across: 100, curve: OVAL, isSmooth: true },
-          { name: 'Upper half', rise: 50, across: 0, curve: OVAL },
-        ]),
-      ),
-      'bottom',
-    ),
-  },
-  {
     id: 'round-hat',
     content: inEarlierYarn(
       design(
@@ -109,6 +96,19 @@ export const STARTING_SHAPES: readonly StartingShape[] = [
         ]),
       ),
       'top',
+    ),
+  },
+  {
+    id: 'ball',
+    content: inEarlierYarn(
+      design(
+        'Ball',
+        shape(0, [
+          { name: 'Lower half', rise: 50, across: 100, curve: OVAL, isSmooth: true },
+          { name: 'Upper half', rise: 50, across: 0, curve: OVAL },
+        ]),
+      ),
+      'bottom',
     ),
   },
   {

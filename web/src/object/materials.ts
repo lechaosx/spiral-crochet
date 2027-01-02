@@ -1,19 +1,9 @@
 import { TILES } from '@spiral-crochet/core';
 import { type Color, DoubleSide, ShaderMaterial, Vector2 } from 'three';
+import { COLOURS, type ColourName } from './colours.ts';
 import { CORNERS } from './model.ts';
 
-/** Colours of the scene and the style tokens they come from, so that both follow the theme. */
-export const COLOURS = {
-  fabric: '--fabric',
-  shade: '--fabric-shade',
-  increase: '--increase',
-  decrease: '--decrease',
-  spiral: '--spiral',
-  marker: '--marker',
-  ground: '--mat',
-} as const;
-
-export type Colours = Readonly<Record<keyof typeof COLOURS, Color>>;
+export type Colours = Readonly<Record<ColourName, Color>>;
 
 /** What the tiles that are worked already and those that are still to come have in common. */
 export const tileUniforms = (colours: Colours) => ({

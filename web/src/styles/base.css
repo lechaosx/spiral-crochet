@@ -99,7 +99,7 @@ button.solid:disabled {
   border-color: var(--rule);
 }
 
-button.solid:hover:not(:disabled) {
+:is(button, .button).solid:hover:not(:disabled) {
   background: color-mix(in srgb, var(--ink) 84%, var(--mat));
 }
 

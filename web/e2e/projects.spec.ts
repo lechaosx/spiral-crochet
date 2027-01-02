@@ -1,17 +1,21 @@
 import { expect } from '@playwright/test';
 import {
+  allObjects,
   choosePoint,
   done,
   doWith,
   dragPoint,
   field,
   fillStorage,
+  goOn,
   goTo,
   goToLastStep,
+  largeObject,
   menuOf,
   nameField,
   openMenu,
   openShare,
+  otherObjects,
   patternLines,
   placeBy,
   setStep,
@@ -20,6 +24,7 @@ import {
   startWith,
   test,
   toDo,
+  toStart,
   type,
 } from './helpers.ts';
 
@@ -45,9 +50,6 @@ async function changeStored(
     }, records);
   await inStore(change(await inStore(null)));
 }
-
-const objects = (page: import('@playwright/test').Page) =>
-  page.getByRole('region', { name: 'Your objects' }).getByRole('listitem');
 
 test('work is there again after a reload', async ({ page }) => {
   await startWith(page, 'Vase');
@@ -91,17 +93,18 @@ test('objects of an earlier version are not opened, and stay until they are dele
   await startWith(page, 'Cone');
   await page.goto('/#/object/hat');
   await expect(page.getByRole('heading', { name: /earlier version of the app/ })).toBeVisible();
-  await page.getByRole('link', { name: 'All objects' }).click();
+  await toStart(page);
   await expect(page.getByText('From an earlier version of the app')).toBeVisible();
   const outdated = (name: string) => page.locator('.bin').getByText(name);
-  await expect(page.getByRole('link', { name: /Old|Cone/ })).toHaveCount(1);
+  await expect(allObjects(page)).toHaveCount(1);
+  await expect(page.getByRole('link', { name: /Old/ })).toHaveCount(0);
   await expect(outdated('Old hat').first()).toBeVisible();
   await page.getByRole('button', { name: 'Delete for good Old hat' }).click();
   await expect(outdated('Old hat')).toHaveCount(0);
   await page.reload();
   await expect(outdated('Old vase').first()).toBeVisible();
   await expect(outdated('Old hat')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /^Cone/ })).toBeVisible();
+  await expect(largeObject(page).getByRole('heading')).toHaveText('Cone');
 });
 
 test('a damaged object does not hide the others', async ({ page }) => {
@@ -110,12 +113,15 @@ test('a damaged object does not hide the others', async ({ page }) => {
     const { generation, ...rest } = vase.design;
     const { design, ...bare } = vase;
     return [
-      { ...vase, id: 'damaged', design: { ...rest, name: 'Damaged vase' } },
+      {
+        ...{ ...vase, id: 'damaged', editedAt: vase.editedAt - 1 },
+        design: { ...rest, name: 'Damaged vase' },
+      },
       { ...bare, id: 'empty' },
     ];
   });
   await page.goto('/');
-  await expect(objects(page)).toHaveCount(2);
+  await expect(allObjects(page)).toHaveCount(2);
   await page.getByRole('link', { name: /^Damaged vase/ }).click();
   await expect(page.getByRole('button', { name: 'Export the project' })).toBeVisible();
   await page.goto('/#/object/empty');
@@ -156,59 +162,58 @@ test('a file that is no project is refused and changes nothing', async ({ page }
     buffer: Buffer.from('{"width": 3}'),
   });
   await expect(page.getByRole('alert')).toContainText('photo.json');
-  await expect(objects(page)).toHaveCount(0);
+  await expect(allObjects(page)).toHaveCount(0);
 });
 
 test('projects can be renamed, duplicated, deleted and brought back', async ({ page }) => {
   await startWith(page, 'Ball');
-  await page.getByRole('link', { name: 'All objects' }).click();
+  await toStart(page);
   await doWith(page, 'Ball', 'Rename');
   await page.getByLabel('New name').fill('Red ball');
   await page.getByLabel('New name').press('Enter');
   await doWith(page, 'Red ball', 'Duplicate');
-  await expect(objects(page)).toHaveCount(2);
+  await expect(allObjects(page)).toHaveCount(2);
   await doWith(page, 'Red ball', 'Delete');
-  await expect(objects(page)).toHaveCount(1);
-  await page.getByRole('button', { name: 'Bring it back' }).click();
-  await expect(objects(page)).toHaveCount(2);
+  await page.getByRole('button', { name: 'Bring it back Red ball' }).click();
+  await expect(goOn(page)).toBeVisible();
 
   await doWith(page, 'Red ball copy', 'Delete');
-  await expect(objects(page)).toHaveCount(1);
   await page.reload();
+  await expect(allObjects(page)).toHaveCount(1);
   await page.getByText('Deleted objects (1)').click();
-  await page.getByRole('button', { name: 'Bring back Red ball copy' }).click();
-  await expect(objects(page)).toHaveCount(2);
+  await page.getByRole('button', { name: 'Bring it back Red ball copy' }).click();
+  await expect(allObjects(page)).toHaveCount(2);
+  await expect(otherObjects(page).getByRole('link', { name: /^Red ball copy/ })).toBeFocused();
 
   await doWith(page, 'Red ball copy', 'Delete');
+  await page.reload();
   await page.getByText('Deleted objects (1)').click();
   await page.getByRole('button', { name: 'Delete for good Red ball copy' }).click();
   await expect(page.getByText(/Deleted objects/)).toHaveCount(0);
   await page.reload();
-  await expect(objects(page)).toHaveCount(1);
+  await expect(allObjects(page)).toHaveCount(1);
 });
 
 test('an object shows how far it is, and leads to where it goes on', async ({ page }) => {
   await startWith(page, 'Ball');
-  await page.getByRole('link', { name: 'All objects' }).click();
-  const ball = page.getByRole('link', { name: /^Ball/ });
-  await expect(ball).toContainText('Not begun yet');
-  await ball.click();
   await startCrocheting(page);
   await goToLastStep(page);
-  await page.getByRole('link', { name: 'All objects' }).click();
-  await expect(ball).toContainText(/Crocheting, 9\d %/);
-  await ball.click();
+  await toStart(page);
+  const ball = largeObject(page);
+  await expect(ball).toContainText('1,005 of 1,009');
+  await goOn(page).click();
   await done(page).click();
-  await page.getByRole('link', { name: 'All objects' }).click();
+  await toStart(page);
   await expect(ball).toContainText('Finished');
-  await ball.click();
+  await goOn(page).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.locator('.lines').getByRole('option').nth(6).click();
   await page.getByRole('button', { name: 'I am here' }).click();
-  await page.getByRole('link', { name: 'All objects' }).click();
-  await expect(ball).toContainText(/Crocheting, [1-9]\d? %/);
+  await toStart(page);
+  await expect(ball).toContainText(/\d of 1,009/);
+  await expect(ball).not.toContainText('Finished');
   await page.reload();
-  await expect(ball).toContainText(/Crocheting, [1-9]\d? %/);
+  await expect(ball).toContainText(/\d of 1,009/);
 });
 
 test('the menu of an object goes by keys, and a second click in it meets nothing', async ({
@@ -216,7 +221,7 @@ test('the menu of an object goes by keys, and a second click in it meets nothing
 }) => {
   for (const name of ['Ball', 'Vase', 'Cone']) await startWith(page, name);
   await page.goto('/');
-  await expect(objects(page)).toHaveCount(3);
+  await expect(allObjects(page)).toHaveCount(3);
   await menuOf(page, 'Cone').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -237,8 +242,7 @@ test('the menu of an object goes by keys, and a second click in it meets nothing
 
   await openMenu(page, 'Cone');
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).dblclick();
-  await expect(objects(page)).toHaveCount(2);
-  await expect(page.getByRole('button', { name: 'Bring it back' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bring it back Cone' })).toBeVisible();
 });
 
 test('two windows on one project stay together', async ({ page, context }) => {
@@ -309,7 +313,8 @@ test('what was typed without Enter is kept when going back', async ({ page }) =>
   const size = field(page, 'Across');
   await size.fill('14.3');
   await page.goBack();
-  await page.getByRole('link', { name: /^Vase/ }).click();
+  await toStart(page);
+  await goOn(page).click();
   await choosePoint(page, 3);
   await expect(size).toHaveValue('14.3');
 });
@@ -322,9 +327,9 @@ test('work that could not be saved stays until the page is closed, which is aske
   await choosePoint(page, 3);
   await type(page, 'Across', '14.3');
   await expect(page.getByText('Not saved in this browser. Save it as a file')).toBeVisible();
-  await page.getByRole('link', { name: 'All objects' }).click();
-  await expect(objects(page)).toContainText('Not saved in this browser');
-  await page.getByRole('link', { name: /^Vase/ }).click();
+  await toStart(page);
+  await expect(allObjects(page)).toContainText('Not saved in this browser');
+  await goOn(page).click();
   await expect(page.getByText('Not saved in this browser. Save it as a file')).toBeVisible();
   await choosePoint(page, 3);
   await expect(field(page, 'Across')).toHaveValue('14.3');
@@ -337,12 +342,33 @@ test('work that could not be saved stays until the page is closed, which is aske
   await closed;
 });
 
-test('a new object says why it was not saved', async ({ page }) => {
-  await page.goto('/');
+test('with full storage a new object opens and says that it is not saved', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await toStart(page);
   await fillStorage(page);
+  await page.getByRole('link', { name: 'New object' }).click();
   await page.getByRole('button', { name: /^Cone/ }).click();
-  await expect(page.getByRole('alert')).toContainText('its storage is full');
-  await expect(objects(page)).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Cone', level: 1 })).toBeAttached();
+  await expect(page.getByText('Not saved in this browser. Save it as a file')).toBeVisible();
+  await toStart(page);
+  await expect(largeObject(page)).toContainText('Cone');
+  await expect(allObjects(page)).toHaveCount(2);
+});
+
+test('what full storage does to a change is said, and a deleted object stays one', async ({
+  page,
+}) => {
+  for (const name of ['Cone', 'Vase']) await startWith(page, name);
+  await toStart(page);
+  await fillStorage(page);
+  await doWith(page, 'Cone', 'Delete');
+  await expect(page.getByRole('alert')).toHaveText(
+    'The browser could not save that: its storage is full. It is undone once this page is closed.',
+  );
+  await expect(otherObjects(page)).toContainText('Deleted');
+  await expect(otherObjects(page)).not.toContainText('Not saved');
+  await page.getByRole('link', { name: 'New object' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('objects can be made and copying is explained over plain HTTP', async ({ page }) => {
@@ -377,13 +403,14 @@ test('an object deleted in another window can be brought back', async ({ page, c
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
 
   await doWith(other, 'Cone', 'Delete');
+  await other.reload();
   await other.getByText('Deleted objects (1)').click();
   await other.getByRole('button', { name: 'Delete for good Cone' }).click();
-  await expect(objects(other)).toHaveCount(0);
+  await expect(allObjects(other)).toHaveCount(0);
   await expect(page.getByText('Deleted in another window')).toBeVisible();
   await page.getByRole('button', { name: 'Bring it back' }).click();
   await settled(page);
-  await expect(objects(other)).toHaveCount(1);
+  await expect(allObjects(other)).toHaveCount(1);
 });
 
 test('an object that cannot be drawn leaves a way back and can be exported', async ({ page }) => {
@@ -411,8 +438,8 @@ test('an object that cannot be drawn leaves a way back and can be exported', asy
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export the project' }).click();
   expect((await download).suggestedFilename()).toBe('cone.crochet.json');
-  await page.getByRole('link', { name: 'All objects' }).click();
-  await expect(objects(page)).toHaveCount(1);
+  await toStart(page);
+  await expect(allObjects(page)).toHaveCount(1);
 });
 
 test('a window lets go of the objects once a newer version of the app stores them', async ({

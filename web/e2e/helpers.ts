@@ -19,8 +19,9 @@ export const test = base.extend<object, { firstFrames: undefined }>({
   ],
 });
 
+/** Begins with one of the ready shapes. */
 export async function startWith(page: Page, name: string, address = '/'): Promise<void> {
-  await page.goto(address);
+  await page.goto(`${address}#/new`);
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
   await expect(page.getByRole('heading', { name, level: 1 })).toBeAttached();
   await settled(page);
@@ -225,6 +226,32 @@ export async function placeBy(page: Page, way: 'Where needed' | 'Even rounds'): 
   await toWhole(page);
   await page.getByRole('radio', { name: way }).check();
   await settled(page);
+}
+
+/** Goes from an object back to all of them. */
+export async function toStart(page: Page): Promise<void> {
+  await page.getByRole('link', { name: 'All objects' }).click();
+  await expect(largeObject(page)).toBeVisible();
+}
+
+/** What is said on the first page of the object that was worked on last. */
+export const largeObject = (page: Page) => page.getByRole('region', { name: 'Worked on last' });
+
+/** Opens the object that was worked on last. */
+export const goOn = (page: Page, name: RegExp | string = /^(Go on|Open)/) =>
+  largeObject(page).getByRole('link', { name });
+
+/** The rows of the others. */
+export const otherObjects = (page: Page) =>
+  page.getByRole('list', { name: 'Other objects' }).getByRole('listitem');
+
+export const allObjects = (page: Page) => largeObject(page).or(otherObjects(page));
+
+/** Waits until no picture of an object is still being drawn. */
+export async function picturesDrawn(page: Page): Promise<void> {
+  await expect(page.locator('.picture').first()).toBeAttached();
+  await expect(page.locator('.picture[aria-busy="true"]')).toHaveCount(0);
+  await expect(page.locator('.picture img').first()).toBeVisible();
 }
 
 /** The button for everything that can be done with an object on the first page. */

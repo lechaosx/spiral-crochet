@@ -24,21 +24,26 @@ const useAddress = () => useSyncExternalStore(listenToHash, () => location.hash)
 
 export function App({ storage }: { readonly storage: ProjectStorage }) {
   const address = useAddress();
-  if (address === '#/new') {
+  if (address === '#/new/drawing') {
     return (
       <Pen
         storage={storage}
-        // Going back from the object leads to all objects, and not into an empty drawing.
+        // Going back from the object leads to the other ways to begin, and not into an empty drawing.
         onDone={({ id }) => location.replace(addressOf(id, true))}
       />
     );
   }
   const [, id, isDrawing] = /^#\/object\/([^/]+)(\/drawing)?$/.exec(address) ?? [];
-  if (id === undefined) return <StartPage storage={storage} />;
+  if (id === undefined) return <StartPage storage={storage} isNew={address === '#/new'} />;
   return <Opened key={id} {...{ id, storage }} startsDrawing={isDrawing !== undefined} />;
 }
 
-function StartPage({ storage }: { readonly storage: ProjectStorage }) {
+interface StartPageProps {
+  readonly storage: ProjectStorage;
+  readonly isNew: boolean;
+}
+
+function StartPage({ storage, isNew }: StartPageProps) {
   const [listed, setListed] = useState<Listed | null>(null);
   const refresh = useCallback(async () => setListed(await storage.list()), [storage]);
   useEffect(() => {
@@ -48,8 +53,10 @@ function StartPage({ storage }: { readonly storage: ProjectStorage }) {
   if (listed === null) return null;
   return (
     <Start
+      key={`${isNew}`}
       {...listed}
       storage={storage}
+      isNew={isNew}
       onChanged={refresh}
       onOpen={(id) => {
         location.hash = addressOf(id, false);

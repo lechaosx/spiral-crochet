@@ -58,6 +58,8 @@ async function expectNothingSideways(page: Page, sizes: readonly (readonly [numb
     await check('the settings');
     await page.keyboard.press('Escape');
 
+    await page.goto('/#/new');
+    await check('the shapes');
     await startWith(page, 'Vase');
     await check('the whole object');
     await openShare(page);

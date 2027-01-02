@@ -1,9 +1,18 @@
 import { expect, type Page } from '@playwright/test';
-import { field, patternLines, settled, test, zoomIn } from './helpers.ts';
+import {
+  allObjects,
+  field,
+  largeObject,
+  patternLines,
+  settled,
+  test,
+  toStart,
+  zoomIn,
+} from './helpers.ts';
 
 async function begin(page: Page) {
   await page.goto('/');
-  await page.getByRole('link', { name: 'New object' }).click();
+  await page.getByRole('link', { name: 'Draw your own' }).click();
   await expect(page.locator('.grid')).toBeAttached();
   const box = await page.locator('.drawing > svg').boundingBox();
   if (box === null) throw new Error('The sheet is not in view');
@@ -28,8 +37,8 @@ test('a hat is drawn with clicks and ended with a double click', async ({ page }
   await expect(parts(page)).toHaveCount(3);
   await expect(parts(page).nth(2)).toContainText('Part 3');
   expect(await patternLines(page)).toMatch(/stitches\d\sHDC/);
-  await page.goto('/');
-  await expect(page.getByRole('link', { name: /^New object .*\d{4}/ })).toBeVisible();
+  await toStart(page);
+  await expect(largeObject(page).getByRole('heading')).toHaveText('New object');
 });
 
 test('a tube is typed from the keyboard alone', async ({ page }) => {
@@ -95,8 +104,8 @@ for (const [way, end] of [
     await click(120, 200);
     await end(page);
     await settled(page);
-    await page.goto('/');
-    await expect(page.getByRole('link', { name: /^New object .*\d{4}/ })).toHaveCount(1);
+    await toStart(page);
+    await expect(allObjects(page)).toHaveCount(1);
   });
 }
 
@@ -161,15 +170,15 @@ test('points are taken back one by one, and survive a reload', async ({ page }) 
     await expect(points(page)).toHaveCount(left);
   }
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Redo' }).click();
-  await page.getByRole('link', { name: 'All objects' }).click();
-  await page.getByRole('link', { name: 'New object' }).click();
+  await page.getByRole('link', { name: 'Back' }).click();
+  await page.getByRole('link', { name: 'Draw your own' }).click();
   await expect(page.locator('.grid')).toBeAttached();
   await expect(points(page)).toHaveCount(0);
   await click(0, 100);
   await click(120, 100);
   await page.getByRole('button', { name: 'Done' }).click();
   await settled(page);
-  await page.goto('/#/new');
+  await page.goto('/#/new/drawing');
   await expect(points(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Done' })).toBeDisabled();
 });

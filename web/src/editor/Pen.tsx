@@ -239,9 +239,9 @@ export function Pen({ storage, onDone }: PenProps) {
     // biome-ignore lint/a11y/noStaticElementInteractions: keys work on the whole page
     <div className="editor pen" data-mode="drawing" ref={root} tabIndex={-1} onKeyDown={press}>
       <header className="top">
-        <a className="button icon quiet" href="#/" title="All objects">
+        <a className="button icon quiet" href="#/new" title="Back">
           <ArrowLeft aria-hidden="true" />
-          <span className="visually-hidden">All objects</span>
+          <span className="visually-hidden">Back</span>
         </a>
         <h1>New object</h1>
         <HistoryButtons

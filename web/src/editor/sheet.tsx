@@ -23,6 +23,7 @@ import {
 } from '../shape/view.ts';
 import { leaveField } from '../ui/leave-field.ts';
 import { usePreferences } from '../ui/preferences.ts';
+import { useSize } from '../ui/use-size.ts';
 import { formatNumber, UNITS } from '../units.ts';
 
 export interface Place {
@@ -73,11 +74,11 @@ export function useSheet<G>(
   marginsOf: (size: Size) => Parameters<typeof fitView>[3],
   gestures: Gestures<G>,
 ) {
-  const [size, setSize] = useState<Size>({ width: 0, height: 0 });
   /** Null until there is a size to fit it into. */
   const [view, setView] = useState<View | null>(null);
   const [isDragging, setDragging] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
+  const size = useSize(svg);
   const held = useRef<Held<G> | null>(null);
   const touches = useRef(new Map<number, Place>());
   /** Whether the view is still the one that shows everything. */
@@ -103,16 +104,6 @@ export function useSheet<G>(
     isFitted.current = true;
     setByHand(false);
   };
-
-  useLayoutEffect(() => {
-    const element = svg.current;
-    if (element === null) return;
-    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight });
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
 
   // The sheet stays where it is while the object changes, unless that leaves the view.
   const show = useRef(showAll);

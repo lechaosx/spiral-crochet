@@ -11,22 +11,6 @@
   font-size: 24px;
 }
 
-.start {
-  height: 100dvh;
-  display: grid;
-  grid-template-rows: var(--header) minmax(0, 1fr);
-}
-
-.start > .top {
-  grid-area: auto;
-  gap: 10px;
-}
-
-.start .top h1 {
-  width: auto;
-  margin-right: auto;
-}
-
 .app-mark {
   width: 16px;
   height: 20px;
@@ -38,213 +22,306 @@
   fill: var(--marker);
 }
 
-.start > main {
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(320px, 4fr);
+/* The object to go on with has the place that it has in Crochet, and so has what stands beside it. */
+.editor.start {
+  grid-template:
+    "top top" var(--header)
+    "middle right" minmax(0, 1fr)
+    / minmax(0, 1fr) var(--right);
 }
 
-.start > main > section {
+.editor.start:not(:has(> .right)) {
+  grid-template:
+    "top" var(--header)
+    "middle" minmax(0, 1fr)
+    / minmax(0, 1fr);
+}
+
+.start .top h1 {
+  width: auto;
+  margin-right: auto;
+}
+
+.start .top .settings {
+  margin-left: 0;
+}
+
+/* Right below the bar, over what is there but not over the names beside it */
+.top > .problem {
+  position: absolute;
+  z-index: 3;
+  inset: calc(100% + 1px) 0 auto;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--rule-strong);
+  background: var(--panel);
+}
+
+/* Pictures of objects */
+
+.picture {
+  display: block;
   min-height: 0;
+  overflow: hidden;
+}
+
+.picture > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.picture path {
+  fill: color-mix(in srgb, var(--fabric) 22%, transparent);
+  stroke: color-mix(in srgb, var(--fabric) 60%, transparent);
+  stroke-width: 1px;
+}
+
+/* On the ground */
+
+.ground,
+.ground > a,
+.ground > a > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* What is beside it says which one it is, and nothing here tells the sizes one by one. */
+.ground .grid text {
+  display: none;
+}
+
+.standing {
+  position: absolute;
+}
+
+.standing > .picture {
+  height: 100%;
+}
+
+.shapes {
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(150px, 1fr);
+  gap: 8px;
+  padding: 16px;
   overflow-y: auto;
 }
 
-/* What was made stands on the mat, all of it at one scale. */
-.yours {
-  --room: 320px;
-  /* Pixels for a millimetre: a quarter of true size, unless something is too large for that. */
-  --mm: min(0.92px, var(--room) / var(--tallest), 300px / var(--widest));
-  --square: calc(100 * var(--mm));
-  position: relative;
-  padding-top: 28px;
-  background:
-    linear-gradient(var(--mat-line) 1px, transparent 1px) 0 72px / 100% calc(var(--square) / 2),
-    linear-gradient(90deg, var(--mat-line) 1px, transparent 1px) 24px 0 / calc(var(--square) / 2)
-    100%,
-    var(--mat);
+.shapes :is(button, .button) {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto 19px / minmax(0, 1fr);
+  justify-items: center;
+  gap: 2px;
+  padding: 12px 8px 8px;
+  border: 0;
+  background: none;
   color: #fff;
 }
 
-.yours h2,
-.new h2 {
-  font-size: 24px;
+.shapes :is(button, .button):hover {
+  background: var(--mat-line);
 }
 
-.yours h2 {
-  padding: 0 24px;
+.shapes :is(.picture, .own) {
+  width: min(100%, 250px);
+  height: 100%;
+  margin-bottom: 8px;
 }
 
-.scale-bar {
-  width: calc(100 * var(--mm));
-  min-width: 40px;
-  margin: 18px 0 0 24px;
-  border: solid var(--tape);
-  border-width: 0 1px 1px;
-  color: var(--tape);
-  font: 600 15px / 18px var(--font-narrow);
-  text-align: center;
+.shapes :is(img, svg) {
+  object-position: bottom;
 }
 
-.objects {
+.shapes .own {
+  display: grid;
+  place-items: center;
+  width: min(75%, 190px);
+  height: 80%;
+  align-self: end;
+  border: 2px dashed var(--on-mat);
+  border-radius: 3px;
+}
+
+.shapes .own svg {
+  width: 36px;
+  height: 36px;
+}
+
+.shapes strong {
+  font-weight: 600;
+}
+
+.shapes small {
+  color: var(--on-mat);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Beside it */
+
+.start > .right {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  padding: 12px 6px 16px 16px;
+}
+
+.last {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 20px;
+}
+
+/* It stays beside its picture however many others there are. */
+@media (width >= 760px) and (height >= 480px) {
+  .last {
+    position: sticky;
+    top: -12px;
+    z-index: 1;
+    margin-top: -12px;
+    padding-top: 12px;
+    background: var(--panel);
+  }
+}
+
+.last .heading {
   display: flex;
-  flex-wrap: wrap;
-  padding: 16px 8px 24px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--control);
 }
 
-.objects > li {
-  display: grid;
-  grid-template-rows: auto 1fr;
-  min-width: 148px;
-  max-width: 100%;
-  margin-bottom: 24px;
-}
-
-/* The ground runs on to the edge behind the last one. */
-.objects > li:last-child {
-  flex: 1;
-  grid-template-columns: fit-content(100%);
-}
-
-.objects > li:last-child > * {
-  min-width: 148px;
-}
-
-.object {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  color: inherit;
-  text-align: center;
-  text-decoration: none;
-}
-
-.object .thumbnail {
-  box-sizing: content-box;
-  width: calc(var(--width) * var(--mm));
-  height: calc(var(--height) * var(--mm));
-  padding: calc((var(--tallest) - var(--height)) * var(--mm)) 16px 0;
-  overflow: visible;
-}
-
-.object .thumbnail polygon {
-  fill: var(--fabric);
-  stroke: var(--fabric);
-  stroke-width: 2px;
-}
-
-/* What is still to be made */
-.object .thumbnail .whole {
-  fill: color-mix(in srgb, var(--fabric) 14%, transparent);
-}
-
-.object > :nth-child(2) {
-  box-sizing: border-box;
-  width: 100%;
-  border-top: 2px solid #fff;
-}
-
-.object strong {
-  max-width: 260px;
-  padding: 8px 10px 0;
-  font-weight: 650;
+.last h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  padding-top: calc((var(--control) - 25px) / 2);
+  font-size: 20px;
+  line-height: 25px;
   overflow-wrap: anywhere;
 }
 
-.object span {
-  color: var(--on-mat);
-  font-size: 13px;
+.last > :is(.solid, .bring-back) {
+  min-height: 60px;
+  font-size: 17px;
 }
 
-.object .error {
-  padding: 0 6px;
-  background: var(--panel);
+.last .progress {
+  margin: 0;
+}
+
+.objects {
+  border-top: 1px solid var(--rule);
+}
+
+.objects > li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.item {
+  flex: 1;
+  display: grid;
+  grid-template: 1fr 1fr / 48px minmax(0, 1fr);
+  column-gap: 14px;
+  min-width: 0;
+  padding: 6px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.item:hover {
+  background: var(--hover);
+}
+
+.item > .picture {
+  grid-row: 1 / 3;
+  height: 54px;
+  padding: 4px;
+  border-radius: 3px;
+  background: var(--mat);
+}
+
+.item > :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item > strong {
+  align-self: end;
+  font-weight: 600;
+}
+
+.item > input {
+  grid-row: 1 / 3;
+  align-self: center;
+}
+
+.item > small {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.item > .error {
   color: var(--bad);
 }
 
-.object input {
-  max-width: 220px;
-  margin-top: 6px;
-  color: var(--ink);
+/* It keeps its place until the page is left. */
+.gone {
+  color: var(--ink-faint);
 }
 
-.object .how-far {
-  min-height: 1lh;
-  color: inherit;
-  font-size: 14px;
+.gone > .picture > * {
+  opacity: 0.4;
 }
 
-.object-menu {
-  display: flex;
-  justify-content: center;
+.start .new {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 52px;
+  padding: 0;
 }
 
-.object-menu > .popup-place > button:hover {
-  background: var(--mat-line-strong);
+/* In line with the pictures and the names of the others */
+.objects + .new {
+  padding: 0 14px;
+  gap: 28px;
 }
 
-.object-menu .popup {
+/* Its dots end where the lines do. */
+.start .right .popup-place > .icon {
+  margin-right: -8px;
+}
+
+.start .popup {
   --width: 180px;
   padding: 6px;
 }
 
-.yours .object-menu .popup > * {
+.start .settings + .popup {
+  --width: min(300px, 100vw - 16px);
+  padding: 14px 16px;
+}
+
+.start .right .popup > * {
   width: 100%;
   margin: 0;
   justify-content: flex-start;
 }
 
-@media (height < 480px) {
-  .object-menu .popup {
-    --width: 260px;
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .object-menu .popup:popover-open {
-    display: grid;
-  }
-}
-
-.yours :focus-visible {
-  outline-color: var(--tape);
-}
-
-.yours button:not(.icon) {
-  color: var(--ink);
-}
-
-.nothing {
-  max-width: 400px;
-  padding: 16px 24px;
-  font-size: 16px;
-}
-
-.banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin: 12px 24px 0;
-  padding: 8px 12px;
-  border-radius: 3px;
-  background: var(--panel);
-  color: var(--ink);
-}
-
-.banner.error {
-  color: var(--bad);
-}
-
 .bin {
-  margin: 0 24px 24px;
-  padding: 0 12px;
-  border-radius: 3px;
-  background: var(--panel);
-  color: var(--ink);
-}
-
-.bin > p {
-  padding-top: 12px;
+  margin-top: 12px;
+  color: var(--ink-soft);
 }
 
 .bin li {
@@ -260,96 +337,108 @@
   overflow-wrap: anywhere;
 }
 
-.new {
-  padding: 28px 32px;
+/* Two buttons are as wide as a line. */
+details.bin li > span {
+  flex-basis: 100%;
 }
 
-.new .solid {
-  margin-top: 14px;
-  min-height: 44px;
-  padding: 0 20px;
-  font-size: 15.5px;
+details.bin button {
+  flex: 1;
+  padding: 0 8px;
+  white-space: nowrap;
 }
 
-.new .hint {
-  margin-top: 8px;
-  font-size: 13.5px;
+@media (width >= 760px) and (height >= 480px), (width >= 560px) and (height < 480px) {
+  .start:has(> .right) .problem {
+    right: var(--right);
+  }
 }
 
-.new ul {
-  margin-top: 10px;
-}
-
-.new li {
-  border-bottom: 1px solid var(--rule);
-}
-
-.new li button {
-  display: grid;
-  grid-template-columns: 72px 1fr;
-  grid-template-rows: 1fr 1fr;
-  column-gap: 20px;
-  justify-items: start;
-  width: 100%;
-  min-height: 84px;
-  padding: 8px 6px;
-  border: 0;
-  background: none;
-  text-align: left;
-}
-
-.new li strong {
-  align-self: end;
-  font-weight: 650;
-}
-
-.new li small {
-  align-self: start;
-  font-size: 13px;
-}
-
-.new .thumbnail {
-  grid-row: 1 / 3;
-  align-self: center;
-  width: 72px;
-  height: 64px;
-}
-
-.new .thumbnail polygon {
-  fill: var(--ink-soft);
-}
-
-.object:hover strong {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-@media (width < 760px) {
-  .start {
-    --bar: 60px;
-    grid-template-rows: var(--header) minmax(0, 1fr) var(--bar);
+/* All four are in reach where a window is low. */
+@media (height < 480px) {
+  .start .right .popup {
+    --width: 260px;
+    grid-template-columns: 1fr 1fr;
   }
 
-  .start > main {
-    display: block;
+  .start .right .popup:popover-open {
+    display: grid;
+  }
+}
+
+@media (width < 1000px) and (height >= 480px) {
+  .shapes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* A phone on its side */
+@media (width >= 560px) and (height < 480px) {
+  .editor.start {
+    --right: clamp(300px, 46vw, 420px);
+  }
+}
+
+/* On a phone all of it scrolls, with the object as high as it is in Crochet. */
+@media (width < 760px) and (height >= 480px), (width < 560px) {
+  .editor.start:has(> .right) {
+    grid-template:
+      "top" var(--header)
+      "middle" 38dvh
+      "right" auto
+      / minmax(0, 1fr);
     overflow-y: auto;
   }
 
-  .yours {
-    --room: 220px;
+  .editor.start[data-ground="shapes"]:has(> .right) {
+    grid-template-rows: var(--header) auto auto;
   }
 
-  .new {
-    padding: 24px 16px;
+  .start > .top {
+    position: sticky;
+    top: 0;
+    z-index: 4;
   }
 
-  /* It is in reach however many objects there are, in a bar that none of them goes under. */
-  .new .solid {
-    position: fixed;
-    inset: auto 0 0;
-    width: auto;
-    min-height: 0;
-    height: calc(var(--bar) - 14px);
-    margin: 7px 16px;
+  .start .app-mark {
+    margin-inline: 12px 4px;
+  }
+
+  .start > .right {
+    grid-area: right;
+    overflow: visible;
+    border: 0;
+    padding: 12px 16px 16px;
+  }
+
+  /* Here it takes presses from the start. */
+  .start > .right > * {
+    animation: none;
+  }
+
+  .open-file {
+    width: var(--control);
+    padding: 0;
+  }
+
+  .open-file span {
+    position: absolute;
+    width: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+}
+
+@media (width < 760px) and (480px <= height < 700px) {
+  .editor.start:has(> .right) {
+    grid-template-rows: var(--header) 32dvh auto;
+  }
+}
+
+@media (width < 560px) {
+  .shapes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 8px;
   }
 }
