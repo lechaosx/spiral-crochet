@@ -1,7 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 import {
   choosePart,
+  choosePoint,
   done,
+  draw,
   expectSaved,
   field,
   goOnAt,
@@ -319,4 +321,30 @@ test('with a round as a step, a change leaves that round as it is', async ({ pag
   expect(await shown(page)).toBe(own);
   await done(page).click();
   await expect(page.locator('.crochet h2')).toContainText(/^Round \d+/);
+});
+
+test('nothing that is begun can be removed', async ({ page }) => {
+  await startWithWalledHat(page);
+  await startCrocheting(page);
+  for (let i = 0; i < 4; i++) await done(page).click();
+  await goTo(page, 'Design');
+  const parts = page.locator('.parts li');
+  const count = await parts.count();
+  const remove = button(page, 'Remove');
+  await choosePart(page, 'Antenna');
+  await page.keyboard.press('Delete');
+  await expect(remove).toBeDisabled();
+  await draw(page);
+  for (const point of [1, 2]) {
+    await choosePoint(page, point);
+    await page.keyboard.press('Delete');
+    await expect(remove).toBeDisabled();
+  }
+  await choosePart(page, 'Antenna');
+  await page.keyboard.press('Delete');
+  await expect(remove).toBeDisabled();
+  await expect(parts).toHaveCount(count);
+  await choosePart(page, 'Edge');
+  await page.keyboard.press('Delete');
+  await expect(parts).toHaveCount(count - 1);
 });

@@ -12,7 +12,6 @@ import {
   hasRoomFor,
   hasRoomToTurn,
   measurePlacement,
-  removePart,
   resizeEven,
   riseOf,
   setCurve,
@@ -39,6 +38,8 @@ interface PanelProps {
   readonly onCommit: (shape: Shape, joins?: string) => void;
   /** Parts that are crocheted, or begun, and stay as they are. */
   readonly begun: number;
+  /** Removes what the panel is about. */
+  readonly onRemove: () => void;
   readonly onClose: () => void;
 }
 
@@ -56,7 +57,7 @@ const Locked = () => <p className="settled">Crocheted already</p>;
 
 /** Everything about a part. */
 export function PartPanel(props: PartPanelProps) {
-  const { shape, part, onCommit, onPreview, onTopic, onClose, begun } = props;
+  const { shape, part, onCommit, onPreview, onTopic, onRemove, onClose, begun } = props;
   const [{ unit }] = usePreferences();
   const segment = shape.segments[part];
   const names = partNames(shape);
@@ -77,7 +78,6 @@ export function PartPanel(props: PartPanelProps) {
       <Pin aria-hidden="true" />
     </button>
   );
-  const isOnly = !canRemoveNode(shape);
   return (
     <section className="panel part-panel" aria-labelledby="part-title" onKeyDown={press}>
       <h2 id="part-title" className="visually-hidden">
@@ -135,23 +135,28 @@ export function PartPanel(props: PartPanelProps) {
             <Scissors aria-hidden="true" />
             Split in two
           </button>
-          <button
-            type="button"
-            aria-disabled={isOnly || undefined}
-            aria-describedby={isOnly ? 'only-part' : undefined}
-            onClick={() => {
-              if (isOnly) return;
-              commit(removePart(shape, part));
-              onTopic(null);
-            }}
-          >
-            <Trash2 aria-hidden="true" />
-            Remove
-          </button>
-          {isOnly && <Why id="only-part">It is the only part.</Why>}
+          <RemoveButton {...{ shape, onRemove }} />
         </div>
       </fieldset>
     </section>
+  );
+}
+
+function RemoveButton({ shape, onRemove }: Pick<PanelProps, 'shape' | 'onRemove'>) {
+  const isOnly = !canRemoveNode(shape);
+  return (
+    <>
+      <button
+        type="button"
+        aria-disabled={isOnly || undefined}
+        aria-describedby={isOnly ? 'only-part' : undefined}
+        onClick={() => !isOnly && onRemove()}
+      >
+        <Trash2 aria-hidden="true" />
+        Remove
+      </button>
+      {isOnly && <Why id="only-part">It is the only part.</Why>}
+    </>
   );
 }
 
@@ -161,7 +166,7 @@ interface PointPanelProps extends PanelProps {
 
 /** A point between two parts, or where the first one begins or the last one ends. */
 export function PointPanel({ index, ...props }: PointPanelProps) {
-  const { shape, onCommit, onPreview, begun, onClose } = props;
+  const { shape, onCommit, onPreview, begun, onRemove, onClose } = props;
   const [{ unit }] = usePreferences();
   const commit = (next: Shape, joins?: string) =>
     onCommit(next, joins && `point ${index}: ${joins}`);
@@ -199,6 +204,9 @@ export function PointPanel({ index, ...props }: PointPanelProps) {
         <div className="pair">
           {shift('To the right', 'x')}
           {shift('To the back', 'y')}
+        </div>
+        <div className="actions">
+          <RemoveButton {...{ shape, onRemove }} />
         </div>
       </fieldset>
     </section>

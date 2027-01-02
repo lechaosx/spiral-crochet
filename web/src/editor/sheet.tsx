@@ -365,6 +365,21 @@ export const ShowAllButton = ({ onClick }: ShowAllButtonProps) => (
   </button>
 );
 
+const isControl = (target: EventTarget | null) =>
+  target instanceof HTMLButtonElement || target instanceof HTMLInputElement;
+
+/** Whether a key is meant to remove what is chosen. On a control only one of the two means that. */
+export const isRemoving = ({ key, target }: KeyboardEvent): boolean =>
+  key === 'Delete' || (key === 'Backspace' && !isControl(target));
+
+/** Whether a key is for a field, or for what is opened over the page. */
+export function isForOther(event: KeyboardEvent): boolean {
+  const { target } = event;
+  // A choice or a slider has a use for other keys.
+  if (target instanceof HTMLInputElement) return target.type === 'text' || !isRemoving(event);
+  return target instanceof Element && target.closest('[popover]') !== null;
+}
+
 /**
  * Answers keys for a drawing from wherever they mean nothing else, and gives the focus to what is
  * chosen on it once it shows another side.
@@ -380,10 +395,7 @@ export function useDrawingKeys(
   latest.current = press;
   useEffect(() => {
     const pressKey = (event: KeyboardEvent) => {
-      const { target } = event;
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
-      if (target instanceof HTMLInputElement) return;
-      if (target instanceof Element && target.closest('[popover]') !== null) return;
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || isForOther(event)) return;
       latest.current(event);
     };
     window.addEventListener('keydown', pressKey);

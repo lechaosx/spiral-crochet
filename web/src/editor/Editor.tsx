@@ -27,7 +27,7 @@ import {
 } from '../projects/project.ts';
 import type { ProjectStorage } from '../projects/storage.ts';
 import { begin, goBack, goTo, isAlike, isSameObject, partAt } from '../projects/work.ts';
-import { withPartsOf } from '../shape/edits.ts';
+import { canRemoveNode, removeNode, removePart, withPartsOf } from '../shape/edits.ts';
 import type { Shape } from '../shape/nodes.ts';
 import { downloadProject } from '../ui/download.ts';
 import { Choice, NameField } from '../ui/fields.tsx';
@@ -49,8 +49,8 @@ import { PrintSheet } from './PrintSheet.tsx';
 import { ShareWays } from './Share.tsx';
 import { Sizes } from './Sizes.tsx';
 import { SnapButton } from './SnapButton.tsx';
-import { asPart, asPoint, selectionIn, type Topic } from './selection.ts';
-import { ShowAllButton } from './sheet.tsx';
+import { asPart, asPoint, isPointLocked, selectionIn, type Topic } from './selection.ts';
+import { isForOther, isRemoving, ShowAllButton } from './sheet.tsx';
 import { type Saving, useSaving } from './use-saving.ts';
 import { useTurn } from './use-turn.ts';
 import { WeightIcon } from './WeightIcon.tsx';
@@ -298,12 +298,26 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     if (document.activeElement !== document.body) return;
     right.current?.querySelector<HTMLElement>(`.to-${from} button`)?.focus();
   };
+  const isBegun =
+    selection?.kind === 'point'
+      ? isPointLocked(selection.index, begun)
+      : selection !== null && selection.index < begun;
+  const remove = () => {
+    // What is dragged would come back once it is let go.
+    if (selection === null || isBegun || isHeld || !canRemoveNode(shape)) return;
+    const { kind, index } = selection;
+    commitShape(kind === 'point' ? removeNode(shape, index) : removePart(shape, index));
+    setTopic(null);
+  };
   const canLeave = isDesign && !isDrawing && topic !== null;
   useEffect(() => {
     if (!canLeave) return;
     const press = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      close();
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
+      if (event.key === 'Escape') close();
+      else if (isRemoving(event) && !isForOther(event) && part !== null) {
+        if (view.current?.isSeen(part) !== false) remove();
+      }
     };
     window.addEventListener('keydown', press);
     return () => window.removeEventListener('keydown', press);
@@ -384,6 +398,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     onSelect: setTopic,
     onPreview: previewShape,
     onCommit: commitShape,
+    onRemove: remove,
     begun,
     stand,
     typedSize,
@@ -394,6 +409,7 @@ export function Editor({ project, storage, startsDrawing }: EditorProps) {
     onPreview: previewShape,
     onCommit: commitShape,
     begun,
+    onRemove: remove,
     onClose: close,
   };
 

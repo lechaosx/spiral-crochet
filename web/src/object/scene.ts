@@ -58,6 +58,8 @@ export interface ObjectScene {
   move(right: number, up: number): void;
   /** Back to the front, slightly from above, with all of it in view. */
   showAll(): void;
+  /** Whether any of a part is in view, as far as its stitches tell. */
+  isSeen(part: number): boolean;
   /** Turns a stitch to the front if it is at the back. */
   reveal(stitch: number): void;
   /** Goes close to a stitch, unless the user has chosen what is in view and it does not insist. */
@@ -315,6 +317,16 @@ export function createScene(
     turn: view.turn,
     move: view.move,
     showAll: view.showAll,
+    isSeen: (part) => {
+      const stretch = sight?.parts?.[part];
+      if (!sight || !stretch) return true;
+      const place = new Vector3();
+      for (let i = stretch.first; i < stretch.first + stretch.count; i++) {
+        place.fromArray(sight.model.places, 3 * i).project(view.camera());
+        if (Math.max(Math.abs(place.x), Math.abs(place.y)) < 1) return true;
+      }
+      return false;
+    },
     reveal: (stitch) => {
       if (sight === null) return;
       const { place, outward } = markOf(sight.model, stitch);

@@ -5,13 +5,11 @@ import type { Spot } from '../pattern/spot.ts';
 import type { Finding } from '../pattern/summary.ts';
 import {
   addNode,
-  canRemoveNode,
   drawnHandle,
   fabricOf,
   moveHandle,
   moveNode,
   moveSection,
-  removeNode,
   setFabricLength,
   sizeOf,
 } from '../shape/edits.ts';
@@ -37,7 +35,15 @@ import { columnsBeside, roomOnSheet } from './room.ts';
 import { aroundTag, axisTag, MeasureHead } from './row-tags.tsx';
 import { type SizeTag, SizeTags, TAG_WIDTH } from './SizeTags.tsx';
 import { isPointLocked, isSelected, nameOfPoint, type Selection } from './selection.ts';
-import { Grid, linePath, type Place, ShowAllButton, useDrawingKeys, useSheet } from './sheet.tsx';
+import {
+  Grid,
+  isRemoving,
+  linePath,
+  type Place,
+  ShowAllButton,
+  useDrawingKeys,
+  useSheet,
+} from './sheet.tsx';
 import { WeightIcon } from './WeightIcon.tsx';
 
 export interface DrawingProps {
@@ -48,6 +54,8 @@ export interface DrawingProps {
   readonly onSelect: (selection: Selection | null) => void;
   readonly onPreview: (shape: Shape | null) => void;
   readonly onCommit: (shape: Shape, joins?: string) => void;
+  /** Removes what is chosen, if it can be. */
+  readonly onRemove: () => void;
   /** Parts that are crocheted, or begun, and stay as they are. */
   readonly begun: number;
   /** The size that is typed from the beginning, by its key. */
@@ -78,7 +86,7 @@ const ADDING_AWAY = 32;
 
 /** The object from the side, as large as it will be, to change its shape by hand. */
 export function Drawing(props: SideDrawingProps) {
-  const { shape, startsAt, selection, onSelect, onPreview, onCommit, seenFrom } = props;
+  const { shape, startsAt, selection, onSelect, onPreview, onCommit, onRemove, seenFrom } = props;
   const { findings, activeFinding, begun, typedSize, stand } = props;
   const [{ unit, measure, isSnapping }] = usePreferences();
   const [snap, setSnap] = useState<Snap | null>(null);
@@ -277,19 +285,16 @@ export function Drawing(props: SideDrawingProps) {
     if (event.key === '0') return sheet.showAll();
     if (selection === null) return;
     const { kind, index } = selection;
-    if (isPointLocked(index, begun)) return;
     const isSeen = sheet.isSeen(
       kind === 'point' ? [placeOf(index)] : sketch[index].rows.map(onSide),
     );
-    if ((event.key === 'Delete' || event.key === 'Backspace') && kind === 'point') {
-      const isOnShape = event.target === root.current || event.target instanceof SVGElement;
-      if (!isOnShape || !isSeen || !canRemoveNode(shape)) return;
-      event.preventDefault();
-      onCommit(removeNode(shape, index));
-      onSelect(null);
-      root.current?.focus();
+    if (isRemoving(event)) {
+      if (isSeen) onRemove();
+      // What has the focus goes with it.
+      if (event.target instanceof SVGElement) root.current?.focus();
       return;
     }
+    if (isPointLocked(index, begun)) return;
     const steps: Record<string, readonly [number, number]> = {
       ArrowLeft: [-1, 0],
       ArrowRight: [1, 0],

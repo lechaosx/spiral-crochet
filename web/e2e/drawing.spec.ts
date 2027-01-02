@@ -315,6 +315,71 @@ test('the keys leave alone what cannot be seen', async ({ page }) => {
   await expect(field(page, 'Around')).not.toHaveValue(around);
 });
 
+test('what is chosen is removed by Delete in every view, and undo brings it back', async ({
+  page,
+}) => {
+  await startWith(page, 'Vase');
+  await draw(page);
+  const parts = page.locator('.parts li');
+  const removes = async () => {
+    await page.keyboard.press('Delete');
+    await expect(parts).toHaveCount(3);
+    await page.keyboard.press('Control+z');
+    await expect(parts).toHaveCount(4);
+  };
+  for (const name of ['Front', 'Side'] as const) {
+    await view(page, name).check({ force: true });
+    await choosePoint(page, 3);
+    await removes();
+    await choosePart(page, 'Neck');
+    await removes();
+    // These have no use of their own for the key.
+    for (const control of [
+      panel(page).getByRole('radio', { name: 'Straight' }),
+      panel(page).getByRole('slider', { name: 'Extra fabric' }),
+    ]) {
+      await choosePart(page, 'Neck');
+      await control.focus();
+      await removes();
+    }
+    await page.getByTestId('side-1').focus();
+    await page.keyboard.press('Enter');
+    await removes();
+  }
+  await view(page, 'Above').check({ force: true });
+  await page.getByRole('button', { name: /^Outline: Belly to Neck/ }).focus();
+  await page.keyboard.press('Enter');
+  await removes();
+});
+
+test('a point is removed in its panel like a part, unless there is only one', async ({ page }) => {
+  await startWith(page, 'Vase');
+  await draw(page);
+  const parts = page.locator('.parts li');
+  const remove = panel(page).getByRole('button', { name: 'Remove' });
+  await choosePoint(page, 3);
+  // What is typed has a use of its own for the key.
+  await field(page, 'Around').press('Delete');
+  await expect(parts).toHaveCount(4);
+  await remove.click();
+  await expect(parts).toHaveCount(3);
+  await expect(title(page)).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(parts).toHaveCount(4);
+
+  await startWith(page, 'Cone');
+  await draw(page);
+  for (const choose of [() => choosePoint(page, 2), () => choosePart(page, 'Side')]) {
+    await choose();
+    await expect(remove).toHaveAttribute('aria-disabled', 'true');
+    await expect(remove).toHaveAccessibleDescription('It is the only part.');
+    await page.keyboard.press('Delete');
+    await remove.click({ force: true });
+    await expect(parts).toHaveCount(1);
+    await expect(remove).toBeVisible();
+  }
+});
+
 test('the object fills the sheet however narrow that is, clear of its sizes', async ({ page }) => {
   const boxOf = async (part: Locator) => (await part.boundingBox())!;
   for (const [width, height, least] of [

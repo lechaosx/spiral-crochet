@@ -397,6 +397,36 @@ test('a part is renamed, split and removed', async ({ page }) => {
   await expect(partRow(page, 'Part 3')).toBeVisible();
 });
 
+test('Delete removes the part that is chosen on the object, if that is in view', async ({
+  page,
+}) => {
+  await startWith(page, 'Vase');
+  const parts = page.locator('.parts li');
+  await partRow(page, 'Neck').click();
+  await page.keyboard.press('Delete');
+  await expect(parts).toHaveCount(3);
+  await page.keyboard.press('Control+z');
+  await expect(parts).toHaveCount(4);
+
+  await partRow(page, 'Neck').click();
+  for (const label of ['Name of the part', 'Length']) {
+    await field(page, label).press('End');
+    await page.keyboard.press('Delete');
+  }
+  await expect(parts).toHaveCount(4);
+
+  const object = page.getByRole('application');
+  await expect(page.locator('.object-view canvas')).toBeVisible();
+  await object.focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press('+');
+  for (let i = 0; i < 40; i++) await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Delete');
+  await expect(field(page, 'Name of the part')).toHaveValue('Neck');
+  await page.keyboard.press('0');
+  await page.keyboard.press('Backspace');
+  await expect(parts).toHaveCount(3);
+});
+
 test('a new gauge changes the stitches and keeps the sizes', async ({ page }) => {
   await startWith(page, 'Cone');
   await partRow(page, 'Side').click();

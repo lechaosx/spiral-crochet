@@ -15,6 +15,7 @@ import { type SizeTag, SizeTags } from './SizeTags.tsx';
 import { isPointLocked, nameOfPoint } from './selection.ts';
 import {
   Grid,
+  isRemoving,
   linePath,
   type OnSheet,
   type Place,
@@ -36,7 +37,8 @@ const LINES = { size: 22, shift: 64 };
 
 /** The rows at all points, with the front at the bottom. */
 export function FromAbove(props: Omit<DrawingProps, 'startsAt'>) {
-  const { shape, selection, onSelect, onPreview, onCommit, begun, typedSize, stand } = props;
+  const { shape, selection, onSelect, onPreview, onCommit, onRemove } = props;
+  const { begun, typedSize, stand } = props;
   const [{ unit, measure, isSnapping }] = usePreferences();
   const [over, setOver] = useState<number | null>(null);
   /** Where the outline that is dragged took over a place of another one. */
@@ -171,6 +173,12 @@ export function FromAbove(props: Omit<DrawingProps, 'startsAt'>) {
     if (event.key === '+' || event.key === '=') return sheet.zoom(1.25);
     if (event.key === '-') return sheet.zoom(0.8);
     if (event.key === '0') return sheet.showAll();
+    if (isRemoving(event)) {
+      if (chosen !== null && sheet.isSeen(drawn[chosen])) onRemove();
+      // What has the focus goes with it.
+      if (event.target instanceof SVGElement) root.current?.focus();
+      return;
+    }
     const steps: Record<string, readonly [number, number]> = {
       ArrowLeft: [-1, 0],
       ArrowRight: [1, 0],
